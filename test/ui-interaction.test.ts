@@ -1755,7 +1755,7 @@ test('连接器市场先显示本地目录再后台更新，迟到本地读取�
   h.unmount();
 });
 
-test('连接器来源保存失败走 Toast，成功后刷新失败不重试写入且保留明确回执', async () => {
+test('连接器来源保存失败内联在表单错误区并保留草稿，成功后刷新失败走 Toast 回执', async () => {
   const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} };
   const messages: [string, string][] = [], calls: any[] = [];
   let committed = false;
@@ -1779,16 +1779,16 @@ test('连接器来源保存失败走 Toast，成功后刷新失败不重试写�
     await flush();
   };
   await submit();
-  assert.deepEqual(messages, [['拒绝写入', 'info']]);
-  assert.ok(!h.render().some(n => n.props?.role === 'alert'));
+  assert.deepEqual(messages, []);
+  assert.ok(h.render().some(n => n.props?.role === 'alert' && String(n.props.children).includes('拒绝写入')));
   assert.equal(h.render().find(n => n.props?.['aria-label'] === '来源名称')!.props.value, '新目录');
   committed = true; await submit();
-  assert.deepEqual(messages.slice(1), [['市场来源已保存', 'success'], ['操作已完成，但刷新失败：读取失败', 'info']]);
+  assert.deepEqual(messages, [['市场来源已保存', 'success'], ['操作已完成，但刷新失败：读取失败', 'info']]);
   assert.equal(calls.filter(c => c.method === 'sourceSave').length, 2);
   assert.ok(!h.render().some(n => n.props?.role === 'alert'));
 });
 
-test('技能保存失败使用 Toast 并保留表单，名称校验仍在字段位置', async () => {
+test('技能保存失败内联在表单错误区并保留草稿，名称校验仍在字段位置', async () => {
   const snapshot = { skills: [], sources: [], market: [], marketSources: [], summary: {} };
   const messages: [string, string][] = [];
   const api = { call: async (command: any) => {
@@ -1805,9 +1805,9 @@ test('技能保存失败使用 Toast 并保留表单，名称校验仍在字段�
   name().props.onChange({ target: { value: '团队审查' } });
   h.render().find(n => n.type === 'button' && n.props.className === 'primary' && n.props.children === '创建技能')!.props.onClick();
   await flush();
-  assert.deepEqual(messages, [['拒绝保存', 'info']]);
+  assert.deepEqual(messages, []);
   assert.equal(name().props.value, '团队审查');
-  assert.ok(!h.render().some(n => n.props?.role === 'alert'));
+  assert.ok(h.render().some(n => n.props?.role === 'alert' && String(n.props.children).includes('拒绝保存')));
   name().props.onChange({ target: { value: '../非法名称' } });
   assert.equal(name().props['aria-invalid'], true);
   h.unmount();
