@@ -215,7 +215,9 @@ header[data-window-drag]:has(>[data-conversation-header-leading] .wb-return){gri
 header:has(>[data-conversation-header-leading] .wb-return) :is([data-conversation-header-leading]+div:not([data-slot]),[data-slot="conversation.session.header"]>div:first-child)>div:first-child:not([data-conversation-header-corner]){grid-column:1;grid-row:1;container-type:inline-size}
 header:has(>[data-conversation-header-leading] .wb-return) :is([data-conversation-header-leading]+div:not([data-slot]),[data-slot="conversation.session.header"]>div:first-child)>div:nth-child(2):not([data-conversation-header-corner]){grid-column:2;grid-row:1}
 header:has(>[data-conversation-header-leading] .wb-return) [data-conversation-header-corner]{grid-column:4;grid-row:1;margin-inline:0}
-.wb-return{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary,#68717d);cursor:pointer;-webkit-app-region:no-drag}
+/* web 壳的会话标题行是按钮之后的兄弟节点，同层堆叠会盖住按钮的点击区；
+   按钮只提升一层定位（宿主各层均无 z-index），桌面端布局不受影响。 */
+.wb-return{position:relative;z-index:1;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border:0;border-radius:var(--dsw-radius-sm,6px);background:transparent;color:var(--dsw-alias-label-secondary,#68717d);cursor:pointer;-webkit-app-region:no-drag}
 .wb-return:hover{background:var(--dsw-alias-interactive-bg-hover,#eff1f4);color:var(--dsw-alias-label-primary,#202832)}
 .wb-return:focus-visible{outline:2px solid var(--dsw-alias-state-business-primary,#8260b4);outline-offset:2px}
 .wb .wb-overlay-drawer{align-items:flex-end;padding:50px 0 0;backdrop-filter:none;animation:wb-settings-mask-in .2s ease-out both}

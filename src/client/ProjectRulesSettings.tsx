@@ -146,6 +146,7 @@ export function ProjectRulesSettings({ scope, value, onChange, projects, disable
             onClick={() => onChange({ ...value, projects: value.projects.filter(entry => entry.id !== item.id) })}/></div>
       </div>)}
         {!visible.length && <div className="rules-empty" role="row"><div role="cell" aria-colspan={5}>
+          <Icon name="file"/>
           <p>{value.projects.length ? '没有匹配的规则，试试其他名称或项目。' : '暂无规则。点击“添加规则”开始配置。'}</p>
           {value.projects.length > 0 && <button type="button" onClick={clear}>清空搜索</button>}
         </div></div>}

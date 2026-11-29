@@ -1,8 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { PluginUpdateController, type PluginManagerPort, type UpdateProgress, type Bundle } from '../src/client/plugin-update.js';
 import { commandSchema } from '../src/shared/commands.js';
 import { initialState, preferencesSchema } from '../src/shared/model.js';
+
+const updatePanel = readFileSync(new URL('../src/client/PluginUpdate.tsx', import.meta.url), 'utf8');
+
+test('插件更新空态与读取失败使用 integration-empty 兜底图，加载中保持纯文字', () => {
+  assert.match(updatePanel, /className="integration-empty"><Icon name="alert"\/><strong>未能读取插件<\/strong><p>请重新检查。<\/p>/);
+  assert.match(updatePanel, /className="integration-empty"><Icon name="components"\/><strong>暂无用户安装的插件<\/strong>/);
+  assert.match(updatePanel, /busy \? <p className="wb-plugin-update-empty">正在读取已安装插件…<\/p>/);
+});
 
 const ok = <T>(value: T) => ({ ok: true as const, value });
 const userBundle = (name: string, extra: Partial<Bundle> = {}): Bundle => ({

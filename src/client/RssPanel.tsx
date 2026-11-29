@@ -566,7 +566,7 @@ export function RssPanel({ api, onClose, memory, navigation: overviewNavigation,
             switchTab('subscriptions'); setFeedId(''); closeDetail();
           }
         }
-      }} onCancel={detail.kind === 'edit' ? () => setDetail({ kind: 'detail', id: source?.id }) : closeDetail} onRead={id => { readingReturn.current = detail; setDetail({ kind: 'read', id }); }} onAction={action}/>}
+      }} onCancel={detail.kind === 'edit' ? () => { switchTab('subscriptions'); setFeedId(''); closeDetail(); } : closeDetail} onRead={id => { readingReturn.current = detail; setDetail({ kind: 'read', id }); }} onAction={action}/>}
       </section></div>
     </Modal>}
   />;

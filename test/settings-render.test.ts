@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import { Settings } from '../src/client/Settings.js';
 import { ExtensionSettings, sessionIsolationView } from '../src/client/ExtensionSettings.js';
 import { SettingsSubtabs } from '../src/client/settings-subtabs.js';
@@ -10,6 +11,8 @@ import { defaultExtensionConfig } from '../src/shared/extensions.js';
 import { BackupSettings, coverageLabel } from '../src/client/BackupSettings.js';
 import { ProjectRulesSettings } from '../src/client/ProjectRulesSettings.js';
 import { initialState, type Snapshot } from '../src/shared/model.js';
+
+const source = readFileSync(new URL('../src/client/Settings.tsx', import.meta.url), 'utf8');
 
 function render(stats = true, selectedProject: string | null = null) {
   const preferences = initialState().preferences;
@@ -81,6 +84,14 @@ test('设置包含可访问分类及外观布局、项目、私人订制子分�
   assert.ok(html.includes('允许 Agent 管理待办'));
   assert.ok(!html.includes('允许 Agent 修改待办状态'));
   assert.ok(html.indexOf('theme-mode-note') < html.indexOf('theme-choices'));
+});
+
+test('设置导航七类图标互不重复，私人订制用伙伴机器人图标', () => {
+  const icons = [...source.matchAll(/icon: '([a-z-]+)'/g)].map(match => match[1]!);
+  assert.equal(icons.length, 7);
+  assert.equal(new Set(icons).size, icons.length, icons.join(','));
+  assert.match(source, /label: '私人订制', icon: 'bot'/);
+  assert.match(source, /label: '扩展配置', icon: 'puzzle'/);
 });
 
 test('全局规则在首项，项目规则使用可搜索列表及同一正文编辑器', () => {

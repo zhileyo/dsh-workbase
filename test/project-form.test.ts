@@ -86,28 +86,37 @@ test('创建表单只传位置与名称，由服务端读取已保存默认值',
   }
 });
 
-test('克隆远程仓库页签：地址与位置必填、目录名可从地址推导、地址不合法不提交、失败保留表单', async () => {
+test('克隆远程仓库页签：位置与目录名跟随设置，地址必填、目录名自动取仓库名、地址不合法不提交、失败保留表单', async () => {
   const output = await build({ entryPoints: ['src/client/Workbase.tsx'], bundle: true, platform: 'node', format: 'cjs',
     jsx: 'automatic', write: false, external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/*'] });
   const require = createRequire(import.meta.url), react = require('react');
-  const mount = (url: string, touched: boolean, clone: (...args: unknown[]) => Promise<boolean>, describedBy?: string, error = '') => {
-    // 前四个 seed 属于已有两种模式，后面四个是克隆面板的：地址、位置、目录名是否被手改过、字段错误。
-    const seeds: unknown[] = ['/existing', 'new-project', 'clone', false, url, '/root', touched, error];
+  const mount = (url: string, clone: (...args: unknown[]) => Promise<boolean>, describedBy?: string, error = '', root = '/root') => {
+    // 前四个 seed 属于已有两种模式，后面两个是克隆面板的：地址、字段错误；克隆位置与目录名不再有输入框。
+    const seeds: unknown[] = ['/existing', 'new-project', 'clone', false, url, error];
     const module = { exports: {} as { AddProject(props: any): any } };
     runInNewContext(output.outputFiles[0]!.text, { module, exports: module.exports,
       require: (id: string) => id === 'react' ? { ...react, useRef: (current: unknown) => ({ current }),
         useState: (initial: unknown) => [seeds.length ? seeds.shift() : initial, () => {}] } : require(id) });
     let closed = false;
-    const tree = module.exports.AddProject({ api: {}, root: '/root', busy: false, save: async () => true, clone, onClose: () => { closed = true; }, describedBy });
+    const tree = module.exports.AddProject({ api: {}, root, busy: false, save: async () => true, clone, onClose: () => { closed = true; }, describedBy });
     return { tree, html: renderToStaticMarkup(tree), closed: () => closed };
   };
   const calls: unknown[][] = [];
   let fail = true;
-  const form = mount('https://github.com/org/repo.git', false, async (...args) => { calls.push(args); return !fail; });
+  const form = mount('https://github.com/org/repo.git', async (...args) => { calls.push(args); return !fail; });
   assert.ok(form.html.includes('克隆远程仓库'));
   assert.ok(form.html.includes('add-project-clone'));
   assert.ok(form.html.includes('将克隆到 /root/repo'));
-  assert.equal([...form.html.matchAll(/<input\b[^>]*required(?![^>]*disabled)[^>]*>/g)].length, 2);
+  // 帮助文案只说落点：不再解释补齐规则与私有仓库凭据。
+  assert.ok(!form.html.includes('私有仓库请先在本机配置'));
+  assert.ok(!form.html.includes('克隆完成后按'));
+  // 位置与目录名不再是字段：只剩地址一个必填输入。
+  assert.ok(!form.html.includes('>克隆到<'));
+  assert.ok(!form.html.includes('>目录名<'));
+  assert.equal([...form.html.matchAll(/<input\b[^>]*required(?![^>]*disabled)[^>]*>/g)].length, 1);
+  // Windows 根目录用反斜杠拼接，不显示成 `D:\Projects/repo` 这种混用。
+  const win = mount('https://github.com/org/repo.git', async () => true, undefined, '', 'D:\\Projects');
+  assert.ok(win.html.includes('将克隆到 D:\\Projects\\repo'));
   form.tree.props.onSubmit({ preventDefault() {} }); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   // 组件在 vm 上下文里创建对象，跨 realm 的 deepEqual 会因原型不同失败，按 JSON 比较。
   assert.equal(JSON.stringify(calls), JSON.stringify([[{ url: 'https://github.com/org/repo.git', parent: '/root', name: 'repo' }]]));
@@ -117,12 +126,14 @@ test('克隆远程仓库页签：地址与位置必填、目录名可从地址�
   form.tree.props.onSubmit({ preventDefault() {} }); await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
   assert.equal(form.closed(), true);
   // 地址不合法：不提交，错误挂在字段下方并指向弹窗的错误说明位。
-  const bad = mount('file:///tmp/x', false, async () => { throw new Error('不应提交'); }, 'add-error', '仅支持 http、https、ssh、git 协议或 git@主机:路径 形式的地址');
+  const bad = mount('file:///tmp/x', async () => { throw new Error('不应提交'); }, 'add-error', '仅支持 http、https、ssh、git 协议或 git@主机:路径 形式的地址');
   bad.tree.props.onSubmit({ preventDefault() {} }); await Promise.resolve();
   assert.ok(bad.html.includes('仅支持 http'));
   assert.ok(bad.html.includes('aria-describedby="add-error wb-clone-url-error"'));
-  // 手改过目录名就不再按地址推导。
-  const named = mount('https://github.com/org/repo.git', true, async (...args) => { calls.push(args); return true; });
-  named.tree.props.onSubmit({ preventDefault() {} }); await Promise.resolve();
-  assert.equal((calls.at(-1)![0] as { name: string }).name, 'new-project');
+  // 没有默认项目根目录时不提交，并提示先去设置里配好根目录。
+  const unsetCalls: unknown[] = [];
+  const unset = mount('https://github.com/org/repo.git', async (...args) => { unsetCalls.push(args); return true; }, undefined, '', '');
+  assert.ok(unset.html.includes('设置默认项目根目录'));
+  unset.tree.props.onSubmit({ preventDefault() {} }); await Promise.resolve();
+  assert.equal(unsetCalls.length, 0);
 });

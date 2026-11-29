@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { isFailedApplication, type PluginUpdateController, type UpdateItem, type UpdateStep } from './plugin-update.js';
+import { Icon } from './ui.js';
 import { errorText, useWorkbaseLocale } from './i18n.js';
 
 export interface UpdateVisibility {
@@ -191,7 +192,9 @@ aria-busy={busy} icon={busy ? <StateDot state="ongoing" size={13}/> : <IconDownl
             onClick={() => setOutputOpen(previous => previous.includes(item.name) ? previous.filter(name => name !== item.name) : [...previous, item.name])}>查看安装输出</button>
             {outputOpen.includes(item.name) && <pre className="wb-plugin-update-output">{item.output}</pre>}</>}
         </li>)}</ol></div></section>)}
-          {!state.items.length && <p className="wb-plugin-update-empty">{busy ? '正在读取已安装插件…' : state.error ? '未能读取插件，请重新检查' : '暂无用户安装的插件'}</p>}
+          {!state.items.length && (busy ? <p className="wb-plugin-update-empty">正在读取已安装插件…</p>
+            : state.error ? <div className="integration-empty"><Icon name="alert"/><strong>未能读取插件</strong><p>请重新检查。</p></div>
+            : <div className="integration-empty"><Icon name="components"/><strong>暂无用户安装的插件</strong></div>)}
         </div>
       </div>
     </Modal>

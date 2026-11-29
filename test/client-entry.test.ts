@@ -757,6 +757,90 @@ test('会话导航插槽可在无会话时返回工作台，保留当前会话�
   assert.equal(picks, 1);
 });
 
+test('头部按钮解析主视图会话所属项目并存入 pendingProject，供工作台直达详情', async () => {
+  const result = await build({
+    entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
+    jsx: 'automatic', write: false, external: entryExternal,
+    loader: { '.css': 'text' },
+  });
+  const module = { exports: {} as { apply(context: unknown): void } };
+  runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
+  const entries: { name: string; priority?: number; component(): { props: Record<string, unknown> } }[] = [];
+  const selections: unknown[] = [];
+  const commands: { op: string; workspaceId?: string }[] = [];
+  module.exports.apply({
+    ...optionalServices,
+    connection: { rpc: { call: (_channel: string, _endpoint: string, command: { op: string; workspaceId?: string }) => {
+      commands.push(command);
+      if (command.op === 'native-session-check') {
+        if (command.workspaceId === 'w1') return Promise.resolve({ ok: true, value: { projectId: 'proj-1', revision: 3 } });
+        return Promise.resolve({ ok: false, error: { code: 'binding-unavailable', message: '原生输入的项目关联不可用' } });
+      }
+      return new Promise(() => {});
+    } } },
+    effect() {},
+    slots: {
+      inject(_name: string, register: () => void) { register(); },
+      register(options: { name: string }, component: typeof entries[number]['component']) {
+        entries.push({ ...options, component });
+      },
+    },
+    layout: { selectPanel(id: unknown) { selections.push(id); } },
+    sessions: { list: { getSnapshot: () => ({ byId: { s1: { id: 's1', retainedBy: { mainView: 1 } }, s2: { id: 's2', retainedBy: {} } } }) } },
+    workspaces: { list: { getSnapshot: () => ({ items: [{ workspaceId: 'w1', sessionIds: ['s1'] }, { workspaceId: 'w2', sessionIds: ['s2'] }] }) } },
+  });
+  const leading = entries.find(entry => entry.name === 'conversation.header.leading')!;
+  const api = entries.find(entry => entry.name === 'main')!.component().props.api as ClientPort;
+  assert.equal(api.pendingProject?.getSnapshot(), undefined);
+  (leading.component().props.open as () => void)();
+  assert.deepEqual(selections, [], '解析归属完成前不先打开面板，工作台首帧直接渲染目标详情，不闪首页');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(selections, ['dsh-workbase'], '解析归属后再打开面板，此时暂存已就位');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(commands.filter(command => command.op === 'native-session-check').map(command => ({ ...command })),
+    [{ op: 'native-session-check', workspaceId: 'w1' }],
+    '只解析主视图会话（retainedBy.mainView > 0）所属的工作区');
+  assert.equal(api.pendingProject?.getSnapshot(), 'proj-1');
+  api.pendingProject?.clear();
+  assert.equal(api.pendingProject?.getSnapshot(), undefined, '工作台消费后清空暂存');
+});
+
+test('会话与工作区归属解析失败时只打开面板，不暂存项目', async () => {
+  const result = await build({
+    entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
+    jsx: 'automatic', write: false, external: entryExternal,
+    loader: { '.css': 'text' },
+  });
+  const module = { exports: {} as { apply(context: unknown): void } };
+  runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
+  const entries: { name: string; component(): { props: Record<string, unknown> } }[] = [];
+  const selections: unknown[] = [];
+  module.exports.apply({
+    ...optionalServices,
+    connection: { rpc: { call: (_channel: string, _endpoint: string, command: { op: string }) => {
+      if (command.op === 'native-session-check') return Promise.reject(new Error('原生输入的项目关联不可用'));
+      return new Promise(() => {});
+    } } },
+    effect() {},
+    slots: {
+      inject(_name: string, register: () => void) { register(); },
+      register(options: { name: string }, component: typeof entries[number]['component']) {
+        entries.push({ ...options, component });
+      },
+    },
+    layout: { selectPanel(id: unknown) { selections.push(id); } },
+    sessions: { list: { getSnapshot: () => ({ byId: { s1: { id: 's1', retainedBy: { mainView: 1 } } } }) } },
+    workspaces: { list: { getSnapshot: () => ({ items: [{ workspaceId: 'w1', sessionIds: ['s1'] }] }) } },
+  });
+  const leading = entries.find(entry => entry.name === 'conversation.header.leading')!;
+  const api = entries.find(entry => entry.name === 'main')!.component().props.api as ClientPort;
+  (leading.component().props.open as () => void)();
+  assert.deepEqual(selections, [], '关联解析在途时面板先不开');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(selections, ['dsh-workbase'], '关联解析失败时仍打开面板');
+  assert.equal(api.pendingProject?.getSnapshot(), undefined, '解析失败不暂存项目');
+});
+
 test('桌面启动偏好只导航一次，等待主插槽且尊重后续导航与卸载', async () => {
   const result = await build({
     entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',

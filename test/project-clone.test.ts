@@ -32,5 +32,7 @@ test('克隆进度只读 git --progress 的计数行，其余行作为状态文�
   assert.deepEqual(cloneProgress(stderr), { percent: 47, message: 'Receiving objects: 47%' });
   assert.deepEqual(cloneProgress(`${stderr}Receiving objects: 100% (1000/1000), 2.00 MiB | 500 KiB/s, done.\r\nResolving deltas:  0% (0/500)\r\n`),
     { percent: 0, message: 'Resolving deltas: 0%' });
+  // git 压缩阶段的行带 remote: 前缀，去掉后同样能读成百分比。
+  assert.deepEqual(cloneProgress("remote: Compressing objects: 14% (10/69)\r\n"), { percent: 14, message: 'Compressing objects: 14%' });
   assert.ok(cloneProgress('x'.repeat(500))!.message.length <= 200);
 });

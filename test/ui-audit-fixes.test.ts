@@ -81,7 +81,7 @@ for (const action of ['edit', 'cancel', 'unmount', 'restore', 'double-submit']) 
     finish({ ...snapshot.preferences.rules, global: { ...snapshot.preferences.rules.global, content: 'changed' } });
     await flush();
     assert.equal(writes.length, action === 'double-submit' ? 1 : 0);
-    assert.equal(closes, action === 'cancel' || action === 'double-submit' ? 1 : 0);
+    assert.equal(closes, action === 'cancel' ? 1 : 0, '保存成功保留抽屉，只有取消会关闭');
     h.unmount();
   });
 }
@@ -235,7 +235,9 @@ test('A03：普通设置仅接续规则写入回执的revision，外部变化由
     h.render().find(n => n.type === 'form')!.props.onSubmit({ preventDefault() {} }); await flush();
     assert.equal(writes.length, 1);
     assert.equal(writes[0].expectedRevision, 8);
-    assert.equal(closed, changed ? 0 : 1);
+    assert.equal(closed, 0, '保存成功保留抽屉，CAS 拒绝时也不关闭');
+    const alerts = h.render().filter(n => n.props?.role === 'alert').map(n => n.props?.children).flat().filter((value: unknown) => typeof value === 'string');
+    assert.equal(alerts.some((text: string) => text.includes('设置未能保存')), changed, 'CAS 拒绝要给出失败回执');
     h.unmount();
   }
 });

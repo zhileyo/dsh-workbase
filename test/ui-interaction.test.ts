@@ -295,6 +295,37 @@ test('重新进入首页先用上次确认的数字填满统计卡，不等新�
   h.unmount();
 });
 
+test('整页刷新后仍用 sessionStorage 的确认值首帧显示，确认值落盘并在刷新后被覆盖', async () => {
+  const storage = new Map<string, string>();
+  const sessionStorageLike = {
+    getItem: (key: string) => storage.get(key) ?? null,
+    setItem: (key: string, value: string) => { storage.set(key, value); },
+    removeItem: (key: string) => { storage.delete(key); },
+  };
+  const requests: { resolve(value: any): void }[] = [];
+  const api = { call() { return new Promise(resolve => requests.push({ resolve })); }, subscribe() { return () => {}; } };
+  const enabled = { skills: true, mcp: false, rss: false };
+  const runtime = { effects: true, setInterval() { return 1; }, clearInterval() {}, sessionStorage: sessionStorageLike };
+  const h = await harness('src/client/extension-summary.ts', 'useExtensionSummaries', {}, runtime);
+  h.invoke(api, enabled, 7); h.commitLayout();
+  assert.equal(h.invoke(api, enabled, 7).skills, undefined, '没有缓存时首帧等读取');
+  requests[0]!.resolve({ count: 7, detail: '项目 1 · 异常 0', errors: 0 }); await flush();
+  assert.equal(storage.get('workbase.summary.skills'), JSON.stringify({ count: 7, detail: '项目 1 · 异常 0', errors: 0 }), '确认值写入 sessionStorage');
+  h.unmount();
+  // 模拟整页刷新：连接、hook 状态全部重建，只有 sessionStorage 存活。
+  const fresh: { resolve(value: any): void }[] = [];
+  const freshApi = { call() { return new Promise(resolve => fresh.push({ resolve })); }, subscribe() { return () => {}; } };
+  const h2 = await harness('src/client/extension-summary.ts', 'useExtensionSummaries', {}, runtime);
+  const firstFrame = h2.invoke(freshApi, enabled, 7);
+  assert.equal(firstFrame.skills.status, 'ready', '刷新后首帧就用落盘的确认值');
+  assert.equal(firstFrame.skills.value.count, 7);
+  h2.commitLayout();
+  fresh[0]!.resolve({ count: 9, detail: '项目 3 · 异常 0', errors: 0 }); await flush();
+  assert.equal(h2.invoke(freshApi, enabled, 7).skills.value.count, 9, '后台刷新覆盖落盘值');
+  assert.equal(storage.get('workbase.summary.skills'), JSON.stringify({ count: 9, detail: '项目 3 · 异常 0', errors: 0 }));
+  h2.unmount();
+});
+
 test('宿主未确认的新读数不撤下已经确认的数字', async () => {
   const requests: { resolve(value: any): void }[] = [];
   const timers = new Map<number, { callback: () => void; delay: number }>(); let timerId = 0, refresh: (() => void) | undefined;
@@ -814,7 +845,7 @@ test('市场来源仅提供内置开关，失败保留原值，成功即时保�
 });
 
 // 直接执行真实组件的事件处理；不把回调断言当作浏览器视觉或焦点验收。
-async function harness(entry: string, component: string, props: any, runtime: { setTimeout?: any; clearTimeout?: any; setInterval?: any; clearInterval?: any; effects?: boolean; portal?: boolean; modules?: Record<string, any>; footer?: string } = {}) {
+async function harness(entry: string, component: string, props: any, runtime: { setTimeout?: any; clearTimeout?: any; setInterval?: any; clearInterval?: any; effects?: boolean; portal?: boolean; modules?: Record<string, any>; footer?: string; sessionStorage?: unknown } = {}) {
   const output = await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs',
     jsx: 'automatic', write: false, external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/*', '@xterm/xterm', '@xterm/addon-fit', '@xterm/xterm/css/xterm.css'],
     loader: { '.css': 'text' },
@@ -830,11 +861,12 @@ async function harness(entry: string, component: string, props: any, runtime: { 
       layoutEffects[i] = { effect, deps, cleanup: previous?.cleanup, pending: true };
   };
   runInNewContext(output.outputFiles[0]!.text, { module, exports: module.exports, Error, TextEncoder, structuredClone, AbortController, AbortSignal, URL,
+    sessionStorage: runtime.sessionStorage,
     setTimeout: runtime.setTimeout ?? setTimeout, clearTimeout: runtime.clearTimeout ?? clearTimeout,
     setInterval: runtime.setInterval ?? setInterval, clearInterval: runtime.clearInterval ?? clearInterval, crypto: { randomUUID: () => 'new-rule' },
     document: { activeElement: null, getElementById: () => null },
     window: { setInterval: runtime.setInterval ?? setInterval, clearInterval: runtime.clearInterval ?? clearInterval,
-      addEventListener() {}, removeEventListener() {} }, HTMLElement: class {},
+      addEventListener() {}, removeEventListener() {} }, HTMLElement: class {}, MutationObserver: class { observe() {} disconnect() {} },
     queueMicrotask: (callback: () => void) => queueMicrotask(callback),
     requestAnimationFrame: (callback: () => void) => callback(),
     cancelAnimationFrame() {},
@@ -1206,6 +1238,24 @@ test('编辑订阅保存后回到订阅列表，不进入该来源的文章详�
   assert.ok(!tree.some(n => n.type?.name === 'RssEditor'), '保存后关闭编辑面板');
   const list = tree.find(n => n.type?.name === 'RssArticleList')!;
   assert.equal(list.props.query.feedId, '', '回到订阅列表而不是该来源的文章详情');
+  assert.equal(tree.some(n => n.props?.children === '最近文章'), false, '不进入来源详情');
+});
+
+test('编辑订阅点取消同样回到订阅列表，不进入该来源的文章详情', async () => {
+  const feed = { id: 'f', name: '来源', url: 'https://test.invalid/rss', groupId: 'g', revision: 3, enabled: true };
+  const snapshot = { revision: 1, feeds: [feed], groups: [{ id: 'g', name: '工程', collapsed: false }], articles: [], refreshing: [], summary: {}, recommendations: [] };
+  const api = { call: async () => snapshot };
+  const h = await harness('src/client/RssPanel.tsx', 'RssPanel', { api, embedded: true, onClose() {} });
+  h.seedPanelSnapshot(0, api, 'rss', snapshot);
+  h.render().find(n => n.type?.name === 'RssNavigation')!.props.onFeed('f');
+  h.render().find(n => n.props?.label === '来源的订阅操作')!.props.items
+    .find((item: any) => item.label === '编辑订阅').action();
+  h.render().find(n => n.type?.name === 'RssEditor')!.props.onCancel();
+  await flush();
+  const tree = h.render();
+  assert.ok(!tree.some(n => n.type?.name === 'RssEditor'), '取消后关闭编辑面板');
+  const list = tree.find(n => n.type?.name === 'RssArticleList')!;
+  assert.equal(list.props.query.feedId, '', '取消也回到订阅列表');
   assert.equal(tree.some(n => n.props?.children === '最近文章'), false, '不进入来源详情');
 });
 
@@ -2114,7 +2164,7 @@ test('项目分组配置直接编辑提交规则，跨分类保留草稿，空�
   ok = true;
   await submit();
   assert.equal(calls[2].options.projectInitialization.commitRuleContent, '# 修改后的提交规则');
-  assert.equal(closed, true);
+  assert.equal(closed, false, '保存成功后保留抽屉，方便继续修改');
 });
 
 test('清空侧栏名称再隐藏入口仍能保存其他设置，恢复显示时继续校验草稿', async () => {
@@ -2273,22 +2323,41 @@ test('终端设置放弃修改后保存与下载仍可用', async () => {
   assert.match(JSON.stringify(h.render()), /设置已保存/);
 });
 
-test('设置保存成功后关闭抽屉，父级 busy 未回落也不吞回执', async () => {
+test('设置保存成功后保留抽屉并给出已保存回执，父级 busy 未回落也不吞回执', async () => {
   const preferences = initialState().preferences;
   const snapshot = { preferences, revision: 0, syncedAt: 0, projects: [], conflicts: [], sessionMarks: {} };
   let closed = 0, saved = 0, h: any;
+  const noticed: string[] = [];
   const props: any = { snapshot, busy: false, preview: () => {}, save: async () => {
     saved++;
     // 真实接线里父级在写入期间 setBusy(true)，回执到达时子组件看到的是这一帧的 busy。
     props.busy = true; h.render();
     return true;
-  }, onClose: () => { closed++; }, pickDirectory: async () => null };
+  }, onClose: () => { closed++; }, pickDirectory: async () => null,
+  notify: (message: string) => { noticed.push(message); } };
   h = await harness('src/client/Settings.tsx', 'Settings', props, { effects: true });
   h.render(); h.commitLayout();
   h.render().find((n: any) => n.type === 'form')!.props.onSubmit({ preventDefault() {} });
   await flush(); await flush();
   assert.equal(saved, 1, '应提交一次设置');
-  assert.equal(closed, 1, '保存成功必须关闭抽屉');
+  assert.equal(closed, 0, '保存成功后保留抽屉，方便接着改下一项');
+  assert.deepEqual(noticed, ['设置已保存'], '保存回执走 Toast');
+  h.unmount();
+});
+test('设置连续保存两次沿用上一次写入的 revision，不拿旧版本号去撞冲突', async () => {
+  const preferences = initialState().preferences;
+  const snapshot = { preferences, revision: 0, syncedAt: 0, projects: [], conflicts: [], sessionMarks: {} };
+  const revisions: number[] = [];
+  let h: any;
+  const props: any = { snapshot, busy: false, preview: () => {},
+    save: async (command: any) => { revisions.push(command.expectedRevision); return { revision: command.expectedRevision + 5 }; },
+    onClose: () => {}, pickDirectory: async () => null };
+  h = await harness('src/client/Settings.tsx', 'Settings', props, { effects: true });
+  h.render(); h.commitLayout();
+  const submit = () => h.render().find((n: any) => n.type === 'form')!.props.onSubmit({ preventDefault() {} });
+  submit(); await flush(); await flush();
+  submit(); await flush(); await flush();
+  assert.deepEqual(revisions, [0, 5], '第二次保存要带上第一次回执里的 revision');
   h.unmount();
 });
 test('MCP 导入预览按输入合并，连续输入只发一次全文预览请求', async () => {
@@ -2484,10 +2553,10 @@ test('终端着色替换随槽位增删保持对称，候选人缺能力时退�
   assert.deepEqual(calls, [false, true, false, false]);
 });
 test('设置保存失败必报错，恢复进行中拒绝提交，保存期间重复提交只发一次请求', async () => {
-  const { snapshot } = fixture(), writes: any[] = [], closed: number[] = [];
+  const { snapshot } = fixture(), writes: any[] = [], closed: number[] = [], notices: string[] = [];
   const h = await harness('src/client/Settings.tsx', 'Settings', {
     snapshot, busy: false, call: async () => ({ revision: 2 }), memory: new UiMemory(),
-    onClose() { closed.push(1); }, onRestored() {}, onError() {}, onModalState() {}, notify() {}, refresh() {},
+    onClose() { closed.push(1); }, onRestored() {}, onError() {}, onModalState() {}, notify(message: string) { notices.push(message); }, refresh() {},
     async save(command: any) { writes.push(command); return outcome.allow; },
   });
   const form = () => h.render().find(n => n.props && typeof n.props.onSubmit === 'function' && n.props.className === 'wb-settings');
@@ -2505,7 +2574,8 @@ test('设置保存失败必报错，恢复进行中拒绝提交，保存期间�
   form()!.props.onSubmit({ preventDefault() {} });
   for (let i = 0; i < 8; i++) await Promise.resolve();
   assert.equal(writes.length, 2);
-  assert.equal(closed.length, 1);
+  assert.equal(closed.length, 0, '保存成功后保留抽屉');
+  assert.deepEqual(notices, ['设置已保存'], '保存回执走 Toast');
 });
 
 test('恢复任务进行中时设置保存被拒绝，并给出暂停保存的说明', async () => {
@@ -2528,11 +2598,11 @@ test('恢复任务进行中时设置保存被拒绝，并给出暂停保存的�
   assert.match(String(note), /恢复任务进行中/);
 });
 test('保存请求未回来之前重复提交只发一次请求', async () => {
-  const { snapshot } = fixture(), writes: any[] = [], closed: number[] = [];
+  const { snapshot } = fixture(), writes: any[] = [], closed: number[] = [], notices: string[] = [];
   let release: ((value: boolean) => void) | undefined;
   const h = await harness('src/client/Settings.tsx', 'Settings', {
     snapshot, busy: false, call: async () => ({ revision: 2 }), memory: new UiMemory(),
-    onClose() { closed.push(1); }, onRestored() {}, onError() {}, onModalState() {}, notify() {}, refresh() {},
+    onClose() { closed.push(1); }, onRestored() {}, onError() {}, onModalState() {}, notify(message: string) { notices.push(message); }, refresh() {},
     save(command: any) { writes.push(command); return new Promise<boolean>(resolve => { release = resolve; }); },
   });
   h.commitLayout();
@@ -2544,7 +2614,8 @@ test('保存请求未回来之前重复提交只发一次请求', async () => {
   assert.equal(writes.length, 1);
   release!(true);
   for (let i = 0; i < 8; i++) await Promise.resolve();
-  assert.equal(closed.length, 1);
+  assert.equal(closed.length, 0, '保存成功后保留抽屉');
+  assert.deepEqual(notices, ['设置已保存'], '保存回执走 Toast');
 });
 function speechPlaybackStub(overrides: Record<string, unknown> = {}) {
   const calls: string[] = [];
@@ -2662,4 +2733,72 @@ test('播报设置按可用性与服务商切换字段，草稿改动即时落�
   draft.status = { available: true }; draft.error = '密钥无效';
   h.render().find(n => n.type === 'button')!.props.onClick();
   assert.deepEqual(changes.slice(-1), ['load']);
+});
+test('克隆完成沿用同一张 Toast 换状态，不再另起一条提示', async () => {
+  const { snapshot } = fixture();
+  const task = { id: 'k1', name: 'repo', url: 'https://h/o/repo.git', path: '/验收/repo',
+    startedAt: Date.now() - 3000, phase: 'cloning' as const, progress: 42, message: 'Receiving objects: 42%' };
+  const api = { subscribe() { return () => {}; }, async call() { return snapshot; }, forgeAvailable: () => false };
+  const h = await harness('src/client/Workbase.tsx', 'Workbase', { api, memory: new UiMemory() },
+    { effects: true, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} });
+  h.seedSnapshot({ ...snapshot, cloning: [task] });
+  h.render(); h.commitLayout();
+  h.seedSnapshot({ ...snapshot, cloning: [{ ...task, phase: 'done' as const, progress: 100, message: '补齐 1 项' }] });
+  h.render(); h.commitLayout();
+  const tree = h.render();
+  assert.ok(tree.some(n => n.props?.['data-clone-toasts'] === 'true'), '同一列 Toast 仍在');
+  const finished = tree.find(n => n.props?.['data-clone-toast-done'] === 'true')!;
+  assert.ok(finished, '结果就地换成完成态');
+  assert.equal(finished.props['data-tone'], 'success');
+  const title = tree.find(n => n.props?.className === 'wb-clone-toast-title' && String(n.props.children).includes('已克隆并添加'))!;
+  assert.equal(title.props.children, 'repo 已克隆并添加，补齐 1 项');
+  assert.equal(tree.filter(n => String(n.props?.className ?? '').includes('wb-toast')).length, 0, '不再另起一条提示');
+});
+test('头部入口直达：挂载后消费暂存项目切到详情，未知项目只清暂存不切换', async () => {
+  const { snapshot } = fixture();
+  const second = { ...snapshot.projects[0]!, projectId: 'p2', title: '另一个' };
+  const withSecond = { ...snapshot, projects: [snapshot.projects[0]!, second] };
+  const make = (initialPending: string | undefined, projects: Snapshot['projects']) => {
+    const calls: any[] = [];
+    let current = { ...snapshot, projects };
+    let pending = initialPending;
+    const listeners = new Set<() => void>();
+    const api = {
+      pendingProject: {
+        getSnapshot: () => pending,
+        subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+        clear() { pending = undefined; for (const listener of listeners) listener(); },
+      },
+      subscribe() { return () => {}; },
+      forgeAvailable: () => false,
+      async call(command: any) {
+        calls.push(command);
+        if (command.op === 'preferences') current = { ...current, preferences: { ...current.preferences, ...command.patch } };
+        return current;
+      },
+    };
+    return { calls, api, get pending() { return pending; } };
+  };
+  const run = async (initialPending: string, projects: Snapshot['projects']) => {
+    const state = make(initialPending, projects);
+    const h = await harness('src/client/Workbase.tsx', 'Workbase', { api: state.api as any, memory: new UiMemory() },
+      { effects: true, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} });
+    h.seedSnapshot(current0);
+    h.render(); h.commitLayout(); await flush();
+    // 消费要等 preferences 写入回执 → 快照回执落到 preferences 后才清暂存，这里再推进一轮渲染。
+    h.render(); h.commitLayout(); await flush();
+    return { state, h };
+  };
+  let current0 = withSecond;
+  const { state, h } = await run('p2', withSecond.projects);
+  assert.equal(state.pending, undefined, '暂存被工作台消费后清空');
+  const write = state.calls.find(command => command.op === 'preferences');
+  assert.ok(write, '应写入 selectedProject 偏好');
+  assert.equal(write.patch.selectedProject, 'p2');
+  assert.ok(h.render().some(node => node.type?.name === 'Detail'), '直达项目详情页');
+  current0 = snapshot;
+  const missing = await run('unknown', snapshot.projects);
+  assert.equal(missing.state.pending, undefined, '未知项目同样清空暂存');
+  assert.equal(missing.state.calls.filter(command => command.op === 'preferences').length, 0, '不切换到未知项目');
+  assert.ok(!missing.h.render().some(node => node.type?.name === 'Detail'), '停留在首页');
 });

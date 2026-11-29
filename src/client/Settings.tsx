@@ -24,8 +24,8 @@ export const themeOptions = [
 ] as const;
 const categories = [
   { value: 'general', label: '通用配置', icon: 'settings' }, { value: 'appearance', label: '外观布局', icon: 'palette' },
-  { value: 'project', label: '项目配置', icon: 'folder' }, { value: 'personal', label: '私人订制', icon: 'settings' },
-  { value: 'extensions', label: '扩展配置', icon: 'components' }, { value: 'tools', label: '其他组件', icon: 'components' },
+  { value: 'project', label: '项目配置', icon: 'folder' }, { value: 'personal', label: '私人订制', icon: 'bot' },
+  { value: 'extensions', label: '扩展配置', icon: 'puzzle' }, { value: 'tools', label: '其他组件', icon: 'components' },
   { value: 'backup', label: '备份恢复', icon: 'archive' },
 ] as const;
 const personalLabels = ['伙伴档案', '用户档案', '行为准则', '记忆进化'];
@@ -44,7 +44,8 @@ function useEditableState<T>(initial: T, edited: () => void) {
 }
 export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, save, call, onClose, pickDirectory, dark = false, onRestored, describedBy, renderMarkdown, registerCloseGuard, embedded = true, onModalState, initialExtension, notify }: {
   snapshot: Snapshot; busy: boolean; preview(theme: Preferences['theme']): void;
-  save(command: Command): Promise<boolean>; onClose(): void; dark?: boolean; pluginUpdateBusy?: boolean;
+  /** 保存命令返回 false 表示未写入；返回对象时携带本次写入后的 revision，用于接续下一次保存。 */
+  save(command: Command): Promise<boolean | { revision?: unknown }>; onClose(): void; dark?: boolean; pluginUpdateBusy?: boolean;
   pickDirectory(): Promise<string | null>;
   call?(command: Command): Promise<unknown>;
   notify?(message: string, tone?: 'success' | 'info'): void;
@@ -222,7 +223,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
       }
       // 只接续本实例的规则/偏好写入回执，不能采纳恢复后的新 snapshot 来授权旧草稿。
       const expectedRevision = confirmedRevision.current;
-      const ok = await save({ op: 'settings', theme, permissions: {},
+      const result = await save({ op: 'settings', theme, permissions: {},
         expectedRevision,
         options: { language, home, root: root.trim(),
       projectInitialization: initialization, extensionConfig,
@@ -230,8 +231,13 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
       ...(!pluginUpdateBusy ? { pluginUpdateVisible } : {}),
       navigation: { ...navigation, sidebarName: navigation.sidebarName.trim() || snapshot.preferences.navigation.sidebarName } } });
       if (!current()) return;
-      if (!ok) { setSaveError(t('设置未能保存，请重试')); return; }
-      onClose();
+      if (!result) { setSaveError(t('设置未能保存，请重试')); return; }
+      // 抽屉不关，紧接着还会再保存一次：必须用这次写入后的 revision 接续，否则下一次必然判为冲突。
+      const saved = typeof result === 'object' ? (result as { revision?: unknown }).revision : undefined;
+      if (typeof saved === 'number' && Number.isSafeInteger(saved) && saved >= confirmedRevision.current)
+        confirmedRevision.current = saved;
+      // 保存后保留抽屉：多数场景是接着改另一项，关掉再重开比继续编辑更贵。
+      notify?.(t('设置已保存'), 'success');
       } catch (error) {
         if (current()) setSaveError(error instanceof Error ? error.message : '保存失败');
       } finally {

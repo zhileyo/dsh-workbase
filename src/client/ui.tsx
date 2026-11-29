@@ -18,7 +18,7 @@ export function usePanelSnapshot<T>(api: ClientPort, key: ExtensionModule) {
   }, [api, key]);
   return [value, save] as const;
 }
-type IconName = keyof typeof prototypeIcons | 'up' | 'refresh' | 'fields' | 'info';
+export type IconName = keyof typeof prototypeIcons | 'up' | 'refresh' | 'fields' | 'info';
 const paths = { ...prototypeIcons, up: '<path d="M12 19V5m-6 6 6-6 6 6"/>',
   refresh: '<path d="M20 8a8 8 0 1 0 1 6M20 3v5h-5"/>',
   fields: '<path d="M4 7h16M4 17h16"/><rect x="8" y="4" width="4" height="6" rx="1" fill="var(--surface)"/><rect x="14" y="14" width="4" height="6" rx="1" fill="var(--surface)"/>',

@@ -18,6 +18,17 @@ test('连接器面板所有原型职责类均有实际样式，不自造开关�
   assert.match(panel, /title="工作台概览".*className="stats-drawer"/);
   assert.doesNotMatch(panel, /integration-(switch|tabs|search|detail-content|add")/);
 });
+
+test('连接器来源空态使用 integration-empty 兜底图，不再是无图标的一行提示', () => {
+  assert.match(panel, /className="integration-empty"><Icon name="plug"\/><strong>暂无数据源<\/strong>/);
+  assert.doesNotMatch(panel, /integration-help">暂无数据源/);
+});
+test('我的连接无连接时用 integration-empty 兜底图，筛选无匹配仍用一行提示', () => {
+  assert.match(panel, /!snapshot\.connections\.length\s*\n\s*\? <div className="integration-empty" role="status"><Icon name="plug"\/><strong>暂无连接<\/strong>/);
+  assert.match(panel, /添加连接后可在此启用工具并按项目分配。<\/p><\/div>/);
+  assert.match(panel, /: <p className="integration-help" role="status">没有符合条件的连接<\/p>/);
+  assert.match(panel, /添加连接后可在此管理默认值与订阅刷新。<\/p>/);
+});
 test('连接器两级标签页使用 roving tabIndex、方向键与真实 aria-controls 关联', () => {
   for (const id of ['integration-mcp-page', 'integration-mcp-add-pane'])
     assert.ok(panel.includes(`aria-controls="${id}"`) && panel.includes(`id="${id}"`));

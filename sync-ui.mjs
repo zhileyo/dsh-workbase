@@ -172,7 +172,7 @@ export async function syncPrototypeUi() {
     .replace(/@container\s+workbase(?=[\s(])/g, '@container workbase-dialog')
     .replace(/container:\s*workbase\s*\/\s*inline-size/g, 'container:workbase-dialog / inline-size');
   const css = pruneRules(adaptBreakpoints(localContainers.replace(/\.app(?![\w-])/g, ':scope'))
-    .replace(/\b(pulse|settings-slide-up|settings-mask-in)\b/g, 'wb-$1'));
+    .replace(/\b(pulse|settings-slide-up|settings-mask-in|panel-in|view-in)\b/g, 'wb-$1'));
   const iconSource = html.match(/const icons=(\{[\s\S]*?\n\});/)?.[1];
   if (!iconSource) throw new Error('原型图标表未找到');
   const icons = runInNewContext(`(${iconSource})`, Object.create(null), { timeout: 100 });

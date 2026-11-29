@@ -326,6 +326,46 @@ export function apply(ctx: Context) {
     }
     return response;
   };
+  // 头部按钮的「进入所属项目详情」：点击时先解析当前主视图会话归属的工作区与项目，
+  // 把目标暂存在 pendingProject，等工作台面板挂载（或已挂载的 effect 触发）后再消费。
+  // 解析失败只打开面板，不阻塞入口本身。
+  let pendingProjectId: string | undefined;
+  const pendingProjectListeners = new Set<() => void>();
+  const pendingProject = {
+    getSnapshot: () => pendingProjectId,
+    subscribe: (listener: () => void) => {
+      pendingProjectListeners.add(listener);
+      return () => { pendingProjectListeners.delete(listener); };
+    },
+    clear: () => {
+      if (pendingProjectId === undefined) return;
+      pendingProjectId = undefined;
+      for (const listener of pendingProjectListeners) listener();
+    },
+  };
+  const openWorkbaseForSession = () => {
+    const fallback = () => ctx.layout.selectPanel('dsh-workbase' as MainPanelId);
+    try {
+      // 主视图会话的判定与宿主自身一致（tree.ts 的 mainSessionId）：retainedBy.mainView > 0。
+      // SDK 的 cordis 增强用 .ts 后缀相对导入，本仓库的解析下部分字段退化成 {}，这里按已发布的形状窄化。
+      const sessions = ctx.sessions.list.getSnapshot() as { byId?: Record<string, { id?: string; retainedBy?: { mainView?: number } }> };
+      const sessionId = Object.values(sessions.byId ?? {}).find(session => (session.retainedBy?.mainView ?? 0) > 0)?.id;
+      const workspace = sessionId
+        ? ctx.workspaces.list.getSnapshot().items.find(item => item.sessionIds.includes(sessionId as SessionId))
+        : undefined;
+      if (!workspace) { fallback(); return; }
+      // 先解析归属再开面板：面板挂载时暂存已经就位，工作台首帧直接渲染目标详情，不会先闪一帧首页再切换。
+      void rawCall({ op: 'native-session-check', workspaceId: workspace.workspaceId } as Command).then(value => {
+        if (stopped) return;
+        const projectId = (value as { projectId?: string }).projectId;
+        if (projectId) {
+          pendingProjectId = projectId;
+          for (const listener of pendingProjectListeners) listener();
+        }
+        fallback();
+      }).catch(() => { if (!stopped) fallback(); /* 关联不可用时只打开面板。 */ });
+    } catch { fallback(); /* 宿主列表不可用时只打开面板。 */ }
+  };
   const api: ClientPort = {
     projectSidebar,
     async uploadTodoAttachment(todo, file) {
@@ -420,6 +460,7 @@ export function apply(ctx: Context) {
       getSnapshot: () => updateController?.busy ?? false,
       subscribe: visibility.subscribe,
     },
+    pendingProject,
     async call(command, signal) {
       const value = await rawCall(command, signal);
       if (command.op === 'snapshot') acceptSnapshot(value as Snapshot);
@@ -602,7 +643,7 @@ export function apply(ctx: Context) {
       dispose?.(); dispose = undefined;
       if (navigation.headerButtonVisible) dispose = ctx.slots.register(
         { name: 'conversation.header.leading', priority: 10 },
-        () => <WorkbaseButton open={() => ctx.layout.selectPanel('dsh-workbase' as MainPanelId)}/>,
+        () => <WorkbaseButton open={openWorkbaseForSession}/>,
       );
     };
     updateHeader = update;

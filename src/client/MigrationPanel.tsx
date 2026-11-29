@@ -3,7 +3,7 @@ import type { ClientPort } from './api.js';
 import type { Project } from '../shared/model.js';
 import type { MigrationPreview, MigrationRecord, MigrationRecordView, MigrationCounts } from '../shared/migration.js';
 import { MIGRATION_UNAVAILABLE, MIGRATION_SOURCE_MISSING, MIGRATION_UNDO_ACTIVE, migrationRecordSchema } from '../shared/migration.js';
-import { IconButton, Modal, ModalFlow, Picker, preventImeSubmit } from './ui.js';
+import { IconButton, Icon, Modal, ModalFlow, Picker, preventImeSubmit } from './ui.js';
 import { errorText, languageTag, t } from './i18n.js';
 
 /** 迁移涉及的四个实体计数：键与中文标签只在这里出现一次，视图与对照表共用。 */
@@ -212,11 +212,17 @@ export function MigrationPanel({ api, project, projects, revision = 0, records =
       <div className="wb-migration-body wb-migration">
       {records ? <>
         {loading && <p role="status">正在读取迁移记录…</p>}
-        {!loading && !error && !items.length && <p className="dialog-description">暂无迁移记录。预览不会生成记录。</p>}
-        {items.map(item => <button type="button" className="stats-item" key={item.id} onClick={() => setSelected(item)}>
-          <span className="stats-item-copy"><strong>{item.source.title} → {item.target.title}</strong>
-            <small>{new Date(item.completedAt).toLocaleString(languageTag())} · {item.status === 'reverted' ? '已撤销' : item.expired ? '已到期' : '已完成'}</small></span>
-        </button>)}
+        {!loading && !error && !items.length && <div className="integration-empty" role="status"><Icon name="stats-history"/>
+          <strong>暂无迁移记录</strong><p>预览不会生成记录；迁移完成后可在这里查看与撤销。</p></div>}
+        {items.map(item => {
+          const state = item.status === 'reverted' ? 'reverted' : item.expired ? 'expired' : 'done';
+          return <button type="button" className="stats-item" data-migration-state={state} key={item.id} onClick={() => setSelected(item)}>
+            <span className="stats-item-state"><Icon name={state === 'reverted' ? 'refresh' : state === 'expired' ? 'clock' : 'check-circle'}/></span>
+            <span className="stats-item-copy"><strong>{item.source.title} → {item.target.title}</strong>
+              <small>{state === 'reverted' ? '已撤销' : state === 'expired' ? '已到期' : '已完成 · 撤销期内'}</small></span>
+            <time className="stats-item-when">{new Date(item.completedAt).toLocaleString(languageTag())}</time>
+          </button>;
+        })}
         {error && <><p className="wb-warning" role="alert">{errorText(error)}</p><button type="button" onClick={() => setReload(value => value + 1)}>重试</button></>}
       </> : <>
         <div className="wb-migration-content">
@@ -232,9 +238,9 @@ export function MigrationPanel({ api, project, projects, revision = 0, records =
             onChange={value => { if (!busy && !finished) { discard(); setError(''); setTargetId(value); } }}/>
         </div></div>
         <section aria-label="迁移预览" aria-busy={previewLoading}>
-          {!targetId && <p className="dialog-description">{choices.some(p => p.available && !p.archived)
-            ? '选择目标项目后显示迁移预览。' : '暂无可迁入的项目。'}</p>}
-          {previewLoading && <p className="dialog-description" role="status">正在检查迁移内容…</p>}
+          {!targetId && <div className="integration-empty"><Icon name="path-dots"/><strong>{choices.some(p => p.available && !p.archived)
+            ? '选择目标项目后显示迁移预览。' : '暂无可迁入的项目。'}</strong></div>}
+          {previewLoading && <div className="wb-migration-loading" role="status" aria-label={t('正在检查迁移内容…')}><i/><i/><i/></div>}
           {preview && preview.target.projectId === targetId && <MigrationPreviewView preview={preview} identities={false}/>}
         </section>
         {error && <p className="wb-warning" role="alert">{errorText(error)}</p>}
@@ -252,8 +258,10 @@ export function MigrationPanel({ api, project, projects, revision = 0, records =
     <div className="wb-migration-page"><div className="wb-migration-body wb-migration">
       <div className="path-preview">{t('源项目：{title}', { title: selected.source.title })}<code>{selected.source.path}</code></div>
       <div className="path-preview">{t('目标项目：{title}', { title: selected.target.title })}<code>{selected.target.path}</code></div>
-      <p className="dialog-description">{t('完成时间：{time}', { time: new Date(selected.completedAt).toLocaleString(languageTag()) })}</p>
-      <p className="dialog-description">{t('撤销截止：{time}', { time: new Date(selected.undoUntil).toLocaleString(languageTag()) })}</p>
+      <p className="dialog-description">{t('完成于 {done} · 撤销截止 {until}', {
+        done: new Date(selected.completedAt).toLocaleString(languageTag()),
+        until: new Date(selected.undoUntil).toLocaleString(languageTag()),
+      })}</p>
       <p className="dialog-description">{selected.status === 'reverted' ? '已撤销' : selected.expired ? '已到期，仅可查看'
         : selected.canUndo ? '本批迁入内容及后续编辑回到源项目；目标原有和新增内容保留，已删除内容不恢复。' : errorText(MIGRATION_UNAVAILABLE)}</p>
       {selected.sourceState && <MigrationSourceStateView state={selected.sourceState}/>}

@@ -70,6 +70,13 @@ const report: Diagnosis = {
   ],
 };
 const api = {} as ClientPort;
+test('诊断空态自带 alert 兜底图与说明，不是无图标的一行文字', () => {
+  const html = renderToStaticMarkup(createElement(DiagnosticsPanel,
+    { report: { ...report, issues: [] }, busy: false, openProject() {}, onReport() {}, api }));
+  assert.match(html, /class="diagnostic-empty" role="status"/, '诊断空态复用专用兜底结构');
+  assert.match(html, /m12 3 10 18H2zM12 9v5M12 17h\.01/, '空态渲染 alert 兜底图');
+  assert.ok(html.includes('未发现异常'));
+});
 test('进入诊断自动检查一次，保留旧内容、阻止重复检查，关闭后取消请求', async () => {
   const result = await build({ entryPoints: ['src/client/DiagnosticsPanel.tsx'], bundle: true, platform: 'node', format: 'cjs',
     jsx: 'automatic', write: false, external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/*'] });

@@ -237,29 +237,17 @@ test('实际列表七字段表头顺序对应数据列，两套字段设置互�
   assert.ok(html.includes('列表字段显示'));
 });
 
-test('克隆中的仓库在项目区先占一张卡：显示进度与取消按钮，已结束的任务不再占卡', t => {
+test('克隆不再在项目区占卡：进行中的任务交给全局进度 Toast，项目区只列真实项目', t => {
   serverWarnings(t);
   const s = fixture();
-  s.cloning = [
-    { id: 'k1', name: 'repo', url: 'https://h/o/repo.git', path: '/验收/repo', startedAt: 1, phase: 'cloning', progress: 47, message: 'Receiving objects: 47%' },
-    { id: 'k2', name: 'old', url: 'u', path: '/验收/old', startedAt: 1, phase: 'done', progress: 100, projectId: 'p0' },
-  ];
-  let html = render(s);
-  assert.ok(html.includes('wb-clone-card'));
-  assert.ok(html.includes('克隆中'));
-  assert.ok(html.includes('47%'));
-  assert.ok(html.includes('取消克隆repo'));
-  assert.equal(html.split('wb-clone-card').length - 1, 1);
-  // 没有项目时也用克隆卡替代空状态，用户不会看到一个空的项目区。
-  s.projects = [];
-  html = render(s);
-  assert.ok(html.includes('wb-clone-card'));
-  assert.ok(!html.includes('这里还没有活跃项目'));
-  // 列表视图同样占位；归档与收藏筛选不显示克隆卡。
-  s.preferences.view = 'list';
-  html = render(s);
-  assert.ok(html.includes('wb-clone-card'));
-  s.preferences.projectFilter = 'archived';
-  html = render(s);
+  s.cloning = [{ id: 'k1', name: 'repo', url: 'https://h/o/repo.git', path: '/验收/repo', startedAt: Date.now() - 12_000, phase: 'cloning', progress: 47, message: 'Receiving objects: 47%' }];
+  const html = render(s);
   assert.ok(!html.includes('wb-clone-card'));
+  assert.ok(!html.includes('data-clone='));
+  // 进度与取消在全局 Toast 里（Workbase 渲染），首页只负责列真实项目。
+  assert.ok(!html.includes('正在克隆'));
+  s.projects = [];
+  const empty = render(s);
+  assert.ok(!empty.includes('wb-clone-card'));
+  assert.ok(empty.includes('这里还没有活跃项目'));
 });

@@ -62,7 +62,11 @@ function fixture() {
 test('RPC拒绝非owner，不能读取项目和待办', async () => {
   const result = await dispatch(fixture(), { op: 'snapshot' }, false, new AbortController().signal);
   assert.equal(result.ok, false);
-  if (!result.ok) assert.equal(result.error.code, 'forbidden');
+  if (!result.ok) {
+    assert.equal(result.error.code, 'forbidden');
+    // 宿主的连接层要求失败信封带 details 对象，缺了整条响应会被判无效，界面只剩 connection: invalid server-response failure。
+    assert.deepEqual(result.error.details, {});
+  }
 });
 test('RPC严格拒绝未知字段、非法操作和空标题', async () => {
   for (const payload of [{ op: 'snapshot', owner: true }, { op: 'wipe' }, { op: 'create', projectId: 'x', title: ' ' }]) {

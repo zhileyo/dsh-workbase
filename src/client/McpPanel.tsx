@@ -393,7 +393,9 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
               })}
               {tab === 'catalog' && marketError && !loadError && <p role="status" className="integration-help">{errorText(marketError)}</p>}
               {tab === 'catalog' && marketLoading && !market.length && <p role="status" className="integration-help">正在加载市场目录</p>}
-              {snapshot && tab === 'connections' && !filtered.length && <p className="integration-help">没有符合条件的连接</p>}
+              {snapshot && tab === 'connections' && !filtered.length && (!snapshot.connections.length
+                ? <div className="integration-empty" role="status"><Icon name="plug"/><strong>暂无连接</strong><p>添加连接后可在此启用工具并按项目分配。</p></div>
+                : <p className="integration-help" role="status">没有符合条件的连接</p>)}
             </div>
           </div>
         </div>
@@ -467,7 +469,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
                 {!source.builtin && <Menu label="来源操作" disabled={busy} items={[{ label: '移除来源', danger: true, action: () => {
                   setDetail({ kind: 'remove', sourceId: source.id });
                 } }]}/>}</div></article>)}
-            {!snapshot?.sources.length && <p className="integration-help">暂无数据源</p>}
+            {!snapshot?.sources.length && <div className="integration-empty"><Icon name="plug"/><strong>暂无数据源</strong><p>添加连接后可在此管理默认值与订阅刷新。</p></div>}
           </section></>}
         {((detail.kind === 'edit' && !!item) || detail.kind === 'create' && addTab === 'create') && <form id="integration-mcp-edit-form"
           onSubmit={e => { e.preventDefault(); saveForm(); }} onKeyDown={preventImeSubmit}>

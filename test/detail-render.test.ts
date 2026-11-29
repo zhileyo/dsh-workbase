@@ -131,6 +131,15 @@ test('会话更多操作提供复制 SessionID，归档会话同样提供', asyn
   assert.match(source, /'会话 ID 已复制'/);
 });
 
+test('待办空态带兜底图标、标题与说明', t => {
+  serverWarnings(t);
+  const { snapshot, project } = fixture([]);
+  const html = render(snapshot, project);
+  assert.match(html, /class="[^"]*wb-empty[^"]*empty[^"]*"[^>]*><svg[^>]*aria-hidden="true"[^>]*><path/);
+  assert.match(html, /<h3>暂无待办<\/h3><p>记录下一步或在对话中让 Agent 创建。<\/p>/);
+  assert.doesNotMatch(html, /暂无待办，记录下一步/);
+});
+
 test('待办工具区共用一个输入框，搜索按钮固定，移除独立筛选行', t => {
   serverWarnings(t);
   const { snapshot, project } = fixture([todo('t-a', '任务', 1000, 5000)]);

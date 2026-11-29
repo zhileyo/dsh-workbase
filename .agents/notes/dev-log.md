@@ -12,7 +12,7 @@
 pm test779项中754通过／18失败（仍为环境限制与既有Windows语义断言）／7跳过、
 ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以要另起profile：`cordis.patch.yml`的插件id固定为`dsh-workbase`、存储域固定为`dsh_workbase`，同一profile装两份必然撞id。
 
-2026-11-29叠加两批未提交改动：提示通道按「失败后要留在原地改输入→内联；只需知晓→Toast；读取失败→原区域」三问分流并写进 `docs/UI-DESIGN.md`（详见同日日志）；添加项目弹窗新增「克隆远程仓库」页签——`clone-project`／`cancel-clone` 两条 RPC，服务端 `service.cloneProject` 先做同步校验（协议、位置、目录名、同名目录）再后台执行 `host.cloneRepository`（`git clone --progress`，30秒无输出判挂起，`GIT_TERMINAL_PROMPT=0` 不弹凭据），成功后复用 `addProject(path)` 走「添加已有项目」的登记与 completeOnImport 补齐；克隆期间首页项目区先显示「克隆中」卡片（进度＋取消），快照新增 `cloning` 字段，前端有任务时 2 秒轮询。本机 `tsc --noEmit` 0 错误；`npm test` 846 项中 826 通过／20 失败／1 跳过（20 条失败全部是符号链接 EPERM、Git 初始化失败与 `spawn … ENOENT` 环境限制，克隆相关 30 项全过）；`npm run build` 连跑两次 `lib/client.js` 均 1782791 字节、SHA-256 `D919FEE44E307622AE6CA3B7C1FFC99E1BEF80C095D7DB335783C6C1594FCEAB`（幂等）。浏览器视觉与真实宿主里的 git 克隆未验证；这两批尚未打包安装。
+2026-11-29叠加两批未提交改动：提示通道按「失败后要留在原地改输入→内联；只需知晓→Toast；读取失败→原区域」三问分流并写进 `docs/UI-DESIGN.md`（详见同日日志）；添加项目弹窗新增「克隆远程仓库」页签——`clone-project`／`cancel-clone` 两条 RPC，服务端 `service.cloneProject` 先做同步校验（协议、位置、目录名、同名目录）再后台执行 `host.cloneRepository`（`git clone --progress`，30秒无输出判挂起，`GIT_TERMINAL_PROMPT=0` 不弹凭据），成功后复用 `addProject(path)` 走「添加已有项目」的登记与 completeOnImport 补齐；克隆期间首页项目区先显示「克隆中」卡片（进度＋取消），快照新增 `cloning` 字段，前端有任务时 2 秒轮询。本机 `tsc --noEmit` 0 错误；`npm test` 846 项中 826 通过／20 失败／1 跳过（20 条失败全部是符号链接 EPERM、Git 初始化失败与 `spawn … ENOENT` 环境限制，克隆相关 30 项全过）；`npm run build` 连跑两次 `lib/client.js` 均 1782791 字节、SHA-256 `D919FEE44E307622AE6CA3B7C1FFC99E1BEF80C095D7DB335783C6C1594FCEAB`（幂等）。浏览器视觉与真实宿主里的 git 克隆未验证；这两批尚未打包安装。2026-11-29 随后按用户反馈简化克隆页签：只留仓库地址，克隆位置跟随默认项目根目录、目录名取仓库名；再把克隆进度改到全局 Toast（百分比＋已用秒数＋git 原文＋取消，换页也可见，首页不再占位；结束后就在同一张 Toast 里换状态，不另起提示），并让 `PROGRESS_LINE` 接受 `remote: ` 前缀；设置保存改为保留抽屉、RSS 编辑取消回订阅列表；再修「连点两个设置保存报 connection 错误」——设置保存回执接续 revision，服务端失败信封补 `details`；技能市场「20 张后停止填充」实测结案为按需续页的设计行为；会话右上角工作台按钮直达所属项目详情页（`api.pendingProject` 暂存 + `native-session-check` 解析），并修复 web 壳下按钮被标题行盖住不可点击的问题（`.wb-return` 抬一层定位）；统计卡确认值落盘 sessionStorage，整页刷新后首帧不再等整轮扫描（服务端 summary 网关被 skills-registry 契约否决已回滚）；再修按钮直达「先跳首页再跳详情页」——先解析归属再开面板，暂存消费等快照回执；面板与视图补共用入场动效（根节点淡入＋内容区上移，见同日十条日志）；三处 UI 打磨——设置导航 7 个分类图标去重（新增 puzzle 拼图块）、统计弹窗与迁移弹窗空态补兜底图标、迁移预览加载改骨架（顺修 wb-wb-pulse 二次改名 bug，见同日十一条日志）；再清扫全客户端空态——待办空态三态标题、顶层错误、插件更新、项目规则、连接器来源、迁移预览六处补兜底图（顺修待办空态丢失的「暂无待办」分支，见同日十二条日志）；随后按用户复核补齐三处遗漏——设置「私人订制」改 bot 图标（上轮漏改）、McpPanel「我的连接」空态分级（无连接 integration-empty＋plug、筛选无匹配保持一行提示）、迁移记录条目三态着色＋完成时间右对齐（data-migration-state 与 .stats-item-when，见同日十三条日志）。本轮全量 876 项／849 通过／20 失败／7 跳过（20 项既有环境基线），`lib/client.js` 1789819 字符（双跑幂等）；预览包 `dsh-workbase-1.3.0-pre.20261129.19-78541816.tgz`（1029240 字节）装在 `workbase-pre`。
 
 | 项目 | 最近一次已记录状态 |
 | --- | --- |
@@ -169,6 +169,122 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 ## 日志
 
+### 2026-11-29 · 三处打磨返工补齐：私人订制图标、我的连接空态、迁移记录着色
+
+**背景**：用户复核后指出上一轮三处打磨只修了一部分——设置导航「私人订制」仍是 settings 图标、McpPanel「我的连接」tab 空态仍是纯文字，且迁移记录列表的状态着色与时间右对齐未做。核对源码证实：上一轮交付说明里「私人订制改 bot」与实际代码不符，McpPanel 只修了数据源 tab（:470），我的连接 tab（:396）漏掉。
+
+**决策**：① `Settings.tsx` 私人订制改 `bot` 图标（七类 settings/palette/folder/bot/puzzle/components/archive 互不重复）。② `McpPanel.tsx` 我的连接空态分级：无连接时 `integration-empty`＋`plug`＋「暂无连接／添加连接后可在此启用工具并按项目分配。」，筛选无匹配保持一行 `integration-help` 提示。③ `MigrationPanel.tsx` 记录条目加 `data-migration-state`（done/expired/reverted 三态，图标 check-circle/clock/refresh），状态文案并入 small，完成时间改独立 `<time class="stats-item-when">` 右对齐。④ 原型 `ui-directions.html` 新增 5 条规则：`.stats-item-state` 居中、三态色 var(--success)/var(--warntext)/var(--muted)、`.stats-item-when` 右对齐 tabular-nums。放弃给 DiagnosticsPanel 补 emptyIcon——诊断 tab 自带 `diagnostic-empty`＋alert，走不到统计面板的通用空态。
+
+**证据**：新增 5 个用例（mcp-render 我的连接分级空态、migration-render 状态着色与右对齐、prototype-css 三态色 5 断言、settings-render 七类图标去重、diagnostic-panel 自带空态），全量 876 项／849 通过／20 失败／7 跳过（20 项既有 Windows 基线）；`node build.mjs` 双跑 `lib/client.js` 均 1789819 字符、SHA-256 `12A0F5AEE35BD77E65239835FEA546BC1809DDA0165F15D74BC3ED767C5ADF26`。真机（probe23b，预览包 `dsh-workbase-1.3.0-pre.20261129.19-78541816.tgz`，1029240 字节，SHA-256 `7854181603A6F668AE28BEA567DB7FCF07FCC69514B8C16148007786F9D88581`）：设置导航 7 项 path 全不重复、私人订制为 bot 图标（wb23-settings.png）；迁移记录条目 `data-migration-state` = expired/reverted 各一、`.stats-item-when` 时间右对齐；console 零错误。
+
+**遗留**：我的连接空态真机不可达——该 profile 首页统计模块未开（`.stat-card` 数量为 0），McpPanel 唯一打开路径是首页统计卡，空态由 mcp-render 单测覆盖；统计项目面板的 emptyIcon 入参因诊断 tab 自带空态未接入任何调用点，保留待后续 tab 使用。
+
+### 2026-11-29 · 全客户端空态兜底图清扫：六处补图、一处回归修复
+
+**背景**：设置图标去重、统计空态、迁移弹窗三处打磨完成后，用户要求探测其他没有兜底图的地方一并修复。勘察全客户端 75 处「暂无/empty」候选，按上下文分三类：下拉列表框与内联小文本提示（列表框内提示、连接说明、暂无描述等）不补图；已有 `wb-empty empty`／`integration-empty` 的（首页、详情会话、RSS、技能、统计项目面板）不动；需要补图的 6 处落地。
+
+**决策**：① `Detail.tsx` 待办空态补 `stats-todos` 兜底图，标题按状态分三态（筛选中「没有符合条件的待办」、完成页签「暂无已完成待办」、待处理「暂无待办」），说明文字随之切换——顺带修掉重写时丢失的「暂无待办」分支（空待处理组曾被误标为「暂无已完成待办」）并补词典 `暂无待办|No tasks`。② `Workbase.tsx` 顶层「暂时无法读取项目」错误分支改 `wb-empty empty`＋`alert` 图标（加载骨架不变）。③ `PluginUpdate.tsx` 三分支：加载中保持纯文字（瞬时态不摆图标）、读取失败 `alert`＋「未能读取插件／请重新检查。」、空列表 `components`＋「暂无用户安装的插件」，复用 `integration-empty`。④ `ProjectRulesSettings.tsx` 规则空态加 `file` 图标，原型 `ui-directions.html` 补 `.rules-empty svg` 居中规则（测试同步断言）。⑤ `McpPanel.tsx` 连接器来源空态从一行 `integration-help` 升级为 `integration-empty`（`plug` 图标＋「添加连接后可在此管理默认值与订阅刷新。」）。⑥ `MigrationPanel.tsx` 迁移预览未选目标时显示 `path-dots` 兜底图（沿用原句「选择目标项目后显示迁移预览。／暂无可迁入的项目。」，不新增词典键）。
+
+**证据**：`tsc --noEmit` 0 错；新增 6 个渲染用例（detail-render 待办空态三态、plugin-update 三分支、rules-search 图标、mcp-render 连接器空态、migration-render 预览空态、prototype-css rules-empty 规则），全量 871 项／844 通过／20 失败／7 跳过（20 项既有 Windows 环境基线）；`node build.mjs` 双跑 `lib/client.js` 均 1788586 字符、SHA-256 `AC910BB81AE59AEE16C22327F4F856FC86F584058AC4C4FFCFE594B34E21BEDC`（幂等）。真机（headless Edge probe22，预览包 `dsh-workbase-1.3.0-pre.20261129.18-b23751ab.tgz`，1029022 字节，SHA-256 `B23751AB6282A25AA0864820986E3CEB86F4C12B393546A704C317898890EE4E`）：项目迁移弹窗未选目标显示路径点图标＋「选择目标项目后显示迁移预览。」（wb22-migration-preview.png）；设置 → 项目配置 → 项目规则空态显示文件图标（wb22-rules-empty.png）；迁移记录空态图标保留；console 零错误。待办空态与连接器／插件更新空态因本机数据非空不可真机复现，由单测覆盖。
+
+**遗留**：待办空态真机截图需要等一个没有待办的项目；`integration-empty` 与 `wb-empty empty` 两套空态结构并存是原型既有设计，未合并。
+
+### 2026-11-29 · 三处 UI 打磨：设置导航图标去重、统计与迁移空态补兜底图
+
+**背景**：待办池三项——设置弹窗菜单图标有重复（7 个分类只有 5 个图标）、统计弹窗空态是纯文字没有兜底图、迁移/迁移记录弹窗空态与加载态同样单薄。
+
+**决策**：① 新增 `puzzle` 拼图块图标（源在 `docs/ui/ui-directions.html` 主图标表，插件更新演示表同步补齐），「扩展配置」由 `components` 改用；「私人订制」改 `bot`（伙伴档案语义），7 个分类图标全部唯一。② 统计弹窗空态：`StatsProjectPanel` 新增可选 `emptyIcon` prop，非诊断空态复用与 RSS／技能面板同款的 `integration-empty`（图标＋标题＋说明）结构，首页统计卡按标签传入 `stats-running`／`message-circle`／`stats-todos`，诊断空态补 `alert` 图标；搜索无匹配维持纯文字不显示图标。③ 迁移面板：记录空态改 `integration-empty`＋`stats-history` 并补说明「预览不会生成记录；迁移完成后可在这里查看与撤销」；记录条目加状态图标（可撤销=check-circle、已撤销=refresh、过期=clock）；预览加载改三行脉冲骨架；详情页完成/撤销两行日期合并成一行。顺手修一个隐性 bug：骨架屏的 `animation:wb-pulse` 被 sync-ui 关键帧改名二次前缀成 `wb-wb-pulse`（引用了不存在的关键帧，脉冲动画静默失效），改回源写 `pulse`。
+
+**证据**：`tsc --noEmit` 0 错；定向测试 43/43（stats-project-panel 新增空态图标断言、prototype-css 新增「骨架与迁移加载引用真实存在的 wb-pulse 关键帧，不得被二次改名」不变量）；全量 866 项／839 通过／20 失败／7 跳过（20 项既有 Windows 基线）；`node build.mjs` 双跑 `lib/client.js` 均 1787649 字符、SHA-256 `A90CE243284165E56A3599BEAF030E384EF6869DB055EC19A47C5B5F430A95CB`（幂等）。真机（headless Edge probe20/21，预览包 `dsh-workbase-1.3.0-pre.20261129.17-f47f9be1.tgz`，1028676 字节）：设置导航 7 个图标无一重复（截图 wb20-settings.png）；「运行中」0 条时统计空态显示波形兜底图（wb20-running-empty.png）；「迁移记录」空态显示历史图标＋新文案（wb20-migration-empty.png），console 零错误。
+
+**遗留**：迁移预览的加载骨架只过了测试与 CSS 断言，未在真实预览场景里观察过（需要真实迁移预览触发）；`IconName` 从 `ui.tsx` 导出供 `StatsProjectPanel` 复用，图标集再扩充时注意两处 icons 表（主表与插件演示表）都要登记。
+
+### 2026-11-29 · 面板与视图共用入场动效：整体淡入加内容区上移
+
+**背景**：直达修复后用户反馈「能否添加过渡动画，现在显示的很突兀」——面板打开与首页/详情切换都是瞬时出现。
+
+**决策**：在视觉真源新增两层共用入场：`@keyframes panel-in`（纯淡入，`.app`→根节点 0.2s ease-out）与 `@keyframes view-in`（淡入+8px 上移，`.main` 0.22s `cubic-bezier(.22,1,.36,1)`，与设置抽屉同缓动）。范围只限「从无到有」的挂载：面板根每次打开重播、`.wb-home`/`.wb-detail` 每次互切或换项目重播（`Detail` 带 `key={projectId}`）；不碰设置抽屉、统计弹窗等已有入场，也不给运行中状态切换加动画。`sync-ui.mjs` 的关键帧改名表补 `panel-in|view-in`（硬编码列表，新名必须登记，参考既有 `wb-wb-pulse` 双前缀教训）。减少动态效果由原型既有的全局 `@media(prefers-reduced-motion:reduce)` 兜底，不另写。
+
+**证据**：`test/prototype-css.test.ts` 新增「面板与视图入场动画完成改名并落到根节点与内容区」（断言 `wb-panel-in`/`wb-view-in` 关键帧与引用都完成改名、`.main` 引用存在、`.settings-panel` 不沾动画；首版断言写 `:scope .main` 失败——裸 `.main` 选择器不经过 `.app` 改写，修正为 `\.main\{`）。真机 `%TEMP%\dsh-pw\probe19.mjs` 16ms 采样：点击按钮后根节点 `wb-panel-in` 透明度 0→1 共 14 帧（约 220ms），随后详情 `wb-view-in` 0→1 共 11 帧；点「主页」回首页时 `wb-view-in` 再次从 0 播放；结束透明度均为 1，console 零错误。`tsc --noEmit` 通过；全量 864 项／837 通过／20 失败／7 跳过（20 项既有 Windows 基线）；`node build.mjs` 双跑 `lib/client.js` 均 1785737 字节、SHA-256 `1278C8B956B899493CF25EBF687BB8F26F5AFB2037884B55C57C051B3099EFB6`。`docs/UI-DESIGN.md` 0.6 节补共用动效一段。预览包 `dsh-workbase-1.3.0-pre.20261129.16-e48ef096.tgz`（1028166 字节）装在 `workbase-pre`。
+
+**遗留**：骨架屏与空态在根节点淡入范围内，随 `wb-panel-in` 一起浮现，无需单独动画；关闭面板无退场动画（宿主即拆即走，无退场钩子）。
+
+### 2026-11-29 · 工作台按钮直达不再先闪一帧首页：先解析归属再开面板，暂存消费等快照回执
+
+**背景**：同日「按钮直达所属项目详情页」上线后用户反馈「点击后会先跳到首页再跳到详情页」。原因：按钮当时**先开面板再异步解析**归属，面板挂载到快照回来、preferences 写入回执落地之间，工作台按旧 `selectedProject` 渲染了首页；且暂存消费在 effect 里立即 `clear()`，渲染兜底等不到写入完成。
+
+**决策**：① `openWorkbaseForSession`（`src/client/entry.tsx`）改为先解析归属、再 `selectPanel`：`native-session-check` 成功时先把 projectId 写入暂存并通知，然后才打开面板；解析失败或无主视图会话仍打开面板（此时暂存为空，行为与原来一致）。② `Workbase.tsx` 渲染兜底：`focusProjectId = pendingProjectId && 项目存在 ? pendingProjectId : preferences.selectedProject`，暂存在途时首帧直接渲染目标 `Detail`；暂存消费改为等快照回执——effect 里项目不存在或 `selectedProject` 已等于目标才 `clear()`，否则发 preferences 写入（`consumingRef` 去重），回执落地后再清；`navigate()`（用户主动导航）也顺手清暂存，避免残留暂存把用户拽回目标详情。
+
+**证据**：`test/client-entry.test.ts` 两例更新：「头部按钮解析…」断言先无面板、`setImmediate` 后面板与暂存同时就位；「解析失败时只打开面板」改用 mainView 会话 + rpc reject 走延迟兜底路径。`test/ui-interaction.test.ts`「头部入口直达…」消费断言前多推进一轮渲染（写入回执→快照→清暂存）。真机（`%TEMP%\dsh-pw\probe18.mjs`，16ms 采样）：点击 `.wb-return` 后采样序列只有 `-- → -D`，从未出现 `H`（首页）帧，详情为会话所属项目 `dot-agents.agents`，console 无错误。`tsc --noEmit` 通过；全量 863 项／836 通过／20 失败／7 跳过（20 项既有 Windows 基线）；`node build.mjs` 双跑 `lib/client.js` 均 1785486 字节、SHA-256 `5D00397DC85E3B36B5ABB79B4644FAB4F89C41413DDCC3DA728267E65E39EBD4`。预览包 `dsh-workbase-1.3.0-pre.20261129.15-a0969bea.tgz`（1027935 字节）装在 `workbase-pre`。
+
+**遗留**：直达打开面板的时机后移了一次 RPC（约 0.5s 内面板才出现），换取无闪烁；继续依赖 `retainedBy.mainView`（见同日按钮直达条目）。
+
+### 2026-11-29 · 技能市场「20 张后停止填充」实测结案：按需续页符合设计
+
+**背景**：dev-log `cbf1264e` 遗留「市场列表 20 张后停止自动填充，未确认是滚动填充阈值还是分页」，约定先测量再决定改不改。
+
+**决策**：不改代码，先测量。`%TEMP%\dsh-pw\probe13.mjs`（headless Edge，记录 `/api/workbase/extensions` 请求与卡片数采样）：不滚动时卡片 0→10→20 后停；手动把 `.integration-records` 滚到底，续页请求随之发出、卡片 30→40；容器 `overflowY:auto`（40 卡时 scrollHeight 1242／clientHeight 542）。
+
+**证据**：上述采样与请求数（loads 8→11→12 与卡片增量一一对应），console 零错误。`loadNextMarketPage`（`src/client/SkillsPanel.tsx`）的双触发点（onScroll 距底 ≤240、首屏不满补齐）与 `marketPage.hasMore` 都按设计工作。
+
+**遗留**：无。该项结案。
+
+### 2026-11-29 · 会话右上角工作台按钮直达所属项目详情页，web 壳点击区被标题行盖住一并修复
+
+**背景**：用户要求「新对话和历史对话 右上角的 workbase 按钮点击后直接进入会话当前所属项目的详情页」——按钮原有行为只是打开面板。真机测量还发现更基础的问题：web 壳下该按钮不可点击，`page.click('.wb-return')` 30 秒超时，`elementFromPoint` 命中的是宿主会话标题行 `.an3WzG_titleRow`（静态元素按 DOM 顺序后绘制者胜）。`styles.css:209-217` 的 header subgrid 布局规则要求 `header[data-window-drag]` 与 `[data-conversation-header-leading]` 属性，当前宿主 DOM（`HEADER.an3WzG_header > .an3WzG_headerLeading`，无这些属性）不命中规则，布局没有生效。
+
+**决策**：① 直达：点击时先解析再开面板——主视图会话取 `ctx.sessions.list.getSnapshot().byId` 里 `retainedBy.mainView > 0` 的那条（与宿主 `tree.ts` 的 `mainSessionId` 同式；SDK d.ts 用 `.ts` 后缀相对导入导致部分字段在本仓库解析下退化为 `{}`，需本地窄化）；workspace 归属用 `workspaces.list` 的 `sessionIds.includes`；项目用既有 `native-session-check`（`src/server/service.ts:1336`，纯解析、无副作用）。解析到的 projectId 存入新公开口 `api.pendingProject`（`src/client/api.ts` ClientPort 可选字段：`getSnapshot`／`subscribe`／`clear`），`Workbase.tsx` 用 `useSyncExternalStore` 消费：快照到达后 `clear()`、校验项目存在、`selectedProject` 与之不同才 `navigate()`（已一致就不重写 preferences）。解析失败只开面板，不暂存。放弃读 `uiWorkspace` 私有 `selection` 与服务端新增「当前会话」推断接口。② 点击区：`.wb-return` 加 `position:relative;z-index:1`——宿主各层均 `static`/`auto`，按钮抬一层定位即恢复命中，桌面端布局不受影响。
+
+**证据**：`test/client-entry.test.ts` 新增两例（rpc stub 必须回 `{ok,value}` 信封，回裸 payload 会被 `caller` 判失败——踩坑）：「头部按钮解析主视图会话所属项目并存入 pendingProject…」「会话与工作区归属解析失败时只打开面板…」，19/19 过；`test/ui-interaction.test.ts` 新增「头部入口直达：挂载后消费暂存项目切到详情，未知项目只清暂存不切换」。真机（`%TEMP%\dsh-pw\probe14/15/16.mjs`）：修复前点击 30s 超时；修复后真实点击 → `.wb-detail` 渲染、项目名 `dsh-workbase`、面包屑「主页 dsh-workbase」，抓到 `native-session-check` 请求，console 无错误；`selectedProject` 已一致时不再发 preferences 写入。全量 863 项／836 通过／20 失败／7 跳过（20 项既有 Windows 基线）；`node build.mjs` 双跑 `lib/client.js` 均 1784865 字符。
+
+**遗留**：直达依赖 `retainedBy.mainView` 这一宿主内部结构，宿主升级按 `docs/HOST-COMPATIBILITY.md` 口径复查；分屏等多主视图场景取第一个命中。
+
+### 2026-11-29 · 统计卡首帧落盘 sessionStorage：整页刷新不再等整轮扫描（服务端网关被测试契约否决）
+
+**背景**：dev-log `9e6cc80d` 记录的另一个「先测量」项——整页刷新（或重启宿主连接）后统计卡首帧要等一轮完整 `skills.summary`；模块级 WeakMap（`src/client/extension-summary.ts`）只在连接存活期间有效，页面刷新即失。
+
+**决策**：先试服务端网关：`src/server/skills.ts` 增加 `confirmedSummary()`（`checkedAt !== null` 且环境签名（projects+agents）未变时跳过 `scan()`），隔离跑测试全过；全量跑暴露三个 `test/skills-registry.test.ts` 用例挂——真实 registry 下 `writeFile` 外部改文件后立即读 summary，文件监听（WatchCoalescer 150ms 合并）未及失效，网关复用了陈旧结果。这批用例编码的契约是 **summary 必须每次自发现外部变更**，服务端网关与契约冲突，整体回滚（`git checkout -- src/server/skills.ts test/skills.test.ts`，两文件回到 HEAD），改在客户端补落盘：sessionStorage 键 `workbase.summary.<module>`（rss 带 `:<days>`），WeakMap 优先、sessionStorage 兜底；`count === null` 不落盘；读出坏值校验后丢弃。
+
+**证据**：`test/ui-interaction.test.ts` 新增「整页刷新后仍用 sessionStorage 的确认值首帧显示，确认值落盘并在刷新后被覆盖」，102 项 100 过（2 条 Toast 失败为 HEAD 基线）。真机（`%TEMP%\dsh-pw\probe17.mjs`）：冷进首页 78 个「—」采样、3755ms 后数字 131；`page.reload()` 再进首页 1ms 首帧即 131、「—」采样 0；sessionStorage 落有 `workbase.summary.skills`／`workbase.summary.rss:7`。全量 863 项／836 通过／20 失败／7 跳过（20 项既有 Windows 基线）；`node build.mjs` 双跑 `lib/client.js` 均 1784865 字符。
+
+**遗留**：跨浏览器实例（新开窗口、清 storage）仍走冷路径；`skills.summary` 单次仍整轮 `scan()`（热路径约 200ms），「服务端缓存」与「外部变更即时可见」的契约冲突没有两全方案，先不加。
+
+### 2026-11-29 · 设置连续保存不再报 connection 错误：接续 revision 并补齐失败信封
+
+**背景**：保留抽屉后暴露出一个旧缺陷——`src/client/Settings.tsx` 的 `confirmedRevision` 只在规则保存与偏好写入的回执里推进，主「保存设置」路径拿到的是布尔值，从不更新版本号。第一次保存把 revision 从 368 推到 369，紧接着第二次保存仍带 368，服务端 `assertRevision` 判为冲突；而 `src/server/rpc.ts` 的失败信封只有 `code`／`message`，缺 `details`，宿主连接层（`node_modules/@deepseek-ai/dsh-client-connection/lib/client.node.js:409`）要求 `details` 是对象，整条响应被判无效，界面只剩「connection: invalid server-response failure」。
+
+**决策**：两处一起修，因为只修一处仍是坏体验。① 让设置保存能把回执带回来：`src/client/Workbase.tsx` 把 `run` 拆成 `execute`（返回 `{ ok, value }`）与布尔门面，新增 `mutateValue` 供设置抽屉使用；`src/client/Settings.tsx` 从返回值里取 `revision` 并推进 `confirmedRevision`，语义仍只接续本实例的写入回执，不采纳恢复后的新 snapshot。② `src/server/rpc.ts` 的失败信封补 `details: {}`，把冲突、权限、取消的真实文案还给界面，而不是被宿主判成无效信封。
+
+**证据**：`.11` 上直打 RPC（`%TEMP%\dsh-pw\probe33.mjs`）第一次保存 `revision 368 → 369`，用 368 再保存得到 `{"ok":false,"error":{"code":"conflict","message":"工作台已在其他窗口修改或恢复，请重新打开设置"}}`，没有 `details`；`.12` 上同样操作返回 `details: {}`。真机（`%TEMP%\dsh-pw\probe36.mjs`，外观布局连点两个开关各保存一次）三次保存全 `ok:true`，revision 依次 372／373／374，冲突零次，Toast 三次「设置已保存」，console 无错。测试：`test/rpc.test.ts` 断言失败信封带 `details: {}`；`test/ui-interaction.test.ts` 新增「设置连续保存两次沿用上一次写入的 revision，不拿旧版本号去撞冲突」。全量 859 项／832 通过／20 失败／7 跳过（20 项为既有 Windows 基线，其中两条「拒绝保存／拒绝写入」在 HEAD `e317736` 上同样失败）。构建幂等 `4A6233AA…DB78`；预览包 `dsh-workbase-1.3.0-pre.20261129.12-fd85f6eb.tgz`（1027278 字节）。
+
+**遗留**：`details` 目前恒为空对象，没有放字段级信息；`run` 的返回值语义扩成 `{ ok, value }` 后其他调用点仍只用 `.ok`，没有借机改造。
+### 2026-11-29 · 设置保存后保留抽屉，RSS 编辑取消回到订阅列表
+
+**背景**：两处「保存／取消之后去哪」的口径不一致。① 工作台设置的保存成功路径（`src/client/Settings.tsx` 提交闭包内的 `onClose()`）与取消走同一个关抽屉动作，用户改完一项还想改下一项时必须重新打开；② RSS 订阅的编辑器在保存后已回到订阅列表（`feed.update` 分支），但「取消」仍走 `setDetail({ kind: 'detail', id })`，把用户带进该来源的文章详情，同一个按钮两种去向。
+
+**决策**：① 保存成功不再关抽屉，改用 `notify?.(t('设置已保存'), 'success')` 复用顶部 Toast 回执，抽屉保持打开可继续修改再保存；关闭只留三条既有路径：取消按钮、右上关闭、Esc（都仍走 `cancel()` → `flushRules()` 的规则落盘事务）。放弃「保存后停留 N 秒再自动关闭」（会打断连续修改）与「页脚内联回执」（用户已在看内容区，容易漏看）。② RSS 编辑器的取消改为与保存一致：`switchTab('subscriptions'); setFeedId(''); closeDetail();`，保留 `groupId` 与搜索草稿，不进入来源详情。
+
+**证据**：`node node_modules\typescript\bin\tsc --noEmit` 无输出；`node --import tsx --test test/*.test.ts` → 858 项 / 831 通过 / 20 失败 / 7 跳过，20 项为既有 Windows 环境基线（`EPERM: operation not permitted, symlink`、Git 初始化、`spawn sqlite3 ENOENT`）；新增/改写用例：`编辑订阅点取消同样回到订阅列表，不进入该来源的文章详情`（`test/ui-interaction.test.ts`）、`设置保存成功后保留抽屉并给出已保存回执，父级 busy 未回落也不吞回执`（原「…关闭抽屉…」改写），同文件 `保存请求未回来之前重复提交只发一次请求` 与「设置保存失败必报错…」、`test/ui-audit-fixes.test.ts` 的 `A03：预保存等待期间 …`、`A03：普通设置仅接续规则写入回执的revision…` 的关闭断言改为「保存成功保留抽屉」（后者改用失败回执 `设置未能保存` 区分 CAS 拒绝）；`node build.mjs` → `lib/client.js` 1782930 字符、SHA-256 `351727085706AADF877FC3ADBABE4B3F02B49E585A542BBC3527091B831B948C`。
+
+**遗留**：整页刷新后克隆 Toast 仍要重新轮询拿到任务（服务端 `cloning` 有持久化，未做首帧本地缓存）；设置抽屉的「设置已保存」走共用 Toast，3.5 秒后消失，没做页脚常驻状态行。
+### 2026-11-29 · 克隆进度改走全局 Toast，首页不再占位
+
+**背景**：`clone-project` 返回 `cloneId` 后表单立刻关闭，进度一度只挂在首页项目的占位卡上：卡片在「归档／收藏」筛选下被整段隐藏，状态文案只在 git 输出百分比时补一句，`Cloning into` 阶段只剩「正在连接仓库…」，而卡片长得和真实项目一样——用户先说「感觉直接就在工作区显示目录，但这个目录还没有建好」，在 .6/.7 上看了虚线占位卡之后又直接要求「没有进度显示啊，换成 toast 进度显示吧」。
+
+**决策**：① 首页项目区不再出现克隆占位卡（`data-clone`／`wb-clone-card` 一并删除），首页只列真实项目，空态回到「这里还没有活跃项目」；② 进度改成 `Workbase` 层的全局 Toast（`data-clone-toasts`，`role="status"`、`aria-live="polite"`），不受页签、筛选、滚动影响，换到项目详情页照样可见；③ Toast 与共用提示同处页面顶部（`top:68px`，同一栈位；有共用提示时下移到 132px），不再压在底部输入区；④ 文案抽到 `src/client/clone-tasks.ts` 的 `cloneStatusText`／`cloneElapsedSeconds`／`cloneDetailText` 供各处共用：「正在克隆 14% · 已用 5 秒」＋git 原文（90 字）+线性进度条+「取消」，`registering` 阶段单独一句「克隆完成，正在登记项目」；⑤ 有任务时额外挂 1 秒 tick 只为刷新秒数，轮询仍是 2 秒；⑥ 克隆结束后**不另起提示**，就在同一张 Toast 里换状态：`cloneFinished` 就地渲染完成态（成功色调、`data-clone-toast-done`、6 秒后自动收起、可手动关闭），并让 `cloneSeen` 只把首帧就已结束的任务记为「已看过」，仍在克隆的任务结束时照常报结果；⑦ `PROGRESS_LINE` 允许 `remote: ` 前缀，git 压缩阶段的 `remote: Compressing objects: 14% (10/69)` 也能读成百分比。放弃方案：保留占位卡（换页就看不见）、只在表单里内联进度（表单关掉就没位置）。
+
+**证据**：`src/server/service.ts` 的 `cloneProject`／`runClone`，`src/shared/project-clone.ts` 的 `PROGRESS_LINE`，`src/client/clone-tasks.ts` 三个导出函数，`src/client/Workbase.tsx` 的 `cloneNow` tick 与 `.wb-clone-toasts` 渲染块，`docs/ui/ui-directions.html` 的 `.wb-clone-toast*`（生成到 `src/client/prototype.css:27` 起）。测试：`test/clone-tasks.test.ts` 三分支文案与裁剪上限、`test/home-render.test.ts:240` 断言首页不再有 `wb-clone-card`／`data-clone`／「正在克隆」且空项目时是「这里还没有活跃项目」。`tsc --noEmit` 通过，全量 855 项／828 通过／20 失败／7 跳过（20 项为既有 Windows 环境基线：symlink `EPERM`、Git 初始化、`spawn sqlite3 ENOENT`），`node build.mjs` 双跑 `lib/client.js` 均 1781876 字符、SHA-256 `E2A44849665D0296542BD9FF126DFA52766AE49E4936E357FFD13BD7F4F9BC16`。真实宿主（headless Edge）实测克隆 `facebook/react`：1.2 秒出现 Toast「正在克隆 · 已用 1 秒 Cloning into 'D:\Projects\react'...」→ 6 秒「正在克隆 14% · 已用 5 秒 Compressing objects: 14%」→ 12 秒「正在克隆 10% · 已用 11 秒 Receiving objects: 10%」，同时 `[data-clone="true"]` 计数为 0，点「取消」后 Toast 消失，console 无错误；换到项目详情页后 Toast 仍在，截图见本机 `%TEMP%\dsh-pw\wb-toast-home.png`。位置（.9）实测：进度 Toast 与完成提示的 `getBoundingClientRect().top` 都是 68（此前进度在 `bottom:88px`）。单卡（.10）实测：克隆 `octocat/Hello-World` 时 `.wb-clone-toast` 计数始终为 1，1.2 秒是「正在克隆 · 已用 0 秒 Cloning into…」（`top=68`），完成后同一张卡变成「Hello-World 已克隆并添加」（`data-clone-toast-done=true`、`data-tone=success`、仍 `top=68`、`.wb-toast` 计数 0），1 秒后仍在、约 6 秒后消失，console 无错误，截图 `%TEMP%\dsh-pw\wb-toast-single.png`。此版全量 857 项／830 通过／20 失败／7 跳过（仍是同一批环境基线；`test/ui-interaction.test.ts` 里 2 条面板回执用例在 HEAD 上也同样失败，与本次改动无关），`node build.mjs` 双跑 `lib/client.js` 均 1782879 字符、SHA-256 `08D5DA7C7FF9306E7703E9876DEAD83AAB024BBD4F227A613C67A997A2700FC6`。
+
+**遗留**：`Cloning into` 阶段没有百分比（git 只在计数行报进度），只能靠秒数表示仍在进行；登记阶段与百分比无联动；预览包 `dsh-workbase-1.3.0-pre.20261129.10-aff1751e.tgz`（1026837 字节、SHA-256 `AFF1751EC0DBA033EF0FA9E8E9775690152AE4F0A70E03A31F85783A60FC91F2`，内含 `lib/client.js` 1782879 字符、`08D5DA7C…`）只装在 `workbase-pre` profile，改动未提交。
+### 2026-11-29 · 克隆页签只留仓库地址：位置跟随根目录，目录名取仓库名
+
+**背景**：用户看截图指出「克隆到」与「目录名」两个字段多余：克隆位置应当跟随设置里的默认项目根目录，目录名本来就能从仓库地址推出来，不该让用户再填一遍。
+
+**决策**：`AddProject` 的克隆面板删掉 `cloneParent`／`cloneNameEdited` 两个状态和对应输入框，提交时 `parent` 直接取 `root`、`name` 取 `cloneTargetName(url)`；没有默认根目录时按钮禁用并提示去设置，地址推不出目录名时报「无法从仓库地址识别目录名，请使用带仓库名的地址」。帮助文案按用户反馈只保留落点一句（不解释补齐规则与私有仓库凭据），Windows 根目录用反斜杠拼接。服务端 `clone-project {url,parent,name}` 契约与既有校验不变，`DirectoryInput` 仍只服务「添加已有项目」。原型 `docs/ui/ui-directions.html` 的同一弹窗同步改成「项目根目录／将克隆到的目录」两行预览，文案与实现一致。放弃方案：保留两个字段但默认填好——用户仍要确认一次，且位置口径会分散在设置与表单两处。
+
+**证据**：`node node_modules/typescript/bin/tsc --noEmit` 无输出；`node --import tsx --test test/project-form.test.ts` 4/4（断言只剩地址一个必填输入、帮助文案只剩落点「将克隆到 /root/repo」（不再解释补齐规则与私有仓库凭据）、提交 `{url:'https://github.com/org/repo.git', parent:'/root', name:'repo'}`、`root` 为空时不提交且提示设置根目录）；全量 `node --import tsx --test test/*.test.ts` 853 项 826 通过／20 失败／1 跳过，20 条与改前同一批环境基线（stash 本次改动复跑 `test/ui-interaction.test.ts` 与 `test/mcp.test.ts` 得到同样失败）；`node build.mjs` 双跑 `lib/client.js` 均 1781371 字符、SHA-256 `C12C0EEF20D7D1D15AD4D1629642209BEBA0701E9679AD4A097C90720D22FD6A`（幂等），`src/client/prototype.css` 未被改动（只改了原型里的 JS）；预览包 `dsh-workbase-1.3.0-pre.20261129.2-22e1b191.tgz`（1026245 字节，SHA-256 `22E1B1910511CEB01510D397FD4205C8D3A847E7CE0509C211C2DF36DF5EC08A`），已装到 profile `workbase-pre`。
+
+**遗留**：真实宿主里的 `git clone` 没有跑（未在用户目录里克隆第三方仓库），只验证到表单层与单测；`desktop` profile 仍是 registry 版本，未装本次预览包。
 ### 2026-11-29 · 添加项目支持克隆远程仓库：后台任务卡片占位
 
 **背景**：待办「添加项目支持远程仓库」（`30a9c0b8`）评估为第二难的待办：`AddProject` 只有「添加已有项目／创建新项目」两种模式，服务端 `addProject(path)` 只登记本地目录，没有 clone 路径，`GIT_TIMEOUT_MS=15_000` 也只够秒级命令。用户在两个方案里拍板（m00641）：长任务选 B——不在弹窗里等进度，首页先占一张「克隆中」卡；克隆成功后的补齐沿用「添加已有项目」的 completeOnImport，不另起一套。

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Project } from '../shared/model.js';
-import { Icon } from './ui.js';
+import { Icon, type IconName } from './ui.js';
 
 export interface StatEntry {
   id: string;
@@ -32,8 +32,10 @@ export function groupStatEntries(entries: readonly StatEntry[]) {
   return [...groups.values()];
 }
 
-export function StatsProjectPanel({ entries, empty, emptyDetail, categories, resultHeader }: {
-  entries: readonly StatEntry[]; empty: string; emptyDetail?: string; categories?: readonly StatCategory[];
+export function StatsProjectPanel({ entries, empty, emptyDetail, emptyIcon, categories, resultHeader }: {
+  entries: readonly StatEntry[]; empty: string; emptyDetail?: string;
+  /** 无数据空态的兜底图标：与 integration-empty 同款结构，搜索无匹配时不显示。 */
+  emptyIcon?: IconName; categories?: readonly StatCategory[];
   resultHeader?(category: string | null, count: number): ReactNode;
 }) {
   const [query, setQuery] = useState('');
@@ -87,9 +89,15 @@ export function StatsProjectPanel({ entries, empty, emptyDetail, categories, res
         <span className="stats-item-copy"><strong title={entry.title}>{entry.title}</strong><small title={entry.detailHint ?? entry.detail}>{entry.detail}</small></span><Icon name="chevron"/>
       </button>)}
       {!visible.length && (categories ? <div className="diagnostic-empty" role="status">
+        <Icon name="alert"/>
         <strong>{search ? '没有匹配的异常' : group?.empty ?? empty}</strong>
-        <p>{search ? '请尝试其他关键词或清空搜索' : group?.emptyDetail ?? emptyDetail}</p>
-      </div> : <p className="stats-empty" role="status">{search ? '没有匹配项目的记录' : group?.empty ?? empty}</p>)}
+        {(search ? '请尝试其他关键词或清空搜索' : group?.emptyDetail ?? emptyDetail)
+          && <p>{search ? '请尝试其他关键词或清空搜索' : group?.emptyDetail ?? emptyDetail}</p>}
+      </div> : search ? <p className="stats-empty" role="status">没有匹配项目的记录</p> : <div className="integration-empty" role="status">
+        {emptyIcon && <Icon name={emptyIcon}/>}
+        <strong>{group?.empty ?? empty}</strong>
+        {(group?.emptyDetail ?? emptyDetail) && <p>{group?.emptyDetail ?? emptyDetail}</p>}
+      </div>)}
     </div>
     </div>
   </div>;

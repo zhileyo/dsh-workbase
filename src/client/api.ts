@@ -60,6 +60,11 @@ export interface ClientPort {
   renderComposerProject?(props: ComposerProjectProps): ReactNode;
   /** 常驻后台更新任务的忙状态，不随设置页或更新弹窗卸载。 */
   pluginUpdateBusy?: { getSnapshot(): boolean; subscribe(listener: () => void): () => void };
+  /**
+   * 头部按钮请求聚焦的项目：点击会话页按钮时由宿主接线写入目标项目 id，
+   * 工作台面板消费后调用 clear()。没有目标（解析失败）时快照为 undefined，工作台保持原样。
+   */
+  pendingProject?: { getSnapshot(): string | undefined; subscribe(listener: () => void): () => void; clear(): void };
   subscribe(listener: () => void): () => void;
 }
 export interface RpcPort {

@@ -80,3 +80,37 @@ test('待办共用工具区保留控件占位，搜索按钮不参与翻转', ()
   assert.match(css, /\.todo-toolbar-face\[data-phase=in\]\{animation:wb-todo-flip-in 170ms/);
   assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{[^}]*todo-toolbar-face/);
 });
+test('克隆进度 Toast 与共用提示同在上方，不再压住底部输入区', () => {
+  assert.match(css, /\.wb-clone-toasts\{[^}]*top:68px[^}]*\}/);
+  assert.doesNotMatch(css, /\.wb-clone-toasts\{[^}]*bottom:/);
+  assert.match(css, /\.wb-clone-toasts\[data-shifted=true\]\{top:132px\}/);
+});
+
+test('面板与视图入场动画完成改名并落到根节点与内容区', () => {
+  assert.match(css, /@keyframes wb-panel-in\{from\{opacity:0\}to\{opacity:1\}\}/);
+  assert.match(css, /:scope\{animation:wb-panel-in /);
+  assert.match(css, /@keyframes wb-view-in\{from\{opacity:0;transform:translateY\(8px\)\}to\{opacity:1;transform:none\}\}/);
+  assert.match(css, /\.main\{animation:wb-view-in /);
+  // 动画不能落到嵌套元素（例如 .settings-panel），否则抽屉会整体再次播放入场。
+  assert.doesNotMatch(css, /\.settings-panel[^{]*\{[^}]*wb-panel-in/);
+  assert.doesNotMatch(css, /\.settings-panel[^{]*\{[^}]*wb-view-in/);
+});
+
+test('骨架与迁移预览加载引用真实存在的 wb-pulse 关键帧，不得被二次改名', () => {
+  assert.ok(css.includes('@keyframes wb-pulse{'), 'pulse 关键帧改名后必须仍存在');
+  // 回归：骨架动画曾写成 wb-pulse 被整体再改名成 wb-wb-pulse，指向不存在的关键帧。
+  assert.doesNotMatch(css, /wb-wb-pulse/);
+  assert.match(css, /\.wb-skeleton i\{[^}]*animation:wb-pulse /);
+  assert.match(css, /\.wb-migration-loading i\{[^}]*animation:wb-pulse /);
+  assert.match(css, /\.wb-migration-loading i:nth-child\(2\)\{width:72%\}/);
+  assert.match(css, /\.diagnostic-empty svg\{display:block;margin:0 auto 10px\}/);
+  assert.match(css, /\.rules-empty svg\{display:block;margin:0 auto 10px\}/);
+});
+
+test('迁移记录条目状态图标三态着色，完成时间右对齐且为等宽数字', () => {
+  assert.match(css, /\.stats-item \.stats-item-state\{display:grid;place-items:center;flex:none\}/);
+  assert.match(css, /\.stats-item\[data-migration-state=done\] \.stats-item-state\{color:var\(--success\)\}/);
+  assert.match(css, /\.stats-item\[data-migration-state=expired\] \.stats-item-state\{color:var\(--warntext\)\}/);
+  assert.match(css, /\.stats-item\[data-migration-state=reverted\] \.stats-item-state\{color:var\(--muted\)\}/);
+  assert.match(css, /\.stats-item \.stats-item-when\{flex:none;font-size:12px;color:var\(--muted\);font-variant-numeric:tabular-nums\}/);
+});

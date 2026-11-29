@@ -4,7 +4,7 @@
  */
 /** 允许的传输协议：ext:: 与 file:// 能执行命令或绕过「远程」语义，不在白名单里。 */
 const REMOTE_URL = /^(?:(?:https?|ssh|git):\/\/\S+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:\S+)$/;
-const PROGRESS_LINE = /^([A-Za-z][A-Za-z ]*?):\s+(\d+)% \(\d+\/\d+\)/;
+const PROGRESS_LINE = /^(?:remote:\s*)?([A-Za-z][A-Za-z ]*?):\s+(\d+)% \(\d+\/\d+\)/;
 
 export function cloneUrlIssue(url: string): string | null {
   const value = url.trim();

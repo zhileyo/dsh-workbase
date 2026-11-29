@@ -96,6 +96,9 @@ export async function dispatch(service: WorkbaseService, payload: unknown, owner
     return { ok: false as const, error: {
       code: error instanceof WorkbaseError ? error.code : error instanceof ZodError ? 'invalid' : signal.aborted ? 'cancelled' : 'internal',
       message: error instanceof ZodError ? '参数不合法，请检查输入' : error instanceof Error ? error.message : '操作失败',
+      // 宿主的连接层把 details 当必填对象，缺了它整条失败信封会被判为无效，界面只剩
+      // 「connection: invalid server-response failure」，真实原因（冲突、权限等）全被吞掉。
+      details: {} as Record<string, unknown>,
     } };
   }
 }

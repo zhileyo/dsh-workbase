@@ -81,14 +81,14 @@ export const english: Record<string, string> = Object.fromEntries(`
 源项目或目标项目仍在迁移撤销期内。请先撤销相关迁移，或等待到期后重试：|The source or target project is still within a migration undo window. Undo the related migration or wait for it to expire before retrying:
 {source} → {target}（撤销截止：{time}）|{source} → {target} (undo deadline: {time})
 正在读取迁移记录…|Loading migration history…
-暂无迁移记录。预览不会生成记录。|No migration history. Previews do not create records.
+暂无迁移记录|No migration records yet
+预览不会生成记录；迁移完成后可在这里查看与撤销。|Previews do not create records. Completed migrations can be reviewed and undone here.
 迁移记录读取失败|Failed to load migration history
 迁移预览失败|Migration preview failed
 为「{title}」选择目标目录，预览项目身份、会话、待办及设置保留规则。|Choose a target directory for “{title}” to preview project identities, sessions, to-dos and retained settings.
 返回记录|Back to history
 已到期，仅可查看|Expired, read only
-完成时间：{time}|Completed: {time}
-撤销截止：{time}|Undo deadline: {time}
+完成于 {done} · 撤销截止 {until}|Completed {done} · undo until {until}
 请输入目标目录的绝对路径|Enter an absolute target directory path
 目标目录不可用或不可写|The target directory is unavailable or not writable
 源项目已归档|The source project is archived
@@ -370,6 +370,7 @@ RSS统计|RSS statistics
 删除 {p0}|Delete {p0}
 支持 skills.sh、ClawHub、SKILL.md 和技能 JSON；输入关键词搜索，ClawHub 默认显示下载榜单。|Supports skills.sh, ClawHub, SKILL.md and skill JSON. Search by keyword; ClawHub shows the download ranking by default.
 暂无数据源|No data sources
+添加连接后可在此管理默认值与订阅刷新。|Add a connection to manage defaults and refresh schedules here.
 正在搜索技能|Searching skills
 正在加载更多技能|Loading more skills
 重试加载更多|Retry loading more
@@ -1605,9 +1606,11 @@ npm 官方源|Official npm registry
 暂无可用项目|No projects available
 暂无可预览的正文|No content to preview
 暂无备份文件，请先创建备份或检查备份目录。|No backup files. Create a backup or check the backup directory.
-暂无已完成待办。|No completed tasks.
+暂无已完成待办|No completed tasks
+暂无待办|No tasks
 暂无归档项目|No archived projects
-暂无待办，记录下一步或在对话中让 Agent 创建。|No tasks yet. Add your next step or ask an agent to create one.
+完成的待办会显示在这里。|Completed tasks will appear here.
+记录下一步或在对话中让 Agent 创建。|Add your next step or ask an agent to create one.
 暂无描述|No description
 暂无收藏会话|No favorite sessions
 暂无收藏项目|No favorite projects
@@ -1660,7 +1663,8 @@ npm 官方源|Official npm registry
 缓存缺失会自动冷读重建，不作为异常|Missing cache rows are rebuilt by cold reads automatically and are not treated as issues
 未发现母会话已缺失的子代理残留|No orphaned subagent leftovers
 未归档|Unarchived
-未能读取插件，请重新检查|Could not read plugins. Check again.
+未能读取插件|Could not read plugins
+请重新检查。|Check again.
 未覆盖|Not covered
 未设置|Not set
 本地安装包|Local package
@@ -1739,7 +1743,8 @@ Agent 使用终端和图片读取工具，并支持上下文压缩，适合测�
 没有匹配的项目|No matching projects
 没有匹配结果|No matches
 没有匹配项目的记录|No records in matching projects
-没有符合条件的待办。|No matching tasks.
+试试其他搜索词。|Try a different search.
+没有符合条件的待办|No matching tasks
 活跃|Active
 浅色|Light
 深色|Dark
@@ -2125,22 +2130,19 @@ GitHub 仓库|GitHub repository
 会话创建结果未知，请核对宿主会话后再继续|The session creation result is unknown. Check the host's sessions before continuing.
 会话创建回执已达上限，请先维护历史回执|The session creation receipt limit has been reached. Maintain historical receipts first.
 克隆远程仓库|Clone remote repository
-克隆到|Clone into
-选择或输入保存仓库的文件夹|Choose or type the folder to store the repository
-目录名|Folder name
 默认取仓库名|Defaults to the repository name
 https://github.com/用户名/仓库.git 或 git@主机:路径|https://github.com/user/repo.git or git@host:path
-将克隆到 {p0}/{p1}，|Will clone into {p0}/{p1}. 
-克隆完成后按「添加已有项目」的规则补齐缺失内容，已有文件保留。私有仓库请先在本机配置 git 凭据。|After cloning, missing files are filled in following the “Add existing project” rules and existing files are kept. For private repositories, configure git credentials on this machine first.
+将克隆到 {p0}|Will clone into {p0}.
 开始克隆|Start clone
-请选择克隆到哪个文件夹|Choose a folder to clone into
-无法从地址识别目录名，请手动填写|Could not derive a folder name from the URL; enter one manually
+无法从仓库地址识别目录名，请使用带仓库名的地址|Could not derive a folder name from the repository URL; use a URL that includes the repository name
 克隆失败|Clone failed
 克隆中|Cloning
 克隆完成，正在登记项目|Clone complete, registering the project
-正在连接仓库…|Connecting to the repository…
 取消克隆{p0}|Cancel cloning {p0}
+正在克隆|Cloning
 正在克隆{p0}|Cloning {p0}
+正在克隆 {p0}%|Cloning {p0}%
+{p0} · 已用 {p1} 秒|{p0} · {p1}s elapsed
 {p0} 已克隆并添加{p1}|{p0} cloned and added{p1}
 已取消克隆 {p0}|Cloning of {p0} cancelled
 克隆 {p0} 失败{p1}|Cloning {p0} failed{p1}

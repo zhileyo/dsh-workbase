@@ -11,8 +11,24 @@ const RETRY_DELAYS = [400, 800, 1600, 3200, 5000] as const;
 // 所以按连接缓存上一份已确认的读数：重新挂载时先用它填满卡片，再让后台刷新覆盖，
 // 不再每次都从「—」重新等一轮 RPC（实测同一数字每次进入要等 0.2–3s）。
 const confirmed = new WeakMap<ClientPort, Map<string, ExtensionSummary>>();
+// WeakMap 只覆盖同一连接里的重新挂载；整页刷新会重建连接、内存缓存全部丢失。
+// sessionStorage 按标签页存活，正好补上「刷新后」这一段：首帧仍显示上次确认的数字，
+// 后台读到新的确认值后覆盖。宿主未确认（count 为 null）的读数不落盘。
+const STORAGE_PREFIX = 'workbase.summary.';
+const storedSummary = (module: ExtensionModule, days: number): ExtensionSummary | undefined => {
+  try {
+    const raw = sessionStorage.getItem(STORAGE_PREFIX + keyOf(module, days));
+    if (!raw) return undefined;
+    const value = JSON.parse(raw) as ExtensionSummary;
+    return typeof value.count === 'number' && typeof value.detail === 'string' && typeof value.errors === 'number' ? value : undefined;
+  } catch { return undefined; }
+};
+const persistSummary = (module: ExtensionModule, days: number, value: ExtensionSummary) => {
+  if (value.count === null) return;
+  try { sessionStorage.setItem(STORAGE_PREFIX + keyOf(module, days), JSON.stringify(value)); } catch { /* 存储不可用时只保留内存缓存。 */ }
+};
 const keyOf = (module: ExtensionModule, days: number) => (module === 'rss' ? `rss:${days}` : module);
-const cachedSummary = (api: ClientPort, module: ExtensionModule, days: number) => confirmed.get(api)?.get(keyOf(module, days));
+const cachedSummary = (api: ClientPort, module: ExtensionModule, days: number) => confirmed.get(api)?.get(keyOf(module, days)) ?? storedSummary(module, days);
 const rememberSummary = (api: ClientPort, module: ExtensionModule, days: number, value: ExtensionSummary) => {
   if (value.count === null) return;
   let summaries = confirmed.get(api);
@@ -60,6 +76,7 @@ export function useExtensionSummaries(api: ClientPort, enabled: Record<Extension
           if (value.count === null) unconfirmed = true;
           if (controller.signal.aborted || generations[module] !== generation) return;
           rememberSummary(api, module, days, value);
+          persistSummary(module, days, value);
           setValues(previous => {
             // 这一轮宿主还没确认生效时保留上一次确认的数字，别让卡片在两次读数之间退回「—」，
             // 但必须标成过期：卡片不能无限期显示陈旧数字而看不出异常。

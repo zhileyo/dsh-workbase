@@ -29,3 +29,22 @@ test('统计分组默认展示全部记录，提供项目搜索和分组数量�
   assert.match(empty, /所有项目目录可用/);
   assert.doesNotMatch(empty, /data-project-group="p1"/);
 });
+
+test('空态带兜底图标与说明，诊断空态统一带警示图标', () => {
+  const empty = renderToStaticMarkup(createElement(StatsProjectPanel, {
+    entries: [], empty: '暂无符合条件的记录', emptyDetail: '换一个时间范围试试', emptyIcon: 'stats-todos',
+  }));
+  assert.match(empty, /class="integration-empty"/);
+  assert.match(empty, /aria-hidden="true"/);
+  assert.match(empty, /暂无符合条件的记录/);
+  assert.match(empty, /换一个时间范围试试/);
+  const bare = renderToStaticMarkup(createElement(StatsProjectPanel, { entries: [], empty: '暂无记录' }));
+  assert.match(bare, /class="integration-empty"/);
+  const diagnostic = renderToStaticMarkup(createElement(StatsProjectPanel, {
+    entries: [], empty: '未发现异常', categories: [{ id: 'empty', title: '空会话', entries: [], empty: '无空会话' }],
+  }));
+  assert.match(diagnostic, /class="diagnostic-empty"/);
+  assert.match(diagnostic, /aria-hidden="true"/);
+  assert.match(diagnostic, /未发现异常/);
+  assert.doesNotMatch(diagnostic, /<p><\/p>/);
+});

@@ -43,5 +43,6 @@ export const prototypeIcons = {
   "skills": "<path d=\"M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6M8 9h3M8 13h5M8 17h4\"/><path d=\"m18 2 1.2 3.8L23 7l-3.8 1.2L18 12l-1.2-3.8L13 7l3.8-1.2Z\"/>",
   "plug": "<path d=\"M9 3v5m6-5v5M7 8h10v3a5 5 0 0 1-10 0ZM12 16v5\"/>",
   "rss": "<circle cx=\"5\" cy=\"19\" r=\"1\" fill=\"currentColor\"/><path d=\"M4 11a9 9 0 0 1 9 9M4 4a16 16 0 0 1 16 16\"/>",
-  "external": "<path d=\"M14 3h7v7m0-7L10 14M10 3H4v17h17v-6\"/>"
+  "external": "<path d=\"M14 3h7v7m0-7L10 14M10 3H4v17h17v-6\"/>",
+  "puzzle": "<path d=\"M3.5 6h5.5a2.5 2.5 0 0 1 5 0H20v4.5a2.5 2.5 0 0 1 0 5V20.5H3.5Z\"/>"
 } as const;

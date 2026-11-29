@@ -97,7 +97,7 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
           {todoAttachments(t).length > 0 && <span className="todo-attachment-count" role="img" aria-label={`${todoAttachments(t).length} 个附件`} title={`${todoAttachments(t).length} 个附件`}><Icon name="paperclip" size={12}/><span aria-hidden="true">{todoAttachments(t).length}<span className="todo-attachment-unit"> 个附件</span></span></span>}</div>
       </div>
       {!p.archived && <IconButton name="trash" label={`删除待办：${t.title}`} className="more todo-delete" disabled={busy} onClick={() => remove(t)}/>}
-    </article>) : <div className="wb-empty empty">{filteringTodos ? '没有符合条件的待办。' : done ? '暂无已完成待办。' : '暂无待办，记录下一步或在对话中让 Agent 创建。'}</div>;
+    </article>) : <div className="wb-empty empty"><Icon name="stats-todos"/><h3>{filteringTodos ? '没有符合条件的待办' : done ? '暂无已完成待办' : '暂无待办'}</h3><p>{filteringTodos ? '试试其他搜索词。' : done ? '完成的待办会显示在这里。' : '记录下一步或在对话中让 Agent 创建。'}</p></div>;
   };
   return <main className="wb-detail main detail-main">
     <div className="detail-project-header">

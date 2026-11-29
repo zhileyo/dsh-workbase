@@ -1,9 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MigrationPreviewBlockers, MigrationPreviewView, MigrationRecordEntitiesView, MigrationSourceStateView } from '../src/client/MigrationPanel.js';
 import { MIGRATION_UNAVAILABLE, MIGRATION_UNDO_ACTIVE, migrationRecordSchema, type MigrationPreview, type MigrationRecord } from '../src/shared/migration.js';
+
+const migrationPanel = readFileSync(new URL('../src/client/MigrationPanel.tsx', import.meta.url), 'utf8');
+
+test('迁移预览未选目标时用 integration-empty 兜底图替代纯文字提示', () => {
+  assert.match(migrationPanel, /className="integration-empty"><Icon name="path-dots"\/><strong>/);
+  assert.match(migrationPanel, /\? '选择目标项目后显示迁移预览。' : '暂无可迁入的项目。'\}<\/strong>/);
+  assert.doesNotMatch(migrationPanel, /<p className="dialog-description">\{choices\.some/);
+});
+
+test('迁移记录条目状态着色并右对齐完成时间，状态与时间不再挤在一行', () => {
+  assert.match(migrationPanel, /data-migration-state=\{state\}/);
+  assert.match(migrationPanel, /<span className="stats-item-state"><Icon name=\{state === 'reverted' \? 'refresh' : state === 'expired' \? 'clock' : 'check-circle'\}\/><\/span>/);
+  assert.match(migrationPanel, /<time className="stats-item-when">/);
+  assert.match(migrationPanel, /'已撤销' : state === 'expired' \? '已到期' : '已完成 · 撤销期内'\}<\/small>/);
+  assert.doesNotMatch(migrationPanel, /toLocaleString\(languageTag\(\)\)\} · \{item\.status/);
+});
 
 test('迁移预览显示源与目标身份、全部统计、设置规则及宿主阻断原因', () => {
   const endpoint = { projectId: 'p1', workspaceId: 'w1', title: '<script>用户标题</script>', path: '/example/project',
