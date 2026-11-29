@@ -2,6 +2,7 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-zhileyo%2Fdsh--workbase-181717?logo=github)](https://github.com/zhileyo/dsh-workbase)
 [![CNB 镜像](https://img.shields.io/badge/CNB-zhileyo%2Fdsh--workbase-1f6feb)](https://cnb.cool/zhileyo/dsh-workbase)
+[![开放插件市场](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-workbase.json)](https://dshopen.org/zh/plugins/dsh-workbase/)
 
 DeepSeek Harness 的工作台插件，集中管理项目、会话和待办，支持 Agent 管理当前项目任务，并提供项目诊断、插件更新与加密备份恢复。
 
