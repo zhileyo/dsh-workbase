@@ -74,6 +74,8 @@ export async function dispatch(service: WorkbaseService, payload: unknown, owner
       case 'settings': value = await service.saveSettings(command.theme, command.permissions, command.options, command.expectedRevision); break;
       case 'rules-save': value = await service.saveRules(command.expectedRules, command.rules, command.expectedRevision); break;
       case 'add-project': value = await service.addProject(command.path, command.name, command.initialization); break;
+      case 'clone-project': value = await service.cloneProject(command.url, command.parent, command.name); break;
+      case 'cancel-clone': value = await service.cancelClone(command.id); break;
       case 'remove-project': value = await service.removeProject(command.projectId); break;
       case 'search-sessions': value = await service.searchSessions(command.query, signal); break;
       case 'launch-catalog': value = await service.launchCatalog(); break;

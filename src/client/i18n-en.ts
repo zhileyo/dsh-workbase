@@ -534,7 +534,7 @@ JSON 配置|JSON configuration
 导出配置|Export configuration
 重新连接|Reconnect
 授权管理|Authorization
-配置已保存。授权完成后会校验令牌并由官方客户端握手，未握手成功不会显示已连接。|Configuration saved. After authorization, the token is validated and the official client performs a handshake. Connected status requires a successful handshake.
+授权完成后会校验令牌并由官方客户端握手，未握手成功不会显示已连接。|After authorization, the token is validated and the official client performs a handshake. Connected status requires a successful handshake.
 开始授权|Start authorization
 打开授权页|Open authorization page
  · 进度保留在当前面板| · Progress stays in this panel
@@ -2124,6 +2124,36 @@ GitHub 仓库|GitHub repository
 创建回执保存未确认，请核对原创建结果|The creation receipt has not been confirmed. Check the original result.
 会话创建结果未知，请核对宿主会话后再继续|The session creation result is unknown. Check the host's sessions before continuing.
 会话创建回执已达上限，请先维护历史回执|The session creation receipt limit has been reached. Maintain historical receipts first.
+克隆远程仓库|Clone remote repository
+克隆到|Clone into
+选择或输入保存仓库的文件夹|Choose or type the folder to store the repository
+目录名|Folder name
+默认取仓库名|Defaults to the repository name
+https://github.com/用户名/仓库.git 或 git@主机:路径|https://github.com/user/repo.git or git@host:path
+将克隆到 {p0}/{p1}，|Will clone into {p0}/{p1}. 
+克隆完成后按「添加已有项目」的规则补齐缺失内容，已有文件保留。私有仓库请先在本机配置 git 凭据。|After cloning, missing files are filled in following the “Add existing project” rules and existing files are kept. For private repositories, configure git credentials on this machine first.
+开始克隆|Start clone
+请选择克隆到哪个文件夹|Choose a folder to clone into
+无法从地址识别目录名，请手动填写|Could not derive a folder name from the URL; enter one manually
+克隆失败|Clone failed
+克隆中|Cloning
+克隆完成，正在登记项目|Clone complete, registering the project
+正在连接仓库…|Connecting to the repository…
+取消克隆{p0}|Cancel cloning {p0}
+正在克隆{p0}|Cloning {p0}
+{p0} 已克隆并添加{p1}|{p0} cloned and added{p1}
+已取消克隆 {p0}|Cloning of {p0} cancelled
+克隆 {p0} 失败{p1}|Cloning {p0} failed{p1}
+仅支持 http、https、ssh、git 协议或 git@主机:路径 形式的地址|Only http, https, ssh and git URLs or git@host:path addresses are supported
+请输入仓库地址|Enter a repository URL
+项目名称包含非法文件夹字符|The project name contains characters that are not allowed in folder names
+当前宿主不支持克隆仓库|The host does not support cloning repositories
+克隆位置必须是绝对路径|The clone location must be an absolute path
+克隆位置不存在或是不可访问的文件夹|The clone location does not exist or is not an accessible folder
+克隆位置不是文件夹|The clone location is not a folder
+同名文件夹已存在，可改用「添加已有项目」直接添加|A folder with this name already exists. Use “Add existing project” to add it directly.
+未检测到 git，请先安装 git 并确保它在 PATH 中|git was not found. Install git and make sure it is on PATH.
+克隆已取消|Clone cancelled
 `.trim().split('\n').map(line => {
   const divider = line.indexOf('|');
   return [line.slice(0, divider), line.slice(divider + 1)];

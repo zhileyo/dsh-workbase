@@ -10,6 +10,8 @@ import { Search } from './Search.js';
 import { Settings } from './Settings.js';
 import { dateText, Icon, IconButton, Modal, Picker, preventImeSubmit, type ModalState, type Notify } from './ui.js';
 import { DirectoryInput } from './DirectoryInput.js';
+import { cloneTargetName, cloneUrlIssue } from '../shared/project-clone.js';
+import { cloneCompletedMessages, cloneInProgress } from './clone-tasks.js';
 import { Brand } from './Brand.js';
 import { TodoDetail } from './TodoDetail.js';
 import { errorText, languageTag, useWorkbaseLocale } from './i18n.js';
@@ -117,7 +119,7 @@ export function WorkbaseOverview({ kind, api, snapshot, busy, diagnosis, onRepor
     {kind !== 'skills' && kind !== 'mcp' && kind !== 'rss' && <StatsOverview {...props} stat={kind} snapshot={snapshot} busy={busy}
       diagnosis={diagnosis ?? snapshot.diagnostics ?? fallbackDiagnosis(snapshot)} onReport={onReport} refresh={refresh} navigate={navigate}/>}
     </div>
-    {extension && settings && <div ref={settingsRoot} style={{ display: 'contents' }}><Settings {...settings} {...settingsHostProps(api)} snapshot={snapshot} busy={busy} initialExtension={extension} onClose={returnToManager} registerCloseGuard={guard.register}
+    {extension && settings && <div ref={settingsRoot} style={{ display: 'contents' }}><Settings {...settings} {...settingsHostProps(api)} snapshot={snapshot} busy={busy} initialExtension={extension} onClose={returnToManager} registerCloseGuard={guard.register} notify={notify}
       onModalState={setSettingsState}/></div>}
   </Modal>;
 }
@@ -166,18 +168,28 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
       throw error;
     }
   }, [api]);
+  // 克隆是后台任务：进行中把轮询从 15s 缩到 2s，卡片进度才跟得上。
+  const cloning = cloneInProgress(snapshot?.cloning);
   useEffect(() => {
     mounted.current = true;
     void load().catch(() => {});
     const refresh = () => { if (!working.current && document.visibilityState !== 'hidden') void load().catch(() => {}); };
     const unsubscribe = api.subscribe(refresh);
-    const interval = window.setInterval(refresh, 15000);
+    const interval = window.setInterval(refresh, cloning ? 2000 : 15000);
     window.addEventListener('focus', refresh);
     const observer = new MutationObserver(() => setDark(document.body.hasAttribute('data-ds-dark-theme') || document.documentElement.hasAttribute('data-ds-dark-theme')));
     observer.observe(document.body, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-ds-dark-theme'] });
     return () => { mounted.current = false; request.current?.abort(); unsubscribe(); clearInterval(interval); window.removeEventListener('focus', refresh); observer.disconnect(); };
-  }, [api, load]);
+  }, [api, load, cloning]);
+  const cloneSeen = useRef<{ ready: boolean; ids: Set<string> }>({ ready: false, ids: new Set() });
+  useEffect(() => {
+    // 第一份快照只记不报：刷新页面时不把上一次克隆的结果再弹一遍。
+    const tasks = snapshot?.cloning;
+    if (!cloneSeen.current.ready) { cloneSeen.current.ready = true; for (const task of tasks ?? []) cloneSeen.current.ids.add(task.id); return; }
+    for (const message of cloneCompletedMessages(cloneSeen.current.ids, tasks))
+      notify(message, message.includes('已克隆并添加') ? 'success' : 'info');
+  }, [snapshot, notify]);
   useEffect(() => {
     if (snapshot) memory.theme = snapshot.preferences.theme;
   }, [snapshot, memory]);
@@ -252,8 +264,13 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
           ? `项目已添加，补齐 ${result.initialization.created.length} 项，保留 ${result.initialization.preserved.length} 项`
           : '项目已添加', 'success');
         return ok;
+      }} clone={async input => {
+        // 不走 run()：克隆失败（地址、凭据、同名目录）要留在表单里改输入，不是 Toast。
+        await api.call({ op: 'clone-project', ...input });
+        if (mounted.current) await load().catch(() => {});
+        return true;
       }} onClose={close} describedBy={error ? dialogErrorId : undefined}/>;
-      case 'settings': return <Settings snapshot={view} busy={busy} pluginUpdateBusy={pluginUpdateBusy} preview={setThemePreview} save={mutate} onClose={close} dark={dark} {...settingsHostProps(api)} registerCloseGuard={guard.register} onModalState={setSettingsModal}
+      case 'settings': return <Settings snapshot={view} busy={busy} pluginUpdateBusy={pluginUpdateBusy} preview={setThemePreview} save={mutate} onClose={close} dark={dark} {...settingsHostProps(api)} registerCloseGuard={guard.register} onModalState={setSettingsModal} notify={notify}
         describedBy={error ? dialogErrorId : undefined} onRestored={() => { close(); void load().catch(() => {}); notify(RESTORED_NOTICE, 'success'); }}/>;
       case 'delete-session': return <><p className="dialog-description">永久删除「{state.session.title}」及其子 Agent 会话、转录与附件缓存。此操作无法撤销，独立的 fork 会话会保留。</p><footer><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="wb-danger" disabled={busy || state.session.running} onClick={() => void mutate({ op: 'delete-session', projectId: state.projectId, sessionId: state.session.sessionId }).then(ok => { if (ok) close(); })}>永久删除</button></footer></>;
       case 'remove-project': return <><p className="dialog-description">移除「{state.project.title}」的 Harness 注册。保留本地目录、待办与历史关联；重新添加同一目录可恢复。运行中会话必须先停止。</p><footer><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="wb-danger" disabled={busy || state.project.sessions.some(s => s.running)} onClick={() => void mutate({ op: 'remove-project', projectId: state.project.projectId }).then(ok => { if (ok) close(); })}>确认移除</button></footer></>;
@@ -375,21 +392,42 @@ export function RenameForm({ label, initial, busy, save, onClose, path, describe
     <footer><button type="button" disabled={busy} onClick={onClose}>取消</button><button type="submit" className="wb-primary" disabled={busy || !title.trim()}>保存</button></footer>
   </form>;
 }
-export function AddProject({ api, root, busy, save, onClose, describedBy }: { api: ClientPort; root: string; busy: boolean; save(path: string, name?: string): Promise<boolean>; onClose(): void; describedBy?: string }) {
+export type CloneProjectInput = { url: string; parent: string; name: string };
+export function AddProject({ api, root, busy, save, clone, onClose, describedBy }: { api: ClientPort; root: string; busy: boolean; save(path: string, name?: string): Promise<boolean>; clone?(input: CloneProjectInput): Promise<boolean>; onClose(): void; describedBy?: string }) {
   const [path, setPath] = useState('');
   const [name, setName] = useState('');
-  const [mode, setMode] = useState<'existing' | 'new'>('existing');
+  const [mode, setMode] = useState<'existing' | 'new' | 'clone'>('existing');
   const [picking, setPicking] = useState(false);
+  // 克隆面板的状态放在已有两种模式之后：test/project-form.test.ts 按顺序注入前四个初始值。
+  const [cloneUrl, setCloneUrl] = useState('');
+  const [cloneParent, setCloneParent] = useState('');
+  const [cloneNameEdited, setCloneNameEdited] = useState(false);
+  const [cloneError, setCloneError] = useState('');
+  // 弹窗同一时间只有一个，错误 id 固定即可（也不依赖 hook，便于表单单测直接调用组件）。
+  const urlErrorId = 'wb-clone-url-error';
+  const cloneName = cloneNameEdited ? name : cloneTargetName(cloneUrl);
   const submitting = useRef(false);
+  const cloneSubmit = () => {
+    if (busy || picking || submitting.current) return;
+    const url = cloneUrl.trim(), parent = cloneParent.trim() || root, folder = cloneName.trim();
+    const issue = cloneUrlIssue(url) ?? (!parent ? '请选择克隆到哪个文件夹' : !folder ? '无法从地址识别目录名，请手动填写' : undefined);
+    if (issue) { setCloneError(issue); return; }
+    if (!clone) return;
+    submitting.current = true;
+    // 克隆是后台任务：提交成功即关窗，进度由首页卡片显示；失败留在表单里改地址。
+    void clone({ url, parent, name: folder }).then(ok => { if (ok) onClose(); }).catch(error => setCloneError(error instanceof Error ? error.message : '克隆失败'))
+      .finally(() => { submitting.current = false; });
+  };
   return <form aria-describedby={describedBy} onKeyDown={preventImeSubmit} onSubmit={e => {
     e.preventDefault();
+    if (mode === 'clone') { cloneSubmit(); return; }
     if (busy || picking || submitting.current || (mode === 'existing' ? !path.trim() : !root || !name.trim())) return;
     submitting.current = true;
     const pending = save(mode === 'existing' ? path.trim() : root, mode === 'new' ? name.trim() : undefined);
     void pending.then(ok => { if (ok) onClose(); }).finally(() => { submitting.current = false; });
   }}>
-    <div className="wb-tabs tabs add-project-tabs"><button type="button" aria-pressed={mode === 'existing'} className={mode === 'existing' ? 'wb-active active' : ''} disabled={busy} onClick={() => setMode('existing')}>添加已有项目</button><button type="button" aria-pressed={mode === 'new'} className={mode === 'new' ? 'wb-active active' : ''} disabled={busy} onClick={() => setMode('new')}>创建新项目</button></div>
-    {/* 两种模式叠放在同一网格单元：容器高度恒等于较高者，切换不再跳动。 */}
+    <div className="wb-tabs tabs add-project-tabs"><button type="button" aria-pressed={mode === 'existing'} className={mode === 'existing' ? 'wb-active active' : ''} disabled={busy} onClick={() => setMode('existing')}>添加已有项目</button><button type="button" aria-pressed={mode === 'new'} className={mode === 'new' ? 'wb-active active' : ''} disabled={busy} onClick={() => setMode('new')}>创建新项目</button><button type="button" aria-pressed={mode === 'clone'} className={mode === 'clone' ? 'wb-active active' : ''} disabled={busy} onClick={() => setMode('clone')}>克隆远程仓库</button></div>
+    {/* 两种模式叠放在同一网格单元：容器高度恒等于较高者，切换不再跳动。克隆面板字段更多，条件渲染避免把前两种撑高。 */}
     <div className="add-project-body">
     <div className="add-project-pane" data-active={mode === 'existing'}>
     <DirectoryInput label="项目路径" placeholder="输入或粘贴项目路径" value={path} onChange={setPath} disabled={busy || mode !== 'existing'} required={mode === 'existing'} pickDirectory={api.pickDirectory} onPickingChange={setPicking} describedBy={describedBy}/>
@@ -398,7 +436,17 @@ export function AddProject({ api, root, busy, save, onClose, describedBy }: { ap
       <label>项目名称<input required={mode === 'new'} maxLength={200} value={name} disabled={busy || mode !== 'new'} aria-describedby={describedBy} onChange={e => setName(e.target.value)} placeholder="作为初始文件夹名称"/></label>
       <p className="wb-help">{root ? `创建位置：${root}` : '请先在工作台设置 → 项目配置 → 全局设置中设置默认项目根目录。'}</p>
     </div>
+    {mode === 'clone' && <div className="add-project-pane add-project-clone" data-active="true">
+      <label>仓库地址<input type="text" inputMode="url" autoComplete="off" spellCheck={false} required maxLength={2048} value={cloneUrl} disabled={busy}
+        aria-invalid={!!cloneError || undefined} aria-describedby={cloneError ? [describedBy, urlErrorId].filter(Boolean).join(' ') : describedBy}
+        onChange={e => { setCloneUrl(e.target.value); setCloneError(''); }} onBlur={() => { const issue = cloneUrlIssue(cloneUrl.trim()); if (issue) setCloneError(issue); }}
+        placeholder="https://github.com/用户名/仓库.git 或 git@主机:路径"/></label>
+      {cloneError && <p id={urlErrorId} className="wb-warning" role="alert">{cloneError}</p>}
+      <DirectoryInput label="克隆到" placeholder="选择或输入保存仓库的文件夹" value={cloneParent} onChange={setCloneParent} disabled={busy} pickDirectory={api.pickDirectory} onPickingChange={setPicking} describedBy={describedBy}/>
+      <label>目录名<input required maxLength={200} value={cloneName} disabled={busy} aria-describedby={describedBy} onChange={e => { setName(e.target.value); setCloneNameEdited(true); }} placeholder="默认取仓库名"/></label>
+      <p className="wb-help">{cloneParent.trim() || root ? `将克隆到 ${(cloneParent.trim() || root).replace(/[\\/]+$/, '')}/${cloneName.trim() || '…'}，` : ''}克隆完成后按「添加已有项目」的规则补齐缺失内容，已有文件保留。私有仓库请先在本机配置 git 凭据。</p>
+    </div>}
     </div>
-    <footer><button type="button" disabled={busy || picking} onClick={onClose}>取消</button><button type="submit" className="wb-primary" disabled={busy || picking || (mode === 'existing' ? !path.trim() : !root || !name.trim())}>{mode === 'new' ? '创建项目' : '添加项目'}</button></footer>
+    <footer><button type="button" disabled={busy || picking} onClick={onClose}>取消</button><button type="submit" className="wb-primary" disabled={busy || picking || (mode === 'existing' ? !path.trim() : mode === 'new' ? !root || !name.trim() : !cloneUrl.trim())}>{mode === 'new' ? '创建项目' : mode === 'clone' ? '开始克隆' : '添加项目'}</button></footer>
   </form>;
 }

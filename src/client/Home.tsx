@@ -190,6 +190,22 @@ export function Home({ snapshot, api, memory, busy, mutate, navigate, rename, re
       </div>)}</div><Menu label={`${p.title}的更多操作`} disabled={busy} items={menus(p)}/>
     </article>;
   });
+  // 克隆中的仓库先占一张卡（复用项目卡外壳），结束后由 Workbase 转成提示并从快照移除。
+  const clones = prefs.projectFilter === 'active' ? (snapshot.cloning ?? []).filter(task => task.phase === 'cloning' || task.phase === 'registering') : [];
+  const cloneStatus = (task: typeof clones[number]) => task.phase === 'registering' ? '克隆完成，正在登记项目' : task.progress === null ? '正在连接仓库…' : `${task.progress}%`;
+  const cloneCancel = (task: typeof clones[number]) => <IconButton name="close" label={`取消克隆${task.name}`} className="wb-pin entity-mark-button" disabled={busy} onClick={() => void mutate({ op: 'cancel-clone', id: task.id })}/>;
+  const cloneIcon = <span className="project-icon state-running" title="克隆中"><Icon name="git"/></span>;
+  const cloneCards = clones.map(task => grid ? <article className="wb-project wb-clone-card project-summary" key={`clone-${task.id}`} aria-label={`正在克隆 ${task.name}`}>
+    <div className="project-summary-head">{cloneIcon}
+      <div className="project-summary-title"><span className="wb-clone-name">{task.name}</span><span className="status running"><i className="status-dot"/><span className="status-text">克隆中</span></span>{cloneCancel(task)}</div>
+      <div className="project-summary-meta"><span className="path directory-name"><Icon name="path-dots" size={14}/><span className="directory-label">{folderName(task.path)}</span></span></div>
+    </div>
+    <p className="wb-help wb-clone-progress" role="status">{cloneStatus(task)}{task.message && task.progress !== null ? ` · ${task.message}` : ''}</p>
+  </article> : <article className="wb-project wb-clone-card project" key={`clone-${task.id}`} aria-label={`正在克隆 ${task.name}`}>
+    <div className="project-name">{cloneIcon}<div className="project-copy"><div className="entity-title"><span className="wb-clone-name">{task.name}</span><span className="status running"><i className="status-dot"/><span className="status-text">克隆中</span></span>{cloneCancel(task)}</div>
+      <span className="path directory-name"><Icon name="path-dots" size={14}/><span className="directory-label">{folderName(task.path)}</span></span></div></div>
+    <div className="project-footer"><span className="wb-clone-progress" role="status">{cloneStatus(task)}</span></div>
+  </article>);
   return <main className="wb-home main home-main" ref={root}>
     {home.quick && <Composer snapshot={snapshot} api={api} memory={memory}/>}
     {home.recent && recent.length > 0 && <section className="wb-recent recent-sessions" data-layout={recentStyle} aria-label="最近会话">
@@ -235,9 +251,9 @@ export function Home({ snapshot, api, memory, busy, mutate, navigate, rename, re
           <IconButton name="grid" label="宫格视图" active={grid} disabled={busy} onClick={() => void mutate({ op: 'preferences', patch: { view: 'grid' } })}/>
         </div>
       </div>
-      {projects.length ? grid ? <div className="wb-project-grid project-grid">{renderProjects()}</div> : <div className="wb-project-table project-table" tabIndex={0} role="region" aria-label="项目列表">
+      {(projects.length > 0 || cloneCards.length > 0) ? grid ? <div className="wb-project-grid project-grid">{cloneCards}{renderProjects()}</div> : <div className="wb-project-table project-table" tabIndex={0} role="region" aria-label="项目列表">
         <div className="project-table-body" style={{ '--project-columns': columns, '--project-min-width': `${minimum}px` } as CSSProperties}>
-          <div className="wb-table-head list-head"><span>项目名称</span>{visibleColumns.map(({ key }) => <span key={key}>{fieldLabels[key]}</span>)}<span className="sr-only">操作</span></div><div className="project-list">{renderProjects()}</div>
+          <div className="wb-table-head list-head"><span>项目名称</span>{visibleColumns.map(({ key }) => <span key={key}>{fieldLabels[key]}</span>)}<span className="sr-only">操作</span></div><div className="project-list">{cloneCards}{renderProjects()}</div>
         </div>
       </div> : <div className="wb-empty empty"><Icon name={prefs.projectFilter === 'favorite' ? 'star' : 'folder'}/><h3>{prefs.projectFilter === 'favorite' ? '暂无收藏项目' : prefs.projectFilter === 'archived' ? '暂无归档项目' : '这里还没有活跃项目'}</h3><p>{prefs.projectFilter === 'archived' ? '在项目菜单中选择「归档项目」后显示在这里，业务只读。' : '打开已有目录，或通过顶部添加新项目。'}</p></div>}
     </section></div>}

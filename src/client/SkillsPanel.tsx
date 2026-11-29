@@ -259,11 +259,15 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
       return;
     }
     void run(async () => {
-      const receipt = await extensionCall<SkillReceipt>(api, 'skills', detail?.kind === 'market' ? 'market.install' : 'save', {
-        ...draft, sourceId: draft.scope === 'global' ? draft.sourceId || defaultSource : 'project',
-        ...(detail?.row ? { id: detail.row.id, version: detail.row.version } : {}),
-        ...(detail?.kind === 'market' ? { marketId: detail.candidate!.id } : {}),
-      });
+      // 保存被拒时用户要留在详情里修改，错误内联在表单错误区（草稿保留）；落盘后的刷新失败仍走 run 的 Toast 回执。
+      let receipt: SkillReceipt;
+      try {
+        receipt = await extensionCall<SkillReceipt>(api, 'skills', detail?.kind === 'market' ? 'market.install' : 'save', {
+          ...draft, sourceId: draft.scope === 'global' ? draft.sourceId || defaultSource : 'project',
+          ...(detail?.row ? { id: detail.row.id, version: detail.row.version } : {}),
+          ...(detail?.kind === 'market' ? { marketId: detail.candidate!.id } : {}),
+        });
+      } catch (err) { setFormError(errorText(err)); return; }
       if (detail?.kind === 'market' && receipt.saved && receipt.skill) {
         installations.set(detail.candidate!.id, receipt.skill.id);
         if (snapshot) setSnapshot({ ...snapshot, skills: [...snapshot.skills.filter(row => row.id !== receipt.skill.id), receipt.skill] });
@@ -286,10 +290,8 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
     if (lock.current) return;
     void run(async () => {
       try { setSnapshot(await extensionCall<SkillsSnapshot>(api, 'skills', 'source.rename', { id: value.id, name: value.name })); setRename(undefined); notify?.('来源名称已更新', 'success'); }
-      catch (err) {
-        if (notify) { notify(errorText(err), 'info'); setRename({ ...value, error: '' }); }
-        else setRename({ ...value, error: errorText(err) });
-      }
+      // 原位改名失败时焦点仍在输入框，错误贴着名称显示（与 RSS 分组改名一致），不转投 Toast。
+      catch (err) { setRename({ ...value, error: errorText(err) }); }
     });
   };
   const readUpload = async (file: File) => {

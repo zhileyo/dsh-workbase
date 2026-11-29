@@ -12,6 +12,8 @@
 pm test779项中754通过／18失败（仍为环境限制与既有Windows语义断言）／7跳过、
 ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以要另起profile：`cordis.patch.yml`的插件id固定为`dsh-workbase`、存储域固定为`dsh_workbase`，同一profile装两份必然撞id。
 
+2026-11-29叠加两批未提交改动：提示通道按「失败后要留在原地改输入→内联；只需知晓→Toast；读取失败→原区域」三问分流并写进 `docs/UI-DESIGN.md`（详见同日日志）；添加项目弹窗新增「克隆远程仓库」页签——`clone-project`／`cancel-clone` 两条 RPC，服务端 `service.cloneProject` 先做同步校验（协议、位置、目录名、同名目录）再后台执行 `host.cloneRepository`（`git clone --progress`，30秒无输出判挂起，`GIT_TERMINAL_PROMPT=0` 不弹凭据），成功后复用 `addProject(path)` 走「添加已有项目」的登记与 completeOnImport 补齐；克隆期间首页项目区先显示「克隆中」卡片（进度＋取消），快照新增 `cloning` 字段，前端有任务时 2 秒轮询。本机 `tsc --noEmit` 0 错误；`npm test` 846 项中 826 通过／20 失败／1 跳过（20 条失败全部是符号链接 EPERM、Git 初始化失败与 `spawn … ENOENT` 环境限制，克隆相关 30 项全过）；`npm run build` 连跑两次 `lib/client.js` 均 1782791 字节、SHA-256 `D919FEE44E307622AE6CA3B7C1FFC99E1BEF80C095D7DB335783C6C1594FCEAB`（幂等）。浏览器视觉与真实宿主里的 git 克隆未验证；这两批尚未打包安装。
+
 | 项目 | 最近一次已记录状态 |
 | --- | --- |
 | 本机构建 | 2026-11-23迁移页脚与提示通道两轮：`npm run typecheck` 通过；定向测试（diagnostic-panel／diagnostics-feedback／ui-interaction／migration-render）88项全过，migration.test 12项中10过（2项 Windows symlink EPERM 与 HEAD 基线一致）；`npm run build` 通过且双构建幂等。全量 `npm test` 本轮未重跑，最近全量为11-22整改版（755项中730通过／18失败／7跳过，失败均为环境限制）。依赖已就位，本轮未重跑 `npm ci`。 |
@@ -166,6 +168,26 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-11-29 · 添加项目支持克隆远程仓库：后台任务卡片占位
+
+**背景**：待办「添加项目支持远程仓库」（`30a9c0b8`）评估为第二难的待办：`AddProject` 只有「添加已有项目／创建新项目」两种模式，服务端 `addProject(path)` 只登记本地目录，没有 clone 路径，`GIT_TIMEOUT_MS=15_000` 也只够秒级命令。用户在两个方案里拍板（m00641）：长任务选 B——不在弹窗里等进度，首页先占一张「克隆中」卡；克隆成功后的补齐沿用「添加已有项目」的 completeOnImport，不另起一套。
+
+**决策**：①协议层新增 `clone-project {url,parent,name}` 与 `cancel-clone {id}` 两条 `.strict()` 命令，`add-project` 不动；新增能力按提交 type「新增文件」走 minor。②同步校验留在 RPC 往返内（`cloneUrlIssue` 拒绝 file://／ext::／首字符 `-`，位置必须是已存在的绝对文件夹，目录名复用从 `createProjectDirectory` 抽出的 `projectNameIssue`，同名目录已存在直接报 `directory-exists`），校验过了才建任务并立即返回 `cloneId`；后台 `runClone` 走 `host.cloneRepository`（独立 `GIT_TERMINAL_PROMPT=0`，30 秒无 stderr 判挂起，失败／取消只删本次创建的目录），再 `await this.addProject(target)` 复用登记、绑定冲突、pendingImports 与补齐的全部逻辑——这保证克隆来的项目和手动 clone 再「添加已有项目」结果一致。③快照新增 `cloning: CloneTask[]`（phase：cloning／registering／done／failed／cancelled，60 秒后移除），前端有任务时轮询从 15 秒缩到 2 秒；首份快照只记不报，避免刷新页面重弹回执。④取消：`cancelClone` 先删 controller 再 abort，第二次调用返回 false；取消后 phase 为 cancelled，不登记项目。⑤弹窗第三页签「克隆远程仓库」按条件渲染而不是与前两种叠放——`.add-project-pane{grid-area:1/1}` 的叠放会把两个短表单撑到三字段的高度；克隆表单不走 `run()`，失败由表单顶部 `role="alert"` 内联（按 UI-DESIGN 三问规则：失败后要留在原地改地址），成功回执走 Toast。目录名默认取地址末段去 `.git`，用户手改后不再覆盖。放弃的方案：A（弹窗内进度条）会让弹窗阻塞数十秒且与「取消」语义打架；在 `add-project` 命令上加 `url` 字段会破坏 `.strict()` 既有契约。
+
+**证据**：`npx tsc --noEmit` 0 错误。新增 `test/project-clone.test.ts`（地址校验、目录名推导、stderr 进度解析）4/4、`test/host-clone.test.ts`（`--progress` 与 `--` 隔离、失败只留关键行并删目录、取消报 cancelled、目标已存在不克隆）4/4、`test/project-clone-service.test.ts`（后台执行与快照、同步校验不启动克隆、失败／取消不登记不写绑定、RPC 透传）4/4、`test/clone-tasks.test.ts` 2/2、`test/home-render.test.ts` 新增克隆占卡 1 条、`test/project-form.test.ts` 新增页签用例 1 条，合计 30/30；全量 `npm test` 826 通过／20 失败／1 跳过，20 条失败全部是符号链接 EPERM、Git 初始化失败与 `spawn … ENOENT`（与改动前同集合）。`npm run build` 连跑两次 `lib/client.js` 均 1782791 字节、SHA-256 `D919FEE4…FCEAB`，较提示通道批次的 1772801 增 9990 字节。TDD 诚实记录：服务端四条用例先看到 RED（`cloneProject is not a function`、`Invalid discriminator value`）再实现；home-render／clone-tasks 两条是实现后补跑，未单独观察 RED。
+
+**遗留**：浏览器视觉与真实宿主里的 git 克隆未验证（本机无 playwright，测试用注入 runner 不依赖 git 可执行文件）；`GIT_TERMINAL_PROMPT=0` 下私有仓库会直接失败，文案已提示先配置本机凭据，工作台不存 token；大仓库 `--progress` 之外没有总时长上限，只靠空闲超时；半成功（clone 成功、`addProject` 登记失败）目前显示为 failed 并带 register-failed 文案，目录保留，用户可切「添加已有项目」重试；原型 `ui-directions.html` 只模拟了页签与提交流程，没有「克隆中」卡片样式（卡片复用现有 `.wb-project.project-summary` 外壳，无需新 CSS）。
+
+### 2026-11-29 · 提示通道二次扫描：三问分流写进规范，技能／连接器表单失败回归内联
+
+**背景**：用户要求重新扫描提示通道并评审文档规则是否合理（m00302），随后批准全部建议（m00337）。扫描 `notify(` 21 处、`wb-warning` 34 处、`integration-form-error`／`integration-help`／`wb-help` 约 50 处，发现四处候选偏离，根因都在规范本身：UI-DESIGN L485 的「弹窗打开期间执行失败内联」与 L43「技能与连接器保存及来源操作失败也使用信息Toast」对同一类抽屉给出相反答案（「弹窗」未定义）；原位改名没有规则，技能来源改名失败走 Toast 而 RSS 分组改名失败内联在名称下方；L485 末句「项目迁移……执行与撤销仍缺安全宿主事务接口」已过时（迁移执行／撤销 11-22 已实现）。
+
+**决策**：①规范改为可判定的三问（失败后要不要留在原地改输入→内联在字段／弹窗，原位编辑错误贴名称；只需知晓→Toast，含弹窗外单项动作失败与被拒绝的瞬时动作；读取／刷新失败→原区域或横幅），「弹窗」定义为含表单或确认按钮的模态框与抽屉，L43 相应改写，删除过时句，补 TerminalSettings 已知例外。这推翻了 11-23 条目「SkillsPanel 来源失败 toast 属 L43 明文规定，不改」的结论——当时是代码服从规范，现在规范本身改了。②代码对齐：`SkillsPanel.tsx` 来源改名失败 `setRename({...value, error})` 内联在名称下方（输入已有 `aria-describedby` 指向 `skills-source-error-*`）；`SkillsPanel.tsx` 详情保存的 `extensionCall` 包 try/catch → `setFormError`，草稿保留，落盘后的刷新失败仍走 run 的 Toast；`McpPanel.tsx` act 的 report 在 `!committed && (save|sourceSave)` 时 `setError` 内联，其余沿用 `reportFailure`；`McpPanel.tsx` OAuth 详情删掉「配置已保存。」前缀（该详情由「授权管理」进入而非保存后跳转，回执已由 act('save') 的 Toast 承担，只留持续状态）；`Settings.tsx` 第七张统计卡改为 `notify?.(…,'info')`，删除 `statError` 状态与持久 `wb-warning`，Settings 新增可选 `notify` prop，`Workbase.tsx` 两处调用传入。③`Home.tsx:80` 拖拽排序保存失败的 Toast 保留，由规范问题 2 明文覆盖。词典 `i18n-en.ts:537` 键同步去掉「配置已保存。」前缀。
+
+**证据**：`npm run typecheck` 0 错误；客户端定向测试（skills-render／mcp-render／settings-render／rss-panel／mcp／i18n-index／prototype-css）71/72，唯一失败是 `mcp.test.ts` 的「损坏配置不会因未观察 ready 拒绝终止宿主」——它 spawn fnm 别名路径 `C:\library\scoop\persist\fnm\aliases\default\node.exe` 报 ENOENT，与改动无关；全量 `npm test` 812/837，18 项失败均为符号链接 EPERM、Git 初始化失败与同类 spawn 问题（本机无符号链接权限）。`npm run build` 双构建 `lib/client.js` SHA-256 幂等（`902F4062…9C9CF`，1772801 字节，较 11-23 的 1768769 增 4032 字节，来自 11-28 的 1.2.0 整改）。浏览器视觉与真实宿主行为未验证（本机无 playwright）。
+
+**遗留**：UI-DESIGN L481（Toast 层级高于遮罩、弹窗开启不设 inert）与原型 overlay 规则（ui-directions.html:1939-1941）的冲突仍未裁决；L487「待更新：恢复旧视觉报告」仍在；TerminalSettings 的 notify 通道缺口待宿主侧注入方案。
 
 ### 2026-11-28 · 审查报告第三批：可测试性、Standards 坏味道与安全项
 

@@ -2,6 +2,7 @@ import {
   type State, type HostWorkspace, type HostSession, type Snapshot, type Binding, type Actor,
   type Preferences, stateSchema, todoSchema, emptyMark, userActor, WorkbaseError,
   type LaunchCatalog, type SessionSearch, type SessionSearchStatus, type SessionPreview, type SessionPreviewMessage, type GitBranches, type Todo,
+  type CloneTask,
 } from '../shared/model.js';
 import type { Diagnosis, DiagnosticCandidate, DiagnosticRepairKind, DiagnosticRepairResult, HostDiagnosis } from '../shared/diagnostics.js';
 import type { BackupPort } from '../shared/backup.js';
@@ -18,7 +19,11 @@ import { MIGRATION_UNAVAILABLE, MIGRATION_UNDO_MS, type MigrationPreview, type M
 import { projectWorkspaces, migrationTarget } from './migration-ownership.js';
 import type { DeleteTarget } from './session-maintenance.js';
 import { isDeepStrictEqual } from 'node:util';
-import { stat } from 'node:fs/promises';
+import { stat, realpath } from 'node:fs/promises';
+import { isAbsolute as absolutePath, join as joinPath } from 'node:path';
+import type { CloneProgress } from './host.js';
+import { cloneUrlIssue } from '../shared/project-clone.js';
+import { projectNameIssue } from '../shared/fs-name.js';
 
 export interface Persistence { get(): State; set(next: State): Promise<void> }
 export interface HostPort {
@@ -34,6 +39,7 @@ export interface HostPort {
   register?(path: string, title?: string): Promise<HostWorkspace>;
   createDirectory?(root: string, name: string, initialization?: ProjectInitialization): Promise<string>;
   completeInitialization?(directory: string, name: string, initialization: ProjectInitialization): Promise<ProjectInitializationResult>;
+  cloneRepository?(url: string, target: string, options: { signal: AbortSignal; onProgress(progress: CloneProgress): void }): Promise<string>;
   search?(query: string, signal: AbortSignal, sessionIds: readonly string[]): Promise<SessionSearch>;
   searchStatus?(): SessionSearchStatus;
   catalog?(): Promise<LaunchCatalog>;
@@ -50,6 +56,10 @@ export interface HostPort {
   repairDiagnostics?(kind: DiagnosticRepairKind, items: DiagnosticCandidate[],
     authorize?: (target: DeleteTarget) => Promise<void>): Promise<DiagnosticRepairResult>;
 }
+const exists = async (target: string) => {
+  try { await stat(target); return true; }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error; }
+};
 // 项目标识前置校验：只做守卫、不产出值，函数名按「断言」语义取，避免与宿主返回的删除身份 identity 混淆。
 const assertProjectId = (projectId: string) => {
   if (!projectId) throw new WorkbaseError('invalid', '缺少项目标识');
@@ -75,6 +85,10 @@ export class WorkbaseService {
   // 无超时：客户端失联或宿主结果未知时，不能把尚未确认的提交当作结束。
   private readonly nativeSubmissionGuards = new Map<string, { projectId: string; sessionId: string }>();
   private readonly pendingImports = new Map<string, State['pendingImports'][number]>();
+  private readonly clones = new Map<string, CloneTask>();
+  private readonly cloneControllers = new Map<string, AbortController>();
+  /** 结束的克隆任务在快照里再留一会儿，让前端能把「克隆中」卡片换成提示。 */
+  private static readonly CLONE_RETENTION_MS = 60_000;
   private readonly creationResults = new Map<string, string>();
   private deletedTodo: { token: string; todo: Todo; expiresAt: number } | null = null;
   private readonly migrationPreviews = new Map<string, MigrationPreview>();
@@ -652,7 +666,8 @@ export class WorkbaseService {
       const diagnostics = await this.collectDiagnostics(workspaces, state, signal ?? new AbortController().signal, sessions);
       return structuredClone({ revision: state.revision, projects, conflicts, diagnostics,
         sessionSearch: this.host.searchStatus?.() ?? { enabled: false, showDependency: false },
-        preferences: state.preferences, sessionMarks: state.sessionMarks, syncedAt: this.now() });
+        preferences: state.preferences, sessionMarks: state.sessionMarks, syncedAt: this.now(),
+        ...(this.clones.size ? { cloning: [...this.clones.values()] } : {}) });
     });
   }
   private async collectDiagnostics(workspaces: HostWorkspace[], state: State, signal: AbortSignal, sessions: HostSession[] = []): Promise<Diagnosis> {
@@ -1236,6 +1251,60 @@ export class WorkbaseService {
       this.pendingImports.delete(workspace.workspaceId);
       return { projectId: binding.projectId, duplicate, ...(completed ? { initialization: completed } : {}) };
     });
+  }
+  /**
+   * 克隆远程仓库并在后台登记为项目。只做同步校验后立即返回任务 id；
+   * 克隆本身可能跑几分钟，进度与结果通过快照的 cloning 字段观察。
+   */
+  async cloneProject(url: string, parent: string, name: string) {
+    const urlIssue = cloneUrlIssue(url.trim());
+    if (urlIssue) throw new WorkbaseError('invalid', urlIssue);
+    if (!this.host.cloneRepository) throw new WorkbaseError('unsupported', '当前宿主不支持克隆仓库');
+    if (!absolutePath(parent)) throw new WorkbaseError('invalid-root', '克隆位置必须是绝对路径');
+    const nameIssue = projectNameIssue(name);
+    if (nameIssue) throw new WorkbaseError('invalid-name', nameIssue);
+    let canonical: string;
+    try { canonical = await realpath(parent); }
+    catch { throw new WorkbaseError('invalid-root', '克隆位置不存在或是不可访问的文件夹'); }
+    if (!(await stat(canonical)).isDirectory()) throw new WorkbaseError('invalid-root', '克隆位置不是文件夹');
+    const target = joinPath(canonical, name.trim());
+    if (await exists(target)) throw new WorkbaseError('directory-exists', '同名文件夹已存在，可改用「添加已有项目」直接添加');
+    const task: CloneTask = { id: this.uuid(), name: name.trim(), url: url.trim(), path: target, startedAt: this.now(), phase: 'cloning', progress: null };
+    this.clones.set(task.id, task);
+    const controller = new AbortController();
+    this.cloneControllers.set(task.id, controller);
+    void this.runClone(task, controller.signal);
+    return { cloneId: task.id };
+  }
+  private async runClone(task: CloneTask, signal: AbortSignal) {
+    try {
+      await this.host.cloneRepository!(task.url, task.path, { signal, onProgress: progress => {
+        task.progress = progress.percent; task.message = progress.message;
+      } });
+      task.phase = 'registering'; task.progress = 100; task.message = '正在登记项目';
+      const result = await this.addProject(task.path);
+      task.phase = 'done'; task.projectId = result.projectId;
+      task.message = result.initialization ? `补齐 ${result.initialization.created.length} 项` : undefined;
+    }
+    catch (error) {
+      task.phase = signal.aborted ? 'cancelled' : 'failed';
+      task.message = error instanceof Error ? error.message : String(error);
+    }
+    finally {
+      this.cloneControllers.delete(task.id);
+      const timer = setTimeout(() => this.clones.delete(task.id), WorkbaseService.CLONE_RETENTION_MS);
+      timer.unref?.();
+    }
+  }
+  /** 取消进行中的克隆；任务已结束、已请求取消或不存在时返回 false。 */
+  async cancelClone(id: string) {
+    const task = this.clones.get(id);
+    const controller = this.cloneControllers.get(id);
+    if (!controller || !task || task.phase !== 'cloning') return false;
+    // 先摘掉控制器再 abort：第二次调用按「已取消」处理，不会重复发信号。
+    this.cloneControllers.delete(id);
+    controller.abort();
+    return true;
   }
   async searchSessions(query: string, signal: AbortSignal): Promise<SessionSearch> {
     if (!this.host.search) throw new WorkbaseError('unsupported', '当前宿主不支持会话全文检索');

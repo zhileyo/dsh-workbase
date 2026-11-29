@@ -190,6 +190,13 @@ export interface Snapshot {
   preferences: Preferences; sessionMarks: Record<string, Mark>; syncedAt: number;
   diagnostics?: Diagnosis;
   sessionSearch?: SessionSearchStatus;
+  /** 进行中与刚结束的克隆任务；没有任务时不带这个字段。 */
+  cloning?: CloneTask[];
+}
+export type ClonePhase = 'cloning' | 'registering' | 'done' | 'failed' | 'cancelled';
+export interface CloneTask {
+  id: string; name: string; url: string; path: string; startedAt: number;
+  phase: ClonePhase; progress: number | null; message?: string; projectId?: string;
 }
 export type Actor = { kind: 'user' } | { kind: 'agent'; workspaceId: string };
 export const userActor: Actor = { kind: 'user' };

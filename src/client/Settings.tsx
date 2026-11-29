@@ -42,11 +42,12 @@ function useEditableState<T>(initial: T, edited: () => void) {
   const [value, setValue] = useState(initial);
   return [value, (next: SetStateAction<T>) => { edited(); setValue(next); }] as const;
 }
-export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, save, call, onClose, pickDirectory, dark = false, onRestored, describedBy, renderMarkdown, registerCloseGuard, embedded = true, onModalState, initialExtension }: {
+export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, save, call, onClose, pickDirectory, dark = false, onRestored, describedBy, renderMarkdown, registerCloseGuard, embedded = true, onModalState, initialExtension, notify }: {
   snapshot: Snapshot; busy: boolean; preview(theme: Preferences['theme']): void;
   save(command: Command): Promise<boolean>; onClose(): void; dark?: boolean; pluginUpdateBusy?: boolean;
   pickDirectory(): Promise<string | null>;
   call?(command: Command): Promise<unknown>;
+  notify?(message: string, tone?: 'success' | 'info'): void;
   onRestored?(): void;
   describedBy?: string;
   renderMarkdown?(text: string): ReactNode;
@@ -75,7 +76,6 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
   const [language, setLanguage] = useEditableState(snapshot.preferences.language ?? 'follow', edited);
   const [home, setHome] = useEditableState(snapshot.preferences.home, edited);
   const [extensionConfig, setExtensionConfig] = useEditableState(snapshot.preferences.extensionConfig ?? defaultExtensionConfig(), edited);
-  const [statError, setStatError] = useState('');
   const [root, setRoot] = useEditableState(snapshot.preferences.root, edited);
   const [navigation, setNavigation] = useEditableState(snapshot.preferences.navigation, edited);
   const nameErrorId = useId();
@@ -263,12 +263,12 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
           <div className="settings-subpanel" role="tabpanel" id="wb-settings-appearance-panel-stats" aria-labelledby="wb-settings-appearance-tab-stats" hidden={!home.stats || appearanceTab !== 'stats'}>
             {statCardRows.map(({ key, label, hint }) => <label className="wb-setting-row setting-row" key={key}><div><strong>{`显示${label}`}</strong><small>{hint}</small></div>
               <input type="checkbox" aria-label={`显示${label}`} checked={home.statCards[key]} disabled={busy} onChange={e => {
+                // 被拒绝的瞬时动作没有字段可挂，复选框已回弹；用 Toast 告知，不留持久红字。
                 if (e.target.checked && Object.values(home.statCards).filter(Boolean).length >= 6) {
-                  setStatError('最多显示 6 张统计卡，请先关闭一项'); return;
+                  notify?.('最多显示 6 张统计卡，请先关闭一项', 'info'); return;
                 }
-                setStatError(''); setHome({ ...home, statCards: { ...home.statCards, [key]: e.target.checked } });
+                setHome({ ...home, statCards: { ...home.statCards, [key]: e.target.checked } });
               }}/></label>)}
-            {statError && <p role="alert" className="wb-warning">{statError}</p>}
             <label className="wb-setting-row setting-row"><div><strong>时间范围</strong><small>同时影响会话统计、RSS 更新与项目「近期活跃」数量。</small></div>
               <Picker variant="stat-days" label="统计时间范围" value={String(home.statDays)} disabled={busy} onChange={value => setHome({ ...home, statDays: Number(value) })}
                 options={[{ value: '7', label: '最近 7 天' },{ value: '14', label: '最近 14 天' },{ value: '30', label: '最近 30 天' }]}/></label>

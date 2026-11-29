@@ -6,11 +6,12 @@ import type {} from '@deepseek-ai/dsh-agent-preset-registry';
 import { WorkspaceId } from '@deepseek-ai/dsh-workspace';
 import { SessionId } from '@deepseek-ai/dsh-session';
 import type { SessionRequestId } from '@deepseek-ai/dsh-api-session-controller';
-import { lstat, mkdir, realpath, rmdir, stat } from 'node:fs/promises';
+import { lstat, mkdir, realpath, rmdir, rm, stat } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { WorkbaseError } from '../shared/model.js';
-import { hasWindowsIllegalChar, isWindowsReservedName } from '../shared/fs-name.js';
+import { cloneProgress } from '../shared/project-clone.js';
+import { projectNameIssue } from '../shared/fs-name.js';
 import { extractConversation } from '../shared/session.js';
 import { z } from 'zod';
 import type { HostPort } from './service.js';
@@ -55,6 +56,63 @@ const runGit = (cwd: string, args: string[], signal?: AbortSignal) => new Promis
   child.on('close', code => finish({ code: code ?? -1, out, err }));
 });
 /**
+ * 克隆没有总时长上限（大仓库几分钟属正常），只防挂起：没有任何输出超过 CLONE_IDLE_TIMEOUT_MS 才视为卡死。
+ * GIT_TERMINAL_PROMPT=0 让缺凭据直接失败而不是停在看不见的提示上。
+ */
+const CLONE_IDLE_TIMEOUT_MS = 30_000;
+export interface CloneProgress { percent: number | null; message: string }
+export type GitRunner = (args: string[], options: { signal?: AbortSignal; onStderr(chunk: string): void }) =>
+  Promise<{ code: number; out: string; err: string }>;
+export interface CloneOptions {
+  signal?: AbortSignal; idleTimeoutMs?: number; run?: GitRunner;
+  onProgress?(progress: CloneProgress): void;
+}
+const spawnGit = (args: string[], options: { signal?: AbortSignal; idleTimeoutMs: number; onStderr(chunk: string): void }) =>
+  new Promise<{ code: number; out: string; err: string }>(resolve => {
+    if (options.signal?.aborted) { resolve({ code: -1, out: '', err: '已取消' }); return; }
+    const child = spawn('git', args, { windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+    let out = '', err = '', settled = false, idle: NodeJS.Timeout | undefined;
+    const finish = (result: { code: number; out: string; err: string }) => {
+      if (settled) return;
+      settled = true; clearTimeout(idle); options.signal?.removeEventListener('abort', abort); resolve(result);
+    };
+    const abort = () => { child.kill('SIGKILL'); finish({ code: -1, out, err: '已取消' }); };
+    const touch = () => { clearTimeout(idle); idle = setTimeout(() => { child.kill('SIGKILL'); finish({ code: -1, out, err: `git 克隆超时（${options.idleTimeoutMs}ms 无输出）` }); }, options.idleTimeoutMs); };
+    options.signal?.addEventListener('abort', abort, { once: true });
+    child.stdout?.on('data', (chunk: { toString(): string }) => { out += String(chunk); touch(); });
+    child.stderr?.on('data', (chunk: { toString(): string }) => { const text = String(chunk); err += text; options.onStderr(text); touch(); });
+    child.on('error', () => finish({ code: -1, out, err: 'git 命令不可用' }));
+    child.on('close', code => finish({ code: code ?? -1, out, err }));
+    touch();
+  });
+/** 把 git 的 stderr 压成一句能看懂的话：去掉进度行与 remote: 前缀，只留最后几行关键信息。 */
+export function cloneFailureMessage(result: { code: number; err: string }): string {
+  const lines = result.err.split(/\r?\n|\r/).map(line => line.trim())
+    .map(line => line.replace(/^remote:\s*/, '')).filter(line => line && !/^[A-Za-z][A-Za-z ]*:\s+\d+%/.test(line));
+  const message = lines.slice(-3).join('；').slice(0, 300);
+  if (/git 命令不可用|spawn.*ENOENT/i.test(result.err)) return '未检测到 git，请先安装 git 并确保它在 PATH 中';
+  return message || `git clone 失败（退出码 ${result.code}）`;
+}
+/**
+ * 把 url 克隆到 target。调用方必须保证 target 事先不存在：失败或取消时整个目录由这里删除，
+ * 所以不会误删用户已有内容。地址放在 -- 之后，git 不会把它当选项解析。
+ */
+export async function cloneRepository(url: string, target: string, options: CloneOptions = {}): Promise<string> {
+  const run: GitRunner = options.run ?? ((args, inner) => spawnGit(args, { ...inner, idleTimeoutMs: options.idleTimeoutMs ?? CLONE_IDLE_TIMEOUT_MS }));
+  try { await stat(target); throw new WorkbaseError('directory-exists', '同名文件夹已存在，可打开该目录或修改名称'); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+  let stderr = '';
+  const result = await run(['clone', '--progress', '--', url, target], { signal: options.signal, onStderr: chunk => {
+    stderr = (stderr + chunk).slice(-16_384);
+    const progress = cloneProgress(stderr);
+    if (progress) options.onProgress?.(progress);
+  } });
+  if (result.code === 0) return target;
+  await rm(target, { recursive: true, force: true }).catch(() => {});
+  if (options.signal?.aborted) throw new WorkbaseError('cancelled', '克隆已取消');
+  throw new WorkbaseError('clone-failed', cloneFailureMessage({ code: result.code, err: result.err || stderr }));
+}
+/**
  * 分支读取失败要分两种：git 明确说「不是仓库」才降级成「无分支」；
  * 未安装、权限拒绝、仓库损坏都必须显式报错，否则界面上只看得到「没有分支」。
  */
@@ -68,10 +126,8 @@ export function gitHeadVerdict(head: { code: number; out: string; err: string })
 export async function createProjectDirectory(root: string, name: string, initialization?: ProjectInitializationInput) {
   const options = projectInitializationSchema.parse(initialization ?? defaultProjectInitialization());
   if (!root || !path.isAbsolute(root)) throw new WorkbaseError('invalid-root', '请先在设置中配置绝对路径项目根目录');
-  if (!name.trim() || name !== name.trim() || name === '.' || name === '..' ||
-      /[\\/\u0000-\u001f]/.test(name) ||
-      process.platform === 'win32' && (hasWindowsIllegalChar(name) || /[. ]$/.test(name) || isWindowsReservedName(name)))
-    throw new WorkbaseError('invalid-name', '项目名称包含非法文件夹字符');
+  const nameIssue = projectNameIssue(name);
+  if (nameIssue) throw new WorkbaseError('invalid-name', nameIssue);
   const canonical = await realpath(root);
   if (!(await stat(canonical)).isDirectory()) throw new WorkbaseError('invalid-root', '项目根目录不是文件夹');
   const directory = path.join(canonical, name);
@@ -207,6 +263,7 @@ export function createHost(ctx: Context, openDirectory = runDirectoryOpener): Ho
     },
     createDirectory: createProjectDirectory,
     completeInitialization: completeProjectDirectory,
+    cloneRepository,
     search: searchSessions,
     searchStatus: searchSessions.status,
     async catalog() {

@@ -111,6 +111,9 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('add-project'), path: z.string().max(4096), name: z.string().trim().min(1).max(200).optional(),
     initialization: projectInitializationSchema.optional() }).strict()
     .refine(value => value.initialization === undefined || value.name !== undefined, '初始化仅适用于创建新项目'),
+  z.object({ op: z.literal('clone-project'), url: z.string().trim().min(1).max(2048),
+    parent: z.string().min(1).max(4096), name: z.string().trim().min(1).max(200) }).strict(),
+  z.object({ op: z.literal('cancel-clone'), id: z.string().min(1).max(200) }).strict(),
   z.object({ op: z.literal('remove-project'), projectId }).strict(),
   z.object({ op: z.literal('search-sessions'), query: z.string().trim().min(1).max(500) }).strict(),
   z.object({ op: z.literal('launch-catalog') }).strict(),

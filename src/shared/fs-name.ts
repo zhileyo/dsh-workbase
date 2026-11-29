@@ -8,3 +8,12 @@ export const isWindowsReservedName = (name: string) =>
   /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(name);
 /** Windows 文件名非法字符：不含路径分隔符，分隔符由各入口按自身语境单独校验。 */
 export const hasWindowsIllegalChar = (name: string) => /[<>:"|?*]/.test(name);
+/**
+ * 项目目录名单段校验：创建项目目录（server/host.ts）与克隆远程仓库（server/service.ts）共用，
+ * 保证两条入口接受的名字完全一致。返回 null 表示可用。
+ */
+export function projectNameIssue(name: string): string | null {
+  if (!name.trim() || name !== name.trim() || name === '.' || name === '..' || /[\\/\u0000-\u001f]/.test(name)) return '项目名称包含非法文件夹字符';
+  if (process.platform === 'win32' && (hasWindowsIllegalChar(name) || /[. ]$/.test(name) || isWindowsReservedName(name))) return '项目名称包含非法文件夹字符';
+  return null;
+}

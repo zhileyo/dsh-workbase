@@ -186,7 +186,12 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
       }
     }, {
       start: () => { snapshotRevision.current++; setError(''); },
-      report: reason => reportFailure(`${committed ? '操作已完成，但刷新失败：' : ''}${reason instanceof Error ? reason.message : '操作失败，请重试'}`),
+      report: reason => {
+        const message = `${committed ? '操作已完成，但刷新失败：' : ''}${reason instanceof Error ? reason.message : '操作失败，请重试'}`;
+        // 详情保存与来源改名失败时用户要留在原地修改：未落盘的错误内联在面板错误区（草稿保留）；落盘后的刷新回执与其余动作失败走 Toast。
+        if (!committed && (method === 'save' || method === 'sourceSave')) setError(message);
+        else reportFailure(message);
+      },
     });
   }
   function show(record: McpConnectionView) { setError(''); setDetail({ kind: 'read', id: record.id }); setToolQuery(''); }
@@ -532,7 +537,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
           <h3>连接说明</h3>
           <p className="integration-reading integration-description">{item.description || '暂无连接说明。'}</p>
           {item.issue && <p className="integration-form-error" role="status">{errorText(item.issue)}</p>}
-          {detail.kind === 'oauth' && <><p role="status">配置已保存。授权完成后会校验令牌并由官方客户端握手，未握手成功不会显示已连接。</p>
+          {detail.kind === 'oauth' && <><p role="status">授权完成后会校验令牌并由官方客户端握手，未握手成功不会显示已连接。</p>
             <button type="button" disabled={busy || !snapshot?.capabilities.oauth || !!authorizationUrl || !!item.authorizationUrl}
               onClick={() => { void act('oauth', { id: item.id }, value => {
                 setAuthorizationUrl((value as { authorizationUrl: string }).authorizationUrl);

@@ -7271,7 +7271,7 @@ function bindSettingsTabs(layout,initial){
 const defaultProjectCommitRule = "# Git Commit Message 规范\n\n## 提交格式\n\n```text\n<type>：<subject>\n\n1.原因分析：<原因，无则填「无」>\n2.修改方法：\n1）<具体修改点>\n2）<具体修改点>\n```\n\n- type 后接全角冒号「：」，不空格；作用域可写为 type(scope)：subject。\n- type 取「新增文件／代码重构／问题修复／编译代码／文档修改／样式修改／其他提交」，按变更主体归类。\n- subject 用一句话说明目的；项目已有版本管理约定时按该约定标注版本。\n- 正文固定「原因分析／修改方法」，修改点用 1）2）编号。\n- 问题修复必须说明现象、影响和原因；不要使用「更新了一些文件」等模糊描述。\n- 提交前检查变更与项目要求的验证结果，只暂存本次相关文件。\n- 未经用户明确要求，不自动提交或推送。\n";
 function addProject(mode='existing'){
  closeModal();addMode=mode;
- modal('添加项目',`<div class="tabs add-project-tabs">${button('添加已有项目','add-existing',mode==='existing'?'active':'')}${button('创建新项目','add-new',mode==='new'?'active':'')}</div>${mode==='existing'?field('项目路径','add-path','')+(homepage.projectInitialization?.completeOnImport?'<p class="dialog-description">添加已有项目时将按项目初始化配置补齐缺失内容，保留已有文件。本原型仅模拟补齐结果。</p>':''):'<p class="dialog-description">输入名称，在配置根目录下创建同名文件夹。此预览不会实际创建目录。</p>'+field('项目名称','add-name','')+`<div class="path-preview">项目根目录<code>${esc(root||'未配置，请先设置')}</code></div><div class="path-preview">将创建的目录<code id="target-preview">${esc(root)}/项目名称</code></div>`}`,button('取消','close-modal')+button(mode==='existing'?'添加项目':'创建项目','submit-project','primary'));
+ modal('添加项目',`<div class="tabs add-project-tabs">${button('添加已有项目','add-existing',mode==='existing'?'active':'')}${button('创建新项目','add-new',mode==='new'?'active':'')}${button('克隆远程仓库','add-clone',mode==='clone'?'active':'')}</div>${mode==='existing'?field('项目路径','add-path','')+(homepage.projectInitialization?.completeOnImport?'<p class="dialog-description">添加已有项目时将按项目初始化配置补齐缺失内容，保留已有文件。本原型仅模拟补齐结果。</p>:''):mode==='clone'?field('仓库地址','add-url','https://github.com/用户名/仓库.git')+field('克隆到','add-parent',root||'')+field('目录名','add-name','仓库')+`<div class="path-preview">将克隆到<code>${esc(root)}/目录名</code></div><p class="dialog-description">克隆在后台进行，首页项目区先显示「克隆中」卡片；完成后按「添加已有项目」的规则补齐缺失内容，保留已有文件。私有仓库请先在本机配置 git 凭据，工作台不保存令牌。</p>`:'<p class="dialog-description">输入名称，在配置根目录下创建同名文件夹。此预览不会实际创建目录。</p>'+field('项目名称','add-name','')+`<div class="path-preview">项目根目录<code>${esc(root||'未配置，请先设置')}</code></div><div class="path-preview">将创建的目录<code id="target-preview">${esc(root)}/项目名称</code></div>`}`,button('取消','close-modal')+button(mode==='existing'?'添加项目':mode==='clone'?'开始克隆':'创建项目','submit-project','primary'));
  document.getElementById('add-name')?.addEventListener('input',e=>document.getElementById('target-preview').textContent=root+'/'+e.target.value);
 }
 function confirm(title,description,fn,label='确认'){closeModal();confirmation=fn;modal(title,`<p class="dialog-description">${description}</p>`,button('取消','close-modal')+button(label,'confirm','primary'))}
@@ -7321,6 +7321,7 @@ function projectInitializationFiles(options={}){
 }
 function submitProject(){
  const name=(document.getElementById('add-name')?.value||'').trim();let path=(document.getElementById('add-path')?.value||'').trim().replace(/\/+$/,'');
+ if(addMode==='clone'){const url=(document.getElementById('add-url')?.value||'').trim();if(!/^(https?:\/\/|git@)\S+$/.test(url))return error('请输入 http、https 或 git@主机:路径 形式的仓库地址。');closeModal();toast('已开始克隆 '+name+'，完成后出现在项目列表 · 原型模拟');return}
  if(addMode==='new'){if(!root)return error('请先在工作台设置配置项目根目录。');if(!name||/[\\/<>:"|?*]/.test(name)||name==='.'||name==='..')return error('请输入有效的文件夹名称，不含路径分隔符或非法字符。');path=root.replace(/\/+$/,'')+'/'+name}
  if(!path.startsWith('/'))return error('请输入绝对目录路径。');
  const exists=projects.find(p=>p.path===path&&!p.removed);
@@ -7369,6 +7370,7 @@ else if(action==='close-modal')closeModal();
 else if(action==='close-menu')closeMenu();
 else if(action==='add-project'||action==='add-existing')addProject();
 else if(action==='add-new')addProject('new');
+else if(action==='add-clone')addProject('clone');
 else if(action==='submit-project')submitProject();
 else if(action==='refresh'||action==='recheck'){scene='normal';document.getElementById('scene').value=scene;render();toast(action==='recheck'?'目录已恢复可用 · 示例状态':'同步已恢复 · 示例状态')}
 else if(action==='global-settings'){workspaceSettings()}
