@@ -1,3 +1,10 @@
+## [1.3.3](https://github.com/zhileyo/dsh-workbase/compare/v1.3.2...v1.3.3) (2026-12-04)
+
+
+### 问题修复
+
+* 1.3.3 顶栏加帮助与反馈入口，更新说明改由 release-notes.json 提供 ([ecb2740](https://github.com/zhileyo/dsh-workbase/commit/ecb2740d3b3908a87cc4e4fd3cae55672e5c9ac2))
+
 # Changelog
 
 <!-- 本文件由 semantic-release 生成，按提交 type 分组；提交规范见 .agents/rules/git-commit-message.md。
