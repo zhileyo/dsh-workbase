@@ -22,7 +22,7 @@ test('release-notes.json 每条都有版本、日期与至少一条用户可感�
   }
 });
 
-test('版本严格倒序且不重复，最新一条不会落后 package.json 一个补丁以上', () => {
+test('版本严格倒序且不重复', () => {
   const versions = notes.map(note => note.version);
   assert.equal(new Set(versions).size, versions.length, '版本号重复');
   const order = (left: string, right: string) => {
@@ -33,9 +33,8 @@ test('版本严格倒序且不重复，最新一条不会落后 package.json 一
   for (let index = 1; index < versions.length; index += 1) {
     assert.ok(order(versions[index - 1] as string, versions[index] as string) > 0, `顺序错误：${versions[index - 1]} 之后是 ${versions[index]}`);
   }
-  // 文案先于发版写：允许比 package.json 高一个补丁（1.3.3 的文案要随 1.3.2 的包先提交），
-  // 但不允许反过来落后一个补丁——那说明发了版却没写文案。
-  assert.ok(order(versions[0] as string, pkg.version) >= -1, `最新文案 ${versions[0]} 已落后已发版本 ${pkg.version}`);
+  // 不校验与 package.json 的版本差：文案只在有用户可感变化时才写，本来就会落后若干补丁；
+  // 而 prepublishOnly 会在版本号被提升之后重跑用例，任何「等于 package.json」的对齐断言都会在那里失效。
 });
 
 test('弹窗最多展开 5 个版本，更早的版本交给「查看全部版本」', () => {
