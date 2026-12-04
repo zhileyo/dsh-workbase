@@ -1,3 +1,10 @@
+## [1.3.5](https://github.com/zhileyo/dsh-workbase/compare/v1.3.4...v1.3.5) (2026-12-04)
+
+
+### 问题修复
+
+* 1.3.5 终端配色下载改三源并加退避重试 ([5a9cf2e](https://github.com/zhileyo/dsh-workbase/commit/5a9cf2ea9ee692643f16955fe6c3a15c70ea3015))
+
 ## [1.3.4](https://github.com/zhileyo/dsh-workbase/compare/v1.3.3...v1.3.4) (2026-12-04)
 
 
