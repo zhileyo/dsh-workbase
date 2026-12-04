@@ -171,6 +171,16 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 ## 日志
 
+### 2026-12-05 · 帮助入口加未读圆点，删掉两个空版本标签
+
+**背景**：用户问「？图标如果是新版本没有标识，看看怎么添加一下」。此前方案里把这颗圆点列为可选二期，现在补上；同一次还删掉了 `v1.3.3`、`v1.3.5` 两个「有标签、npm 没包」的空版本。
+
+**决策**：状态存在浏览器 `localStorage['dsh.workbase.seen-release']`，值就是看过的版本号，跟「最新一条更新说明」比对；点「更新内容」时写回并立刻消掉圆点，不等到关弹窗。不做红点数量、不做逐版本列表已读——一次一个版本号足够，也不占服务端存储。视觉上圆点压在按钮右上角（`top/right:-3px`、6px、`var(--primary-bg)`、2px `var(--surface)` 描边），先试过放在按钮内侧与图标同高，实测和问号的上半弧重叠，改成角标后才干净。存储不可用时静默降级成「每次都提示」，不阻塞菜单。
+
+**证据**：CDP 真机（`workbase-pre`）实测——首次进入 `{"dot":true,"seen":null,"title":"帮助与反馈，有未读更新"}`，点开菜单两项为 `更新内容1.3.6`／`问题反馈`，点「更新内容」后 `{"dot":false,"seen":"1.3.6","dialog":"更新内容","notes":5,"tag":"当前"}`；圆点几何 6×6、底色 `rgb(128,70,243)`。`npx tsc --noEmit` 0 错；`test/help-menu.test.ts` 11/11（新增「未看过带圆点」「看过不再提示」两条）。截图 `docs/ui/verification/header-unread-dot.png`、`help-notes-dialog.png`、`dot-variant-corner.png`。
+
+**遗留**：只看 localStorage，换浏览器或清缓存会重新提示一次；没有「标记全部已读」入口。未提交，等用户决定是否作为 1.3.7 发出去。
+
 ### 2026-12-05 · 发版不再在 publish 阶段重跑测试，出包收成一条命令
 
 **背景**：1.3.3 与 1.3.5 两次发版都死在 `@semantic-release/npm` 的 `prepublishOnly`：semantic-release 在 prepare 阶段就把 `package.json` 改成新版本、打标签并推走，进 publish 阶段才 `npm publish`，而 `prepublishOnly` 会在改过版本的树上重跑 `npm test`，与版本相关的断言必然与时序赛跑；结果是标签留在远端、npm 上没有包，留下两个空版本。

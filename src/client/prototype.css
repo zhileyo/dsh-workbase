@@ -1272,8 +1272,9 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 /* 纯图标按钮：横向内边距归零让底色贴住图标，悬停/展开/键盘聚焦都给出同一种底色，
    否则字形孤零零浮在间距里，看上去左右空得厉害。有边框时按基础按钮的 7px 圆角对齐，
    与主按钮「添加项目」同宽同高。 */
-:scope .app-header .header-actions>button.wb-icon{padding-left:0;padding-right:0;border-radius:7px;color:var(--muted)}
+:scope .app-header .header-actions>button.wb-icon{padding-left:0;padding-right:0;border-radius:7px;color:var(--muted);position:relative}
 :scope .app-header .header-actions>button.wb-icon:hover:not(:disabled),:scope .app-header .header-actions>button.wb-icon[aria-expanded=true]{background:var(--hover);color:var(--text)}
+:scope .app-header .header-dot{position:absolute;top:-3px;right:-3px;width:6px;height:6px;border-radius:50%;background:var(--primary-bg);box-shadow:0 0 0 2px var(--surface)}
 :scope .app-header .header-actions>button.wb-icon:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 /* 主按钮压不过行内基础规则时补一条悬停反馈：实心底色只压暗一点，不换成 --hover。 */
 :scope .app-header .header-actions>button.primary:hover:not(:disabled){filter:brightness(.95)}

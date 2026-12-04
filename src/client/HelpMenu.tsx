@@ -1,7 +1,11 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Icon, usePopup } from './ui.js';
 import { workbaseVersion } from '../shared/version.js';
 import { CHANGELOG_URL, FEEDBACK_URL, releaseNoteOverflow, visibleReleaseNotes, type ReleaseNote } from '../shared/release-notes.js';
+
+const SEEN_KEY = 'dsh.workbase.seen-release';
+const readSeen = () => { try { return typeof window === 'undefined' ? '' : window.localStorage.getItem(SEEN_KEY) ?? '' } catch { return '' } };
+const rememberSeen = (version: string) => { try { window.localStorage.setItem(SEEN_KEY, version) } catch { /* 存储被禁用时只是每次都提示一次 */ } };
 
 /**
  * 顶栏帮助入口：问号按钮 + 「更新内容 / 问题反馈」两项。
@@ -12,14 +16,20 @@ export function HelpMenu({ disabled, onShowNotes }: { disabled?: boolean; onShow
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const id = useId();
+  const [seen, setSeen] = useState(readSeen);
   const { open, close, toggle, onKeyDown } = usePopup({ trigger, popup, disabled, align: 'right', focusSelected: false });
   const latest = visibleReleaseNotes()[0];
-  const feedback = () => { close(false); window.open(FEEDBACK_URL, '_blank', 'noopener,noreferrer'); };
+  const unseen = !!latest && latest.version !== seen;
+  const label = unseen ? '帮助与反馈，有未读更新' : '帮助与反馈';
+  const showNotes = () => { close(false); if (latest) { rememberSeen(latest.version); setSeen(latest.version) } onShowNotes() };
+  const feedback = () => { close(false); window.open(FEEDBACK_URL, '_blank', 'noopener,noreferrer') };
   return <>
-    <button type="button" ref={trigger} className="wb-icon" title="帮助与反馈" aria-label="帮助与反馈"
-      aria-haspopup="menu" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={toggle}><Icon name="help"/></button>
+    <button type="button" ref={trigger} className="wb-icon" title={label} aria-label={label}
+      aria-haspopup="menu" aria-expanded={open} aria-controls={id} disabled={disabled} onClick={toggle}>
+      <Icon name="help"/>{unseen && <span className="header-dot" aria-hidden="true"/>}
+    </button>
     {open && <div className="wb-menu menu" id={id} role="menu" ref={popup} style={{ position: 'fixed', inset: 'auto', margin: 0 }} onKeyDown={onKeyDown}>
-      <button type="button" role="menuitem" onClick={() => { close(false); onShowNotes(); }}>
+      <button type="button" role="menuitem" onClick={showNotes}>
         <span className="menu-label">更新内容</span>{latest && <span className="menu-meta">{latest.version}</span>}
       </button>
       <button type="button" role="menuitem" onClick={feedback}>

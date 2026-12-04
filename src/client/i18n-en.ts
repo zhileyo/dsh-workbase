@@ -2157,6 +2157,7 @@ https://github.com/用户名/仓库.git 或 git@主机:路径|https://github.com
 未检测到 git，请先安装 git 并确保它在 PATH 中|git was not found. Install git and make sure it is on PATH.
 克隆已取消|Clone cancelled
 帮助与反馈|Help and feedback
+帮助与反馈，有未读更新|Help and feedback, unread updates
 更新内容|What's new
 问题反馈|Send feedback
 查看全部版本|View all versions

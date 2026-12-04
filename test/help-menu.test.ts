@@ -83,11 +83,26 @@ test('一条文案都没有时显示空态说明，不留空白弹窗', () => {
   assert.doesNotMatch(html, /release-more/, '没有更多版本时不该出现「查看全部版本」');
 });
 
-test('帮助按钮与设置按钮同尺寸同类名，并声明菜单语义', () => {
+test('没看过最新说明时，帮助按钮带未读圆点', () => {
   const html = renderToStaticMarkup(createElement(HelpMenu, { onShowNotes: () => {} }));
   // 顶栏按材质分组：图标按钮走描边款（不带 flat），与设置页「取消」同材质。
-  assert.match(html, /<button type="button" class="wb-icon" title="帮助与反馈" aria-label="帮助与反馈" aria-haspopup="menu" aria-expanded="false"/);
+  assert.match(html, /<button type="button" class="wb-icon" title="帮助与反馈，有未读更新" aria-label="帮助与反馈，有未读更新" aria-haspopup="menu" aria-expanded="false"/);
+  assert.match(html, /<span class="header-dot" aria-hidden="true"><\/span>/);
   assert.match(html, /<circle cx="12" cy="12" r="9"\/>/);
+});
+
+test('看过最新版本后不再提示未读', async () => {
+  const { releaseNotes } = await import('../src/shared/release-notes.js');
+  const latest = releaseNotes[0];
+  assert.ok(latest);
+  (globalThis as { window?: unknown }).window = { localStorage: { getItem: () => latest.version } };
+  try {
+    const html = renderToStaticMarkup(createElement(HelpMenu, { onShowNotes: () => {} }));
+    assert.match(html, /title="帮助与反馈" aria-label="帮助与反馈"/);
+    assert.doesNotMatch(html, /header-dot/, '看过之后不该再提示');
+  } finally {
+    delete (globalThis as { window?: unknown }).window;
+  }
 });
 
 test('顶栏用主按钮 + 描边图标分组，不再用分隔条', () => {
