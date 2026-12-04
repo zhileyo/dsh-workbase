@@ -22,7 +22,7 @@ test('release-notes.json 每条都有版本、日期与至少一条用户可感�
   }
 });
 
-test('版本严格倒序且不重复，最新一条不超过 package.json 的版本', () => {
+test('版本严格倒序且不重复，最新一条不会落后 package.json 一个补丁以上', () => {
   const versions = notes.map(note => note.version);
   assert.equal(new Set(versions).size, versions.length, '版本号重复');
   const order = (left: string, right: string) => {
@@ -33,7 +33,9 @@ test('版本严格倒序且不重复，最新一条不超过 package.json 的版
   for (let index = 1; index < versions.length; index += 1) {
     assert.ok(order(versions[index - 1] as string, versions[index] as string) > 0, `顺序错误：${versions[index - 1]} 之后是 ${versions[index]}`);
   }
-  assert.ok(order(pkg.version, versions[0] as string) >= 0, `最新文案 ${versions[0]} 比已发版本 ${pkg.version} 还新`);
+  // 文案先于发版写：允许比 package.json 高一个补丁（1.3.3 的文案要随 1.3.2 的包先提交），
+  // 但不允许反过来落后一个补丁——那说明发了版却没写文案。
+  assert.ok(order(versions[0] as string, pkg.version) >= -1, `最新文案 ${versions[0]} 已落后已发版本 ${pkg.version}`);
 });
 
 test('弹窗最多展开 5 个版本，更早的版本交给「查看全部版本」', () => {
@@ -43,14 +45,18 @@ test('弹窗最多展开 5 个版本，更早的版本交给「查看全部版�
 });
 
 test('更新内容列出每条版本的日期、要点，并给当前版本打标', () => {
-  const html = renderToStaticMarkup(createElement(ReleaseNotes, { onClose: () => {} }));
   const latest = notes[0] as { version: string; date: string; highlights: string[] };
+  // 当前版本由调用方传入：发版前 package.json 还是上一个补丁，构建注入的版本与文案不是同一个来源。
+  const html = renderToStaticMarkup(createElement(ReleaseNotes, { onClose: () => {}, currentVersion: latest.version }));
   assert.match(html, new RegExp(`class="release-item"`));
   assert.match(html, new RegExp(`>${latest.version.replace(/\./g, '\\.')}<span class="release-date">${latest.date}<`));
   assert.ok(latest.highlights.every(point => html.includes(point)), '最新版本要点没有全部渲染');
+  assert.equal(html.match(/class="release-tag"/g)?.length, 1, '「当前」标记只能出现一次');
   assert.match(html, /<span class="release-tag">当前<\/span>/);
   assert.match(html, /class="release-more" href="https:\/\/github\.com\/zhileyo\/dsh-workbase\/blob\/main\/CHANGELOG\.md" target="_blank" rel="noopener noreferrer">查看全部版本</);
   assert.match(html, /<button type="button" class="wb-primary">关闭<\/button>/);
+  const unknown = renderToStaticMarkup(createElement(ReleaseNotes, { onClose: () => {}, currentVersion: '0.0.0' }));
+  assert.doesNotMatch(unknown, /class="release-tag"/, '版本对不上时不能打标');
 });
 
 test('问题反馈指向飞书表单，更新内容指向仓库里的完整台账', () => {

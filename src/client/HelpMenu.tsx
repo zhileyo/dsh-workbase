@@ -31,13 +31,13 @@ export function HelpMenu({ disabled, onShowNotes }: { disabled?: boolean; onShow
 }
 
 /** 「更新内容」弹窗主体：版本倒序，最多展开最近几条，其余指向仓库里的完整台账。 */
-export function ReleaseNotes({ onClose, notes = visibleReleaseNotes(), overflow = releaseNoteOverflow }: {
-  onClose(): void; notes?: readonly ReleaseNote[]; overflow?: boolean;
+export function ReleaseNotes({ onClose, notes = visibleReleaseNotes(), overflow = releaseNoteOverflow, currentVersion = workbaseVersion }: {
+  onClose(): void; notes?: readonly ReleaseNote[]; overflow?: boolean; currentVersion?: string;
 }) {
   return <div className="release-notes">
     {notes.length
       ? <ul className="release-list">{notes.map(note => <li key={note.version} className="release-item">
-        <h3>{note.version}{note.date && <span className="release-date">{note.date}</span>}{note.version === workbaseVersion && <span className="release-tag">当前</span>}</h3>
+        <h3>{note.version}{note.date && <span className="release-date">{note.date}</span>}{note.version === currentVersion && <span className="release-tag">当前</span>}</h3>
         <ul className="release-points">{note.highlights.map(point => <li key={point}>{point}</li>)}</ul>
       </li>)}</ul>
       : <p className="dialog-description">这一版还没有写更新说明。</p>}
