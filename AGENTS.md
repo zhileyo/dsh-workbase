@@ -150,11 +150,11 @@ npx semantic-release --dry-run   # 本地预演：看这次会发哪个版本，
 
 CNB 侧不接收 GitHub 推送：`.cnb.yml` 每 10 分钟（`*/10 * * * *`）拉取 GitHub 全部分支与标签后强推对齐，并删除主库已不存在的 refs；手动触发用 `web_trigger`。凭据用 CNB 内置的 `CNB_TOKEN`／`CNB_TOKEN_USER_NAME`，不需要在 GitHub 配 secret。改动请提到 GitHub，不要在镜像侧直接推。
 
-出包用 `npm pack`（先 `npm run build`）。**在仓库根目录直接执行**，产物就落在仓库根的 `dsh-workbase-<版本>.tgz`；不要再加 `--pack-destination` 另建目录——历史上用过 `out/` 和 `/tmp` 两种临时目录，结果日志记的包名与本地产物对不上，`out/` 还在清理时被删过一次。
+出包用 `npm run pack`：它依次执行 `npm run build`、`npm pack`，并把产物改名成 `dsh-workbase-<版本>-<tarball SHA-256 前 8 位>.tgz`，末行打印文件名。**在仓库根目录直接执行**，不要再加 `--pack-destination` 另建目录——历史上用过 `out/` 和 `/tmp` 两种临时目录，结果日志记的包名与本地产物对不上，`out/` 还在清理时被删过一次。
 
-装到 profile 前把包改名成 `dsh-workbase-<版本>-<包 SHA-256 前 8 位>.tgz` 再 `dsh plugin --profile <名字> add file:<绝对路径>`。原因不是洁癖：profile 用 pnpm `hoisted`，同版本同路径的 tarball 会复用上一次的安装内容，而本地 1.0.4 与 registry 上的 1.0.4 内容并不相同，按版本号安装会装回线上旧包。也不要用改版本号绕开这件事——版本号归 semantic-release。
+改名不是洁癖：profile 用 pnpm `hoisted`，同版本同路径的 tarball 会复用上一次的安装内容，而本地 1.0.4 与 registry 上的 1.0.4 内容并不相同，按版本号安装会装回线上旧包。也不要用改版本号绕开这件事——版本号归 semantic-release。
 
-注意：`npm pack` 本身**不触发** `prepublishOnly`，手工 pack 有可能把上一次的 `dist`／`lib` 打进新版本。
+注意：`prepublishOnly` **只跑构建**，不重跑测试。semantic-release 在 publish 之前已经把 `package.json` 改成新版本，在被改过的树上重跑与版本相关的用例等于换输入再验一遍——1.3.5 就是这么把标签推上去、包却没发出去。测试由 CI 第一关 `npm run check` 在推送的提交上把关，publish 阶段只需要构建出带正确 `__WB_VERSION__` 的产物。
 
 ## 发布边界与复查
 
@@ -167,8 +167,8 @@ CNB 侧不接收 GitHub 推送：`.cnb.yml` 每 10 分钟（`*/10 * * * *`）拉
 ```sh
 npm run typecheck && npm test && npm run build   # 先确认三关都过
 npm run publish:check              # registry 侧演练，不上传
-npm pack                           # 出 tarball 供检查（不触发构建，跑前先 build）
-tar -tzf dsh-workbase-<版本>.tgz     # 用实际产出的文件名，别照抄旧版本号
+npm run pack                       # 构建并出 tarball，末行打印带哈希后缀的文件名
+tar -tzf dsh-workbase-<版本>-<hash>.tgz   # 用实际产出的文件名，别照抄旧版本号
 ```
 
 核对白名单与版本，并确认 tarball 内没有凭据、私钥、邮箱、内部域名或本机绝对路径。任何扫描结论只对当次文件与方法有效，不能当作「以后也不会泄露」的保证。

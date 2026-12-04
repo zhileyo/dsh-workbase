@@ -49,7 +49,8 @@
     "secrets:check": "node secret-scan.mjs",
     "check": "npm run secrets:check && npm run typecheck && npm test && npm run build",
     "test": "tsx --test test/*.test.ts",
-    "prepublishOnly": "npm test && npm run typecheck && npm run build",
+    "prepublishOnly": "npm run build",
+    "pack": "node tools/pack.mjs",
     "publish:check": "npm publish --dry-run --tag beta",
     "publish:beta": "npm publish --tag beta"
   },

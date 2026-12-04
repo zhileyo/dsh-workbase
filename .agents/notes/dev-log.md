@@ -171,6 +171,16 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 ## 日志
 
+### 2026-12-05 · 发版不再在 publish 阶段重跑测试，出包收成一条命令
+
+**背景**：1.3.3 与 1.3.5 两次发版都死在 `@semantic-release/npm` 的 `prepublishOnly`：semantic-release 在 prepare 阶段就把 `package.json` 改成新版本、打标签并推走，进 publish 阶段才 `npm publish`，而 `prepublishOnly` 会在改过版本的树上重跑 `npm test`，与版本相关的断言必然与时序赛跑；结果是标签留在远端、npm 上没有包，留下两个空版本。
+
+**决策**：① `prepublishOnly` 收缩为 `npm run build`，测试只由 CI 第一关 `npm run check` 在推送的提交上把关——同一批改动不在被改过输入的树上验第二遍。② 新增 `npm run pack`（`tools/pack.mjs`）：`npm run build` → `npm pack` → 按 tarball 的 SHA-256 前 8 位改名，替代原来「构建、pack、改名」三条手工命令，也让 AGENTS.md 里那条按哈希改名的规矩变成默认行为。放弃：在 publish 失败后自动删远端标签（需要额外 workflow 步骤与 PAT 权限，且失败原因已从源头上消掉）。
+
+**证据**：`npm run pack` 连跑两次都产出 `dsh-workbase-1.3.6-c87319dd.tgz`（1033750 字节、7 个白名单文件），哈希相同说明构建幂等；`npx tsc --noEmit` 退出 0。
+
+**遗留**：`v1.3.3`（→ `e151ef5`）与 `v1.3.5`（→ `fe1de7c`）两个空标签仍在远端，npm 上没有对应包；publish 失败仍会先推标签（semantic-release 的顺序），本次改动只是消掉「因为测试而在 publish 阶段失败」这类可预期的失败。
+
 ### 2026-12-04 · Catppuccin 色板下载改三源兜底：同源退避一次、总预算 25s
 
 **背景**：用户问「有没有降级措施，可以稳定下载的？」。核对现状只有一条韧性——色板下载成功后写进偏好（`terminalPaletteSchema` 的 `catppuccin` 与 `sourceRevision`，后者正则 `^[0-9a-f]{40}$`），之后离线可用；下载动作本身是单源单次：`raw.githubusercontent.com/catppuccin/palette/<rev>/palette.json`，15s 超时、`redirect:'error'`、262144 字节上限，失败只剩「请重试」。实测同一 commit 下 `cdn.jsdelivr.net/gh`、`fastly.jsdelivr.net/gh`、`gcore.jsdelivr.net/gh` 均 200、83516 字节、SHA-256 前 12 位同为 `4bc114bb6b3c`（与 raw 逐字节相同），且都接受 `redirect:'error'`；反过来 `unpkg.com/@catppuccin/palette@1.8.0/palette.json` 与 `cdn.jsdelivr.net/npm/@catppuccin/palette@1.8.0/palette.json` 都是 404——该 npm 包根目录没有 `palette.json`，不能当镜像。
