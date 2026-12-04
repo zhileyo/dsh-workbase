@@ -60,7 +60,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 连接器市场 | 成功目录缓存至`workbase/mcp-market.json`，先读本地再后台更新；按来源ID／地址／查询隔离，最多20份及20 MB。空成功响应清旧条目，失败保留旧目录，停用来源不输出缓存；保存失败不丢在线结果。 |
 | RSS | `server/rss*`、`RssNavigation/RssPanel`；RSS／Atom抓取、缓存、分组及来源排序／折叠、文章搜索阅读、静态原文提取、OPML、暂停及取消后30秒撤销。17条原生推荐来源保留双语元数据及MIT归因，浏览推荐不抓取。 |
 | 设置、主题与语言 | 七分类设置、入口／启动／布局偏好；柔和紫晶、清新森林、暖纸阅读、经典湛蓝、跟随平台，新用户默认violet，旧选择保留。独立语言偏好默认follow，构建期静态翻译及官方locale订阅，不改变用户内容或宿主语言。 |
-| 终端 | `TerminalSettings/ColoredTerminal`在官方终端页扩展字体、字号、Shell及独立配色；复用TerminalView身份和动作，四款Catppuccin下载只改草稿。字体列表取实际枚举，保存失败保留草稿。 |
+| 终端 | `TerminalSettings/ColoredTerminal`在官方终端页扩展字体、字号、Shell及独立配色；复用TerminalView身份和动作，四款Catppuccin下载只改草稿。色板下载按固定revision走三个硬编码源（GitHub raw→jsDelivr两入口），单次8s、总预算25s、同源退避重试一次；下载成功后色板入库可离线用。字体列表取实际枚举，保存失败保留草稿。 |
 | 插件更新 | 官方工具栏的独立overlay／portal入口，仅管理用户安装的非官方插件。三组动态卡片、互斥展开、后台批次与进度；关闭弹窗批次继续，自身最后更新，重启清批次。启动自动检查默认关闭。 |
 | 备份恢复 | `server/backup*`及设置三个二级页；39类策略、加密回读、启动备份默认关闭、后台互斥任务、恢复预览及工作台替换回滚。全量文件发布至独立目录，扩展数据纳入来源。 |
 | 审查整改 | 2026-11-22的`audit.json`中22项严重问题（P0×1／P1×21）已落实源码修复与回归，逐项位置和边界见根目录`audit-fixes.md`；原报告保留审查时点记录。6项警告与1项提示仍另行处理；第三方许可与现行检查门禁保留。 |
@@ -170,6 +170,16 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-04 · Catppuccin 色板下载改三源兜底：同源退避一次、总预算 25s
+
+**背景**：用户问「有没有降级措施，可以稳定下载的？」。核对现状只有一条韧性——色板下载成功后写进偏好（`terminalPaletteSchema` 的 `catppuccin` 与 `sourceRevision`，后者正则 `^[0-9a-f]{40}$`），之后离线可用；下载动作本身是单源单次：`raw.githubusercontent.com/catppuccin/palette/<rev>/palette.json`，15s 超时、`redirect:'error'`、262144 字节上限，失败只剩「请重试」。实测同一 commit 下 `cdn.jsdelivr.net/gh`、`fastly.jsdelivr.net/gh`、`gcore.jsdelivr.net/gh` 均 200、83516 字节、SHA-256 前 12 位同为 `4bc114bb6b3c`（与 raw 逐字节相同），且都接受 `redirect:'error'`；反过来 `unpkg.com/@catppuccin/palette@1.8.0/palette.json` 与 `cdn.jsdelivr.net/npm/@catppuccin/palette@1.8.0/palette.json` 都是 404——该 npm 包根目录没有 `palette.json`，不能当镜像。
+
+**决策**：只做 A+B 两条，不放宽安全模型。① 三源有序 allowlist，全部硬编码、指向同一个 `CATPPUCCIN_REVISION`：raw → cdn.jsdelivr.net/gh → fastly.jsdelivr.net/gh（gcore 实测 1.7s 偏慢，不纳入）。② 单次超时 15s 降到 8s，整体预算 25s，逐次用 `Math.min(attemptTimeout, deadline - Date.now())` 收紧，避免多源串行把「正在下载…」拖成假死。③ 同源 500ms 退避重试一次：非 200 与网络错误算瞬时失败（`transient`），结构不完整／体积超限算内容失败，直接换源不重试同一份坏内容。④ 调用方 abort 立即透传，不进退避、不再试后续源。⑤ 最终错误统一成「已尝试 3 个源，请检查网络后重试。」，但内容类失败保留原 code（`palette-incomplete`／`palette-too-large`），不覆盖成 `palette-download`，否则 rpc 层会丢掉「色板不完整」的可分辨性。放弃：内置 83KB 色板快照（进 dist、会随版本过期）、本地文件导入（多一条用户可见路径与一套校验）、把 npm 包当第二源（路径不存在）。
+
+**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`test/terminal-palette.test.ts` 8/8，新增 4 条——首选源 503 后落到 jsDelivr 成功（同时断言首个 URL 是 raw、末个是 `cdn.jsdelivr.net/gh`）、瞬时 `TypeError('fetch failed')` 退避后第二次成功（调用计数 2）、全源全重试失败报 `palette-download` 且文案含「已尝试 3 个源」（调用计数 2×3=6）、退避期间 abort 只请求 1 次即停。全量 895 项／868 通过／20 失败／7 跳过，20 项与 palette 无关（`help-menu`、`release-notes`、备份与符号链接 `EPERM` 等既有未提交改动与环境基线；`git status` 显示这批文件本轮未触碰）。`node build.mjs` 连跑两次 `lib/client.js` 均 1798594 字符、SHA-256 `C1580A59099DD5393EFE8AADD93738DE1909DFD434522A1CF8F5A403028A17EB`（幂等），`dist/index.js` 2743054 字节、`5D3DA60E022A39759BDB6499AA21D8E55422CEE593FD654D52F3CD1FB76C529B`。本机沙箱禁止 esbuild／tsx 启动子进程（`spawn EPERM`），定向验证改走 `tsc -p` 临时配置输出到 `.tmp-js` 后 `node` 直接执行该用例文件，`.tmp-js` 已删除；整套测试与 `build.mjs` 在放宽权限的一次运行里完成。
+
+**遗留**：三源都在境外，整片网络不可达时仍会失败；没有本地缓存回退与内置快照，首次安装且完全断网依旧拿不到色板（已下载过的老用户不受影响）。未在真实宿主里断网或屏蔽单域名实测，验证停在单测与构建层；最坏等待从 15s 变 25s，界面没有进度或剩余时间提示。jsDelivr 是第三方 CDN，可用性不受本站控制。
 
 ### 2026-12-04 · 顶栏加帮助与反馈入口，更新说明与 CHANGELOG 分三层
 
