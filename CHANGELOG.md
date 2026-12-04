@@ -1,3 +1,10 @@
+## [1.3.4](https://github.com/zhileyo/dsh-workbase/compare/v1.3.3...v1.3.4) (2026-12-04)
+
+
+### 问题修复
+
+* 1.3.3 发版时「当前」标记失效，更新文案按发版版本注入 ([a2c15b4](https://github.com/zhileyo/dsh-workbase/commit/a2c15b467d996348b15acacc0a973f3d01b44b22))
+
 ## [1.3.3](https://github.com/zhileyo/dsh-workbase/compare/v1.3.2...v1.3.3) (2026-12-04)
 
 
