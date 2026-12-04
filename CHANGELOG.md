@@ -1,3 +1,15 @@
+## [1.3.7](https://github.com/zhileyo/dsh-workbase/compare/v1.3.6...v1.3.7) (2026-12-04)
+
+
+### 问题修复
+
+* 1.3.7 帮助入口显示未读更新圆点 ([cc9820d](https://github.com/zhileyo/dsh-workbase/commit/cc9820de8dc5e0d1530302ec01c530756a845695))
+
+
+### 其他
+
+* 1.3.6 发版不再重跑测试，出包压成一条命令 ([1549b0f](https://github.com/zhileyo/dsh-workbase/commit/1549b0fe4301d5e85b1aef3c711acf734bc7abc2))
+
 ## [1.3.6](https://github.com/zhileyo/dsh-workbase/compare/v1.3.5...v1.3.6) (2026-12-04)
 
 
