@@ -1,3 +1,10 @@
+## [1.3.6](https://github.com/zhileyo/dsh-workbase/compare/v1.3.5...v1.3.6) (2026-12-04)
+
+
+### 问题修复
+
+* 1.3.6 去掉更新文案与 package.json 的版本对齐断言 ([0690811](https://github.com/zhileyo/dsh-workbase/commit/069081111ea5e1f5aa3641d32d1dbd6136022889))
+
 ## [1.3.5](https://github.com/zhileyo/dsh-workbase/compare/v1.3.4...v1.3.5) (2026-12-04)
 
 
