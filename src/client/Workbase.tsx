@@ -10,6 +10,7 @@ import { Search } from './Search.js';
 import { Settings } from './Settings.js';
 import { dateText, Icon, IconButton, Modal, Picker, preventImeSubmit, type ModalState, type Notify } from './ui.js';
 import { DirectoryInput } from './DirectoryInput.js';
+import { HelpMenu, ReleaseNotes } from './HelpMenu.js';
 import { cloneTargetName, cloneUrlIssue } from '../shared/project-clone.js';
 import { cloneCompletedMessages, cloneDetailText, cloneInProgress, cloneStatusText } from './clone-tasks.js';
 import { Brand } from './Brand.js';
@@ -41,14 +42,15 @@ const RESTORED_NOTICE = '工作台状态已恢复，原数据已保留回滚副�
 const settingsHostProps = (api: ClientPort) => ({ call: api.call, pickDirectory: api.pickDirectory, renderMarkdown: api.renderMarkdown, embedded: true });
 /** 各类弹窗的标题：只在表里出现一次，不在 JSX 里按 kind 反复三元。 */
 const DIALOG_TITLES = {
-  add: '添加项目', archive: '归档会话', 'delete-session': '永久删除会话？', 'remove-project': '移除项目？',
+  add: '添加项目', archive: '归档会话', 'delete-session': '永久删除会话？', notes: '更新内容', 'remove-project': '移除项目？',
   'rename-session': '重命名会话', rename: '重命名项目', settings: '工作台设置',
 } satisfies Record<Exclude<DialogState['kind'], 'read-session'>, string>;
 
 type DialogState = { kind: 'rename'; project: Project }
   | { kind: 'archive'; session: HostSession } | { kind: 'rename-session'; session: HostSession; projectId: string }
   | { kind: 'delete-session'; session: HostSession; projectId: string }
-  | { kind: 'remove-project'; project: Project } | { kind: 'read-session'; project: Project; session: HostSession } | { kind: 'settings' } | { kind: 'add' };
+  | { kind: 'remove-project'; project: Project } | { kind: 'read-session'; project: Project; session: HostSession } | { kind: 'settings' } | { kind: 'add' }
+  | { kind: 'notes' };
 function savedMessage(command: Command): string {
   switch (command.op) {
     case 'preferences': return '';
@@ -327,6 +329,7 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
         save={title => mutate({ op: 'rename-session', projectId: state.projectId, sessionId: state.session.sessionId, title })} onClose={close}/>;
       case 'rename': return <RenameForm key={state.project.projectId} label="项目名称" initial={state.project.title} busy={busy} describedBy={error ? dialogErrorId : undefined} path={state.project.path}
         save={title => mutate({ op: 'rename', projectId: state.project.projectId, title })} onClose={close}/>;
+      case 'notes': return <ReleaseNotes onClose={close}/>;
       case 'archive': return <><p className="wb-fulltext">归档「{state.session.title}」？会话保留，可以随时恢复。运行中的会话不会自动停止。</p><footer><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="wb-primary" disabled={busy} onClick={() => void run(() => api.archiveSession(state.session.sessionId, true), '会话已归档，可随时恢复').then(ok => { if (ok) close(); })}>确认归档</button></footer></>;
       // 会话预览有独立弹窗（下面的 SessionPreviewDialog），不经过 Modal 外壳。
       case 'read-session': return null;
@@ -340,8 +343,10 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
       <Brand/>
       <Search snapshot={snapshot} api={api} memory={memory} mutate={mutate} notify={notify}/>
       {snapshot && <button type="button" className="wb-sync sync flat" disabled={busy} title={`最近同步 ${dateText(snapshot.syncedAt)} · 点击刷新`} onClick={() => { if (!busy) void load().catch(() => {}); }}><i className="sync-dot"/><span>{error ? '同步中断' : '已同步'}</span>{lastActivity > 0 && <span className="header-activity">最近活动 · {dateText(lastActivity)}</span>}</button>}
-      <div className="header-actions"><button type="button" className="header-add" aria-label="添加项目" title="添加项目" disabled={busy || !snapshot} onClick={() => setDialog({ kind: 'add' })}><Icon name="plus"/><span className="action-label">添加项目</span></button>
-      <IconButton name="settings" label="工作台设置" disabled={!snapshot || busy} onClick={() => setDialog({ kind: 'settings' })}/>
+      <div className="header-actions"><button type="button" className="header-add primary" aria-label="添加项目" title="添加项目" disabled={busy || !snapshot} onClick={() => setDialog({ kind: 'add' })}><Icon name="plus"/><span className="action-label">添加项目</span></button>
+      <IconButton name="settings" outlined label="工作台设置" disabled={!snapshot || busy} onClick={() => setDialog({ kind: 'settings' })}/>
+      
+      <HelpMenu disabled={!snapshot || busy} onShowNotes={() => setDialog({ kind: 'notes' })}/>
       {selected && api.renderProjectSidebar?.()}
       </div>
     </header>

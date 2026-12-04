@@ -25,6 +25,17 @@ test('生成的原型样式不含评审工具条与旧输入框预览的选择�
   }
 });
 
+test('帮助菜单与更新内容的样式要真的进包，别被剪枝带走', () => {
+  // 组件只写类名，样式全在原型真源里；少一条就是界面上少一块。
+  for (const selector of ['.menu-meta', '.release-list', '.release-item', '.release-date', '.release-tag', '.release-points', '.release-more']) {
+    assert.match(css, new RegExp(`\\${selector}[\\s{:,]`), selector);
+  }
+  // 菜单项行尾的版本号不应把文字挤成两行。
+  assert.match(css, /\.menu \.menu-meta\{[^}]*flex:none/);
+  // 更早版本入口靠左，关闭按钮留在右侧。
+  assert.match(css, /\.release-more\{[^}]*margin-right:auto/);
+});
+
 test('温暖阅读主题与断点容器是活代码，剪枝不得波及', () => {
   assert.match(css, /:scope\.c(?![\w-])/);
   assert.match(css, /@scope \(\.wb\)/);

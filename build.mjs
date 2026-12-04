@@ -20,6 +20,8 @@ const result = await build({
   target: 'es2022', jsx: 'automatic', minify: true, write: false, metafile: true,
   external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/*'],
   loader: { '.css': 'text' },
+  // 版本号取 package.json，构建期替换 __WB_VERSION__；客户端不读宿主也不额外请求。
+  define: { __WB_VERSION__: JSON.stringify(pkg.version) },
   banner: { js: terminalLicenses.join('\n') },
   plugins: [clientLocalization],
 });

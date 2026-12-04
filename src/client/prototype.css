@@ -1140,6 +1140,17 @@ body.detail-resizing,body.detail-resizing *{cursor:col-resize!important;user-sel
 :scope :is(h1,h2,h3),:scope .detail-project-name,:scope .breadcrumb>[data-action="overview"]{font-family:var(--font-heading)}
 :scope .dialog-head h2{font-family:var(--font-heading)}
 :scope .dialog h3{font-size:17px;line-height:1.6}
+/* 更新内容：版本倒序的短列表，条目之间只靠间距分组，不画卡片。 */
+:scope .dialog .release-list{display:grid;gap:18px;margin:16px 0 0;padding:0 4px 0 0;max-height:46vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;list-style:none}
+:scope .dialog .release-item>h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:14px;font-weight:600}
+:scope .dialog .release-item .release-date{color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+:scope .dialog .release-item .release-tag{margin-left:auto;padding:1px 6px;border-radius:5px;background:var(--soft);color:var(--accent);font-size:11px;font-weight:500;line-height:1.6}
+:scope .dialog .release-points{display:grid;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+:scope .dialog .release-points>li{position:relative;padding-left:14px;font-size:13px;line-height:1.65;color:var(--text)}
+:scope .dialog .release-points>li:before{content:"";position:absolute;left:3px;top:9px;width:4px;height:4px;border-radius:50%;background:var(--muted)}
+:scope .dialog .release-notes footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:20px}
+:scope .dialog .release-more{margin-right:auto;color:var(--muted);font-size:12px;text-decoration:none}
+:scope .dialog .release-more:hover{color:var(--text)}
 :scope button.primary{background:var(--primary-bg);border-color:var(--primary-bg);color:var(--on-primary)}
 :scope button.danger,:scope .inline-error,:scope .composer-error{color:var(--danger-text)}
 :scope .home-composer #composer-send{background:var(--primary-bg);border-color:var(--primary-bg);color:var(--on-primary)}
@@ -1258,6 +1269,15 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .app-header .global-search input{height:36px;min-height:36px;padding-top:0;padding-bottom:0;line-height:20px}
 :scope .app-header .global-search kbd{top:50%;transform:translateY(-50%)}
 :scope .app-header .header-actions>button{height:36px;min-height:36px;min-width:36px;padding-top:0;padding-bottom:0}
+/* 纯图标按钮：横向内边距归零让底色贴住图标，悬停/展开/键盘聚焦都给出同一种底色，
+   否则字形孤零零浮在间距里，看上去左右空得厉害。有边框时按基础按钮的 7px 圆角对齐，
+   与主按钮「添加项目」同宽同高。 */
+:scope .app-header .header-actions>button.wb-icon{padding-left:0;padding-right:0;border-radius:7px;color:var(--muted)}
+:scope .app-header .header-actions>button.wb-icon:hover:not(:disabled),:scope .app-header .header-actions>button.wb-icon[aria-expanded=true]{background:var(--hover);color:var(--text)}
+:scope .app-header .header-actions>button.wb-icon:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* 主按钮压不过行内基础规则时补一条悬停反馈：实心底色只压暗一点，不换成 --hover。 */
+:scope .app-header .header-actions>button.primary:hover:not(:disabled){filter:brightness(.95)}
+:scope .app-header .header-actions{gap:6px}
 /* 宿主窗口工具例外：复用官方紧凑Button，避免工作台工具按钮和温暖主题覆盖。 */
 :scope .app-header .wb-project-sidebar-control{display:inline-flex;align-items:center;flex:none;gap:8px}
 :scope .app-header .header-actions:has(.wb-project-sidebar-control){gap:8px}
@@ -1320,6 +1340,8 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .menu .menu-checkbox svg{width:12px;height:12px}
 :scope .menu button[aria-checked=true] .menu-checkbox{background:var(--primary-bg);border-color:var(--primary-bg);color:var(--on-primary)}
 :scope .menu .fields-note{margin:6px 10px 2px;padding-top:10px;border-top:1px solid var(--line)}
+/* 菜单尾注：版本号与「跳转到外部」箭头只占行尾，不挤压标签。 */
+:scope .menu .menu-meta{margin-left:8px;flex:none;color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
 :scope .composer-options-project-switch .composer-option{min-height:60px;padding:10px 12px;gap:12px}
 :scope .composer-options-project-switch .composer-option-copy{flex:1;min-width:0;gap:2px;overflow:hidden}
 :scope .composer-options-project-switch .composer-option-copy>span{font-size:14px;font-weight:600}

@@ -1,25 +1,241 @@
+# Changelog
+
+<!-- 本文件由 semantic-release 生成，按提交 type 分组；提交规范见 .agents/rules/git-commit-message.md。
+     面向用户的三五条摘要写在 src/shared/release-notes.json，两者分工见 .agents/notes/dev-log.md。 -->
+
 ## [1.3.2](https://github.com/zhileyo/dsh-workbase/compare/v1.3.1...v1.3.2) (2026-12-04)
+
+
+### 文档
+
+* 1.3.2 三个徽章合并为同一行 ([f92b4be](https://github.com/zhileyo/dsh-workbase/commit/f92b4be312bf91e5455030fe760580c6da3776c6))
+* 1.3.2 同步版本标记与变更记录 ([b74f268](https://github.com/zhileyo/dsh-workbase/commit/b74f268db236de907e2f014db891e1c49d659aea))
 
 ## [1.3.1](https://github.com/zhileyo/dsh-workbase/compare/v1.3.0...v1.3.1) (2026-11-29)
 
+
+### 文档
+
+* 1.3.1 同步版本标记与变更记录 ([9c0165f](https://github.com/zhileyo/dsh-workbase/commit/9c0165f4cde8e3c3a020033a7099a4b4b51c4581))
+* 1.3.1 README 增加开放插件市场徽章 ([370b2bc](https://github.com/zhileyo/dsh-workbase/commit/370b2bcf163f8676488f1790633a3fddf0f07618))
+
 # [1.3.0](https://github.com/zhileyo/dsh-workbase/compare/v1.2.0...v1.3.0) (2026-11-29)
+
+
+### 新功能
+
+* 1.3.0 添加项目支持克隆远程仓库，提示通道按三问分流收口 ([e317736](https://github.com/zhileyo/dsh-workbase/commit/e317736163c2e12ab9d3a4a6718d172edfe74ee2))
+
+
+### 问题修复
+
+* 1.3.0 修复克隆反馈缺失与统计卡整页刷新重等，补齐空态兜底图与设置导航打磨 ([e151f3f](https://github.com/zhileyo/dsh-workbase/commit/e151f3f2fe5cad20112a2275c5d9fca6f2566654))
+
+
+### 文档
+
+* 1.3.0 同步版本标记与变更记录 ([040bd8c](https://github.com/zhileyo/dsh-workbase/commit/040bd8c23b99526519fb4e8bb66dde4d2842a277))
+
+
+### 其他
+
+* 对齐保存失败提示通道的两条用例 ([c238a15](https://github.com/zhileyo/dsh-workbase/commit/c238a15af21cb5f379187f09f02d8b19bfeedf6a))
+* **ci:** 定时同步改为每天 04:00 从 GitHub 拉取 ([1aec791](https://github.com/zhileyo/dsh-workbase/commit/1aec791ba676fb51a8d6ea9660139d8d2424aa34))
 
 # [1.2.0](https://github.com/zhileyo/dsh-workbase/compare/v1.1.1...v1.2.0) (2026-11-28)
 
+
+### 新功能
+
+* 1.2.0 按审查报告修完六类问题并抽公共模块 ([174f663](https://github.com/zhileyo/dsh-workbase/commit/174f6634287f8b0fabbb147e9dc1bf6fa8e20ea2))
+
+
+### 文档
+
+* 1.2.0 同步版本标记与变更记录 ([d4315ff](https://github.com/zhileyo/dsh-workbase/commit/d4315ff7e6ebf1e1d0436770081f193e9e74f56b))
+
 ## [1.1.1](https://github.com/zhileyo/dsh-workbase/compare/v1.1.0...v1.1.1) (2026-11-25)
+
+
+### 问题修复
+
+* 1.1.1 迁移撤销期阻断移到固定页脚，操作回执改走 Toast ([0cb3708](https://github.com/zhileyo/dsh-workbase/commit/0cb37089261aee184d8807e8524af55d56b101a6))
+* 1.1.1 修复订阅列表被统计范围裁空、web 壳插件激活失败与技能市场旧红字 ([1952703](https://github.com/zhileyo/dsh-workbase/commit/1952703efb45d6c07b87c1e07ebf8dc7297699bd))
+
+
+### 文档
+
+* 1.1.1 同步版本标记与变更记录 ([330e977](https://github.com/zhileyo/dsh-workbase/commit/330e977b8f35aa48134b4ddd9e863b95f80743bc))
 
 # [1.1.0](https://github.com/zhileyo/dsh-workbase/compare/v1.0.4...v1.1.0) (2026-11-22)
 
+
+### 新功能
+
+* 1.1.0 补齐扩展、连接器、RSS、语音、迁移与项目规则模块 ([4c5ea32](https://github.com/zhileyo/dsh-workbase/commit/4c5ea32470279cea22833a3aef96bf077b5dad8d))
+* 1.1.0 迁移记录补源项目状态快照与实体清单视图 ([2123fde](https://github.com/zhileyo/dsh-workbase/commit/2123fded3795089bef9c9b8536241b7a12e77a59))
+
+
+### 问题修复
+
+* 1.1.0 发布 job 补 setup-uv 修复 npm test 环境差异 ([acdb445](https://github.com/zhileyo/dsh-workbase/commit/acdb445dd56fbd0796a409f8fafbdb5941d202a6))
+* 1.1.0 放行代理 fake-ip 段修复技能市场与订阅数据源 ([7f01bf8](https://github.com/zhileyo/dsh-workbase/commit/7f01bf80f927510dbff5db2fbb430d382dfdde7a))
+* 1.1.0 快捷会话延迟创建与失效身份自动换新 ([6df0b04](https://github.com/zhileyo/dsh-workbase/commit/6df0b0452cb8aa4af20f1c95eaad02d778e2cb83))
+* 1.1.0 修复 lockfile 镜像直链导致 CI npm ci 失败 ([4a6c0cc](https://github.com/zhileyo/dsh-workbase/commit/4a6c0ccc7d2082a04f0015d45b831efea214c060))
+* 1.1.0 修正诊断判据与空会话清理链路 ([c9f44ea](https://github.com/zhileyo/dsh-workbase/commit/c9f44ea180ed1578b84d835491b0a2d20899d671))
+
+
+### 文档
+
+* 1.1.0 补非官方声明、去掉内部系统名并记录打包装载约定 ([50b6cb4](https://github.com/zhileyo/dsh-workbase/commit/50b6cb41a2257af0fe378952314fa4c145622514))
+* 1.1.0 补记半完成发版回滚决策 ([35df964](https://github.com/zhileyo/dsh-workbase/commit/35df9647cc7b60a7013dc51d9ebb32136a648b90))
+* 1.1.0 同步版本标记与变更记录 ([7ee5ee8](https://github.com/zhileyo/dsh-workbase/commit/7ee5ee89618ae2392e6ab420dfa15970c5184ae8))
+* 1.1.0 同步需求、UI 基线与验收脚本 ([ccaf0be](https://github.com/zhileyo/dsh-workbase/commit/ccaf0bed5eb7a43d243039405c0da265d42ae892))
+
+
+### 样式
+
+* 1.1.0 待办详情标题与优先级两列对齐 ([cc23a2b](https://github.com/zhileyo/dsh-workbase/commit/cc23a2b5b626eb1181ad5398e5786c1430100071))
+* 1.1.0 概览三页签共用标题加说明页头 ([f86033f](https://github.com/zhileyo/dsh-workbase/commit/f86033f1cea76677288b685161c0d0ba4f31cfa9))
+* 1.1.0 语音播报服务标签改名 ([49ccc1a](https://github.com/zhileyo/dsh-workbase/commit/49ccc1a2b83bd25898c912c42c5da0a6d5baea84))
+
 ## [1.0.4](https://github.com/zhileyo/dsh-workbase/compare/v1.0.3...v1.0.4) (2026-11-14)
+
+
+### 问题修复
+
+* 1.0.4 补齐 npm 包仓库字段 ([dcad2a6](https://github.com/zhileyo/dsh-workbase/commit/dcad2a6bd32456e9e6dc34bcb3eaa5e935a4daf4))
+
+
+### 文档
+
+* 1.0.4 同步版本标记与变更记录 ([dfe8b08](https://github.com/zhileyo/dsh-workbase/commit/dfe8b0856bfd4844f084ac17e5a25b925bb887ea))
 
 ## [1.0.3](https://github.com/zhileyo/dsh-workbase/compare/v1.0.2...v1.0.3) (2026-11-14)
 
+
+### 文档
+
+* 1.0.3 待实现清单补项目规则与创建时初始化目录 ([#1](https://github.com/zhileyo/dsh-workbase/issues/1)) ([4100043](https://github.com/zhileyo/dsh-workbase/commit/4100043ee2ee53b78529b018fe7aafbe1ef0cba9))
+* 1.0.3 同步版本标记与变更记录 ([c2cb5fc](https://github.com/zhileyo/dsh-workbase/commit/c2cb5fc6b4972c01d6a80645d287051babc7e10e))
+
 ## [1.0.2](https://github.com/zhileyo/dsh-workbase/compare/v1.0.1...v1.0.2) (2026-11-14)
+
+
+### 问题修复
+
+* 1.0.2 空会话诊断漏报与顶栏、抽屉、提示的布局问题 ([e3f11ec](https://github.com/zhileyo/dsh-workbase/commit/e3f11ec9d6c1a0dfe90f325663051c00b15a2602))
+
+
+### 文档
+
+* 1.0.2 同步版本标记与变更记录 ([70040be](https://github.com/zhileyo/dsh-workbase/commit/70040be8d1af605b077891ac93318386ce4d0fcc))
 
 ## [1.0.1](https://github.com/zhileyo/dsh-workbase/compare/v1.0.0...v1.0.1) (2026-11-13)
 
+
+### 问题修复
+
+* 1.0.1 未知偏好键不再导致插件启用失败 ([78070f6](https://github.com/zhileyo/dsh-workbase/commit/78070f6c68ad5b6579eaf95e3bdf063682a215d5))
+
+
+### 文档
+
+* 1.0.1 同步版本标记与变更记录 ([e642f6e](https://github.com/zhileyo/dsh-workbase/commit/e642f6e2db60cb87c173558719abae8f29a34e95))
+
 # [1.0.0](https://github.com/zhileyo/dsh-workbase/compare/v0.3.1...v1.0.0) (2026-11-13)
+
+
+### 新功能
+
+* 1.0.0 接入官方语音输入 ([c7cd332](https://github.com/zhileyo/dsh-workbase/commit/c7cd33294e04e72973c114af8e542d701a02cd66))
+* 1.0.0 增加会话诊断与安全批量清理 ([58f6e35](https://github.com/zhileyo/dsh-workbase/commit/58f6e35008a26d27d79c2826cec1a24dae671966))
+* 1.0.0 增加加密备份与事务恢复 ([d69beac](https://github.com/zhileyo/dsh-workbase/commit/d69beac4f1806db62fb5406415e0cf9b4b29931f))
+* 1.0.0 增加中英文界面支持 ([b9b6762](https://github.com/zhileyo/dsh-workbase/commit/b9b67623471b710c047271ea02e38976c547a62a))
+* 1.0.0 增加终端扩展与独立配色 ([1ed7896](https://github.com/zhileyo/dsh-workbase/commit/1ed7896e704d8ec0a96cd98706447b73e6803df4))
+
+
+### 问题修复
+
+* 1.0.0 保留自动更新热重载结果并避免重复执行 ([976e2f9](https://github.com/zhileyo/dsh-workbase/commit/976e2f9be071212879e0d41f12414ff87f5a7674))
+* 1.0.0 避免工作台启动时默认主题闪现 ([199846c](https://github.com/zhileyo/dsh-workbase/commit/199846cea4fa8011d9f762a5bdbeb53b4395f16f))
+* 1.0.0 合并外观布局并统一首页与待办控件 ([d937ee7](https://github.com/zhileyo/dsh-workbase/commit/d937ee70d5761cd4735f01ebc5789eb6111ac6ed))
+* 1.0.0 完善扩展管理原型并整理使用说明 ([bf1019e](https://github.com/zhileyo/dsh-workbase/commit/bf1019edf8a88cca510486ffc342e3f8ceccc2bf))
+* 1.0.0 修复Windows备份失败并恢复公共源 ([8628308](https://github.com/zhileyo/dsh-workbase/commit/86283085c927ba3890924ebcfb037b6d0348e33d))
+* 1.0.0 整合待办详情与工作台设置流程 ([d14b8de](https://github.com/zhileyo/dsh-workbase/commit/d14b8def23b5f8d89405d0460d6b19d6b3604b7b))
+
+
+### 代码重构
+
+* 1.0.0 独立会话维护并移除第三方归档依赖 ([090dd57](https://github.com/zhileyo/dsh-workbase/commit/090dd57419490db0428630308a685ee16b399fad))
+* 1.0.0 恢复官方 Forge 工作树登记流程 ([567f859](https://github.com/zhileyo/dsh-workbase/commit/567f859234352a6e2ab930e2808caf14b88171b0))
+* 1.0.0 将正文搜索接入官方实验套件 ([9d2cafd](https://github.com/zhileyo/dsh-workbase/commit/9d2cafd56d8129c4bcc110bef694f56bf19c6fe5))
+* 1.0.0 接入宿主原生输入与后台插件更新 ([bbc0331](https://github.com/zhileyo/dsh-workbase/commit/bbc0331276237175daf5fda16688cb6b91b941de))
+* 1.0.0 扩展待办会话能力并统一共用界面基线 ([b53350a](https://github.com/zhileyo/dsh-workbase/commit/b53350a580ca6a0cc3d48ed40274b4c054a46239))
+* 1.0.0 适配插件更新契约并补齐宿主兼容检查 ([7cf7301](https://github.com/zhileyo/dsh-workbase/commit/7cf730130329d1260520f87acb06aaafbd82ac89))
+
+
+### 编译与依赖
+
+* 1.0.0 发版文档同步允许同版本幂等 ([7e135d1](https://github.com/zhileyo/dsh-workbase/commit/7e135d18e528367efdd0655e9fef0633d267d0c2))
+
+
+### 文档
+
+* 1.0.0 更新环境适配版本与兼容检查记录 ([a17def6](https://github.com/zhileyo/dsh-workbase/commit/a17def685760377f77189ac7784c1d77d682881e))
+* 1.0.0 同步版本标记与变更记录 ([af96efa](https://github.com/zhileyo/dsh-workbase/commit/af96efa90943155ca2f40bbefa4c85dbc85180c1))
+* 1.0.0 同步功能说明与宿主rc.3兼容核验 ([5e33708](https://github.com/zhileyo/dsh-workbase/commit/5e33708c80f17fb63877192034036a53caae4145))
 
 ## [0.3.1](https://github.com/zhileyo/dsh-workbase/compare/v0.3.0...v0.3.1) (2026-11-08)
 
+
+### 文档
+
+* 0.3.1 补 npm 安装说明并记录 0.3.0 首发 ([ac95199](https://github.com/zhileyo/dsh-workbase/commit/ac951991354c3e6b517285e7ee0536e9af9a8a4b))
+* 0.3.1 同步版本标记与变更记录 ([4cb69a9](https://github.com/zhileyo/dsh-workbase/commit/4cb69a953c6e5e8ea04d9d09232f94441dc0b7da))
+
 # [0.3.0](https://github.com/zhileyo/dsh-workbase/compare/v0.2.38...v0.3.0) (2026-11-08)
+
+
+### 新功能
+
+* 0.3.0 补 MIT 许可证并精简 README 发版说明 ([890892c](https://github.com/zhileyo/dsh-workbase/commit/890892c880e71d54b949fb00897830268f54a85e))
+* 0.3.0 发版迁到 GitHub Actions，CNB 改为只读镜像 ([fdb3c66](https://github.com/zhileyo/dsh-workbase/commit/fdb3c66ce6443bd714d2b0a5653921e8963fd055))
+* 0.3.0 接入 CNB 托管与 GitHub 镜像流水线 ([b4ea954](https://github.com/zhileyo/dsh-workbase/commit/b4ea954372d31007ee6ec70f56f80f2397159063))
+* 0.3.0 接入语义化发版并交付首个公开版本 ([709e4bc](https://github.com/zhileyo/dsh-workbase/commit/709e4bc1157762334616b7ef0f4ae88239fd982a))
+* 0.3.0 流水线发版并自动建 GitHub Release ([5c25efd](https://github.com/zhileyo/dsh-workbase/commit/5c25efd4b948e980367fe4f4304e3775c8134ce4))
+
+
+### 问题修复
+
+* 0.3.0 CNB 同步脚本改用 POSIX sh 语法 ([e3452b6](https://github.com/zhileyo/dsh-workbase/commit/e3452b60395df0db7d0188102ac396124632bfcd))
+
+
+### 编译与依赖
+
+* 0.3.0 代码重构 type 推动 major 版本 ([f093681](https://github.com/zhileyo/dsh-workbase/commit/f0936813d0abd3fe248b37b72e3c7c69c2967ff7))
+
+
+### 文档
+
+* 0.3.0 补充 npm 粒度 token 与可信发布边界 ([5bfe7e4](https://github.com/zhileyo/dsh-workbase/commit/5bfe7e4b8000ab7204c82480628b07fc1bef4ba4))
+* 0.3.0 记录 CNB 定时拉取的首次运行 ([ad634e2](https://github.com/zhileyo/dsh-workbase/commit/ad634e2ffcbfcbd39a582cf223a3437c151a7511))
+* 0.3.0 记录 CNB 托管与 GitHub 镜像验证 ([e3bb1ad](https://github.com/zhileyo/dsh-workbase/commit/e3bb1ad57165be6f0b9543d7216d7cbae05c713c))
+* 0.3.0 记录首次 Actions 运行与镜像 SHA 验证 ([b289ada](https://github.com/zhileyo/dsh-workbase/commit/b289ada1aa72fce8df6676ee4cdaa95e6bfe4ad8))
+* 0.3.0 同步版本标记与变更记录 ([2272fbe](https://github.com/zhileyo/dsh-workbase/commit/2272fbe95a5f516a6f71deb64b57aacb7d48e9ea))
+* 0.3.0 CNB 镜像改为定时拉取 ([0a77a64](https://github.com/zhileyo/dsh-workbase/commit/0a77a64d8b8b206eaa9959d669f4b5a79c25fff1))
+* 0.3.0 README 安装命令改用版本占位 ([381a2fe](https://github.com/zhileyo/dsh-workbase/commit/381a2fe953e0077d1e99e19497084c07ea31f7ca))
+* 代码重构 type 收归宿主对接修复 ([1d98380](https://github.com/zhileyo/dsh-workbase/commit/1d9838047d34ff2fc814d703d7fd6a4a87cef912))
+* 破坏性改动归入代码重构 ([2050344](https://github.com/zhileyo/dsh-workbase/commit/2050344964e2e7d0db7397250a376b261ab8a934))
+
+
+### 其他
+
+* 提交身份统一为 zhileyo 并重写历史 ([8760704](https://github.com/zhileyo/dsh-workbase/commit/8760704909cf949600ebe65d1cd44e5336f18004))
+
+## 0.2.38 (2026-11-08)
+
+
+### 其他
+
+* 重建仓库并提交 0.2.38 工作区 ([9a14c4a](https://github.com/zhileyo/dsh-workbase/commit/9a14c4a512541c4a453dfac390939451ec497e36))

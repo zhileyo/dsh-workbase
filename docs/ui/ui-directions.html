@@ -1144,6 +1144,17 @@ body.detail-resizing,body.detail-resizing *{cursor:col-resize!important;user-sel
 .app :is(h1,h2,h3),.app .detail-project-name,.app .breadcrumb>[data-action="overview"]{font-family:var(--font-heading)}
 .app .dialog-head h2{font-family:var(--font-heading)}
 .app .dialog h3{font-size:17px;line-height:1.6}
+/* 更新内容：版本倒序的短列表，条目之间只靠间距分组，不画卡片。 */
+.app .dialog .release-list{display:grid;gap:18px;margin:16px 0 0;padding:0 4px 0 0;max-height:46vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;list-style:none}
+.app .dialog .release-item>h3{display:flex;align-items:baseline;gap:8px;margin:0;font-size:14px;font-weight:600}
+.app .dialog .release-item .release-date{color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
+.app .dialog .release-item .release-tag{margin-left:auto;padding:1px 6px;border-radius:5px;background:var(--soft);color:var(--accent);font-size:11px;font-weight:500;line-height:1.6}
+.app .dialog .release-points{display:grid;gap:6px;margin:8px 0 0;padding:0;list-style:none}
+.app .dialog .release-points>li{position:relative;padding-left:14px;font-size:13px;line-height:1.65;color:var(--text)}
+.app .dialog .release-points>li:before{content:"";position:absolute;left:3px;top:9px;width:4px;height:4px;border-radius:50%;background:var(--muted)}
+.app .dialog .release-notes footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:20px}
+.app .dialog .release-more{margin-right:auto;color:var(--muted);font-size:12px;text-decoration:none}
+.app .dialog .release-more:hover{color:var(--text)}
 .app button.primary{background:var(--primary-bg);border-color:var(--primary-bg);color:var(--on-primary)}
 .app button.danger,.app .inline-error,.app .composer-error{color:var(--danger-text)}
 .app .home-composer #composer-send{background:var(--primary-bg);border-color:var(--primary-bg);color:var(--on-primary)}
@@ -1262,6 +1273,15 @@ body:has(.app[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 .app .app-header .global-search input{height:36px;min-height:36px;padding-top:0;padding-bottom:0;line-height:20px}
 .app .app-header .global-search kbd{top:50%;transform:translateY(-50%)}
 .app .app-header .header-actions>button{height:36px;min-height:36px;min-width:36px;padding-top:0;padding-bottom:0}
+/* 纯图标按钮：横向内边距归零让底色贴住图标，悬停/展开/键盘聚焦都给出同一种底色，
+   否则字形孤零零浮在间距里，看上去左右空得厉害。有边框时按基础按钮的 7px 圆角对齐，
+   与主按钮「添加项目」同宽同高。 */
+.app .app-header .header-actions>button.wb-icon{padding-left:0;padding-right:0;border-radius:7px;color:var(--muted)}
+.app .app-header .header-actions>button.wb-icon:hover:not(:disabled),.app .app-header .header-actions>button.wb-icon[aria-expanded=true]{background:var(--hover);color:var(--text)}
+.app .app-header .header-actions>button.wb-icon:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+/* 主按钮压不过行内基础规则时补一条悬停反馈：实心底色只压暗一点，不换成 --hover。 */
+.app .app-header .header-actions>button.primary:hover:not(:disabled){filter:brightness(.95)}
+.app .app-header .header-actions{gap:6px}
 /* 宿主窗口工具例外：复用官方紧凑Button，避免工作台工具按钮和温暖主题覆盖。 */
 .app .app-header .wb-project-sidebar-control{display:inline-flex;align-items:center;flex:none;gap:8px}
 .app .app-header .header-actions:has(.wb-project-sidebar-control){gap:8px}
@@ -1324,6 +1344,8 @@ body:has(.app[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 .app .menu .menu-checkbox svg{width:12px;height:12px}
 .app .menu button[aria-checked=true] .menu-checkbox{background:var(--primary-bg);border-color:var(--primary-bg);color:var(--on-primary)}
 .app .menu .fields-note{margin:6px 10px 2px;padding-top:10px;border-top:1px solid var(--line)}
+/* 菜单尾注：版本号与「跳转到外部」箭头只占行尾，不挤压标签。 */
+.app .menu .menu-meta{margin-left:8px;flex:none;color:var(--muted);font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
 .app .composer-options-project-switch .composer-option{min-height:60px;padding:10px 12px;gap:12px}
 .app .composer-options-project-switch .composer-option-copy{flex:1;min-width:0;gap:2px;overflow:hidden}
 .app .composer-options-project-switch .composer-option-copy>span{font-size:14px;font-weight:600}
@@ -1871,6 +1893,8 @@ const icons={
   arrow:'<path d="M5 12h14m-5-5 5 5-5 5"/>',
   alert:'<path d="m12 3 10 18H2zM12 9v5M12 17h.01"/>',
   info:'<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+  // 帮助入口：顶栏问号，与设置齿轮同尺寸同线宽。
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.4a2.7 2.7 0 0 1 5.2.9c0 1.8-2.7 2-2.7 3.9"/><path d="M12 17.2h.01"/>',
   clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   file:'<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
   paperclip:'<path d="m21 11-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8-8"/>',

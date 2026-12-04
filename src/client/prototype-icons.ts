@@ -36,6 +36,7 @@ export const prototypeIcons = {
   "arrow": "<path d=\"M5 12h14m-5-5 5 5-5 5\"/>",
   "alert": "<path d=\"m12 3 10 18H2zM12 9v5M12 17h.01\"/>",
   "info": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4M12 8h.01\"/>",
+  "help": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M9.5 9.4a2.7 2.7 0 0 1 5.2.9c0 1.8-2.7 2-2.7 3.9\"/><path d=\"M12 17.2h.01\"/>",
   "clock": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7v5l3 2\"/>",
   "file": "<path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z\"/><path d=\"M14 2v6h6M8 13h8M8 17h6\"/>",
   "paperclip": "<path d=\"m21 11-9 9a6 6 0 0 1-8.5-8.5l9-9a4 4 0 0 1 5.7 5.7l-9 9a2 2 0 0 1-2.8-2.8l8-8\"/>",

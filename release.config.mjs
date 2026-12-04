@@ -6,6 +6,8 @@
  * 会静默降级成「不发版」。
  */
 
+import { commitGroupsSort, transform } from './release-notes-writer.mjs';
+
 // type 允许中文；分隔符同时接受全角「：」与半角「:」；作用域可选。
 export const headerPattern = /^([\u4e00-\u9fa5A-Za-z]+)(?:\(([^)]*)\))?[：:]\s*(.+)$/;
 export const headerCorrespondence = ['type', 'scope', 'subject'];
@@ -13,6 +15,11 @@ export const headerCorrespondence = ['type', 'scope', 'subject'];
 // 导出 parserOpts 是为了能单独喂给 commit-analyzer 做校验：它不在 default 导出里，
 // 探针若误取 config.parserOpts 会拿到 undefined，analyzer 悄悄退回默认 headerPattern、全部解析成 null。
 export const parserOpts = { headerPattern, headerCorrespondence };
+
+// 默认 preset（conventional-changelog-angular）的 writer 只认 feat/fix/perf/docs 这套英文 type，
+// 其余一律丢弃——中文 type 会全部落空，CHANGELOG 只剩版本标题、0 条 bullet。这里换掉 transform
+// 与分组排序，模板和链接规则仍沿用 angular。
+export const writerOpts = { transform, commitGroupsSort };
 
 // 「新增文件」只表示加能力，落 minor；破坏性改动与结构大改都走「代码重构」的 major。
 // 0.x 期间 major 的落点就是 1.0.0：一旦出现破坏性提交，版本会直接从 0.3 跳到 1.0.0。
@@ -42,7 +49,7 @@ export default {
   tagFormat: 'v${version}',
   plugins: [
     ['@semantic-release/commit-analyzer', { parserOpts, releaseRules }],
-    ['@semantic-release/release-notes-generator', { parserOpts }],
+    ['@semantic-release/release-notes-generator', { parserOpts, writerOpts }],
     '@semantic-release/changelog',
     // 本地插件：把新版本写进开发日志（README 用 `<版本>` 占位，不参与同步）；顺序在 npm 之前，失败即整体中止。
     './release-sync-docs.mjs',

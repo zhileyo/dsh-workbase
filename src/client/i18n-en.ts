@@ -2156,6 +2156,12 @@ https://github.com/用户名/仓库.git 或 git@主机:路径|https://github.com
 同名文件夹已存在，可改用「添加已有项目」直接添加|A folder with this name already exists. Use “Add existing project” to add it directly.
 未检测到 git，请先安装 git 并确保它在 PATH 中|git was not found. Install git and make sure it is on PATH.
 克隆已取消|Clone cancelled
+帮助与反馈|Help and feedback
+更新内容|What's new
+问题反馈|Send feedback
+查看全部版本|View all versions
+当前|Current
+这一版还没有写更新说明。|No release notes for this version yet.
 `.trim().split('\n').map(line => {
   const divider = line.indexOf('|');
   return [line.slice(0, divider), line.slice(divider + 1)];
