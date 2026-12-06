@@ -172,6 +172,13 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 ## 日志
 
+### 2026-12-06 · 菜单子菜单改浮层卡片，发版日期修正为 ISO
+
+**背景**：菜单里的二级项原来是缩进列表，展开会把父菜单撑长、也看不出层级；发版脚本写更新弹窗日期时用 `String(committerDate).slice(0, 10)`，而 semantic-release 传进来的是 Date 对象，1.4.0 的 `release-notes.json` 因此落成「Sun Dec 06」，本地格式断言直接失败；CI 对「文档修改：…同步版本标记」的提交跳过检查，没法拦住。
+**决策**：子菜单改成 `position: fixed` 的独立卡片，右侧放不下翻到左侧、并夹在视口内 8px，定位在 `ui.tsx` 的 `useLayoutEffect` 里算；样式只改真源 `docs/ui/ui-directions.html`，`prototype.css` 由 `sync-ui.mjs` 生成。日期抽成 `releaseDate()` 统一处理 Date 与字符串，并补一条断言，修好 1.4.0 那条记录。
+**证据**：`npx tsc --noEmit` 0 错；`npm test` 929 项 / 906 通过 / 16 失败，失败集与既有基线同一批环境项；`npx tsx --test test/release-changelog.test.ts test/help-menu.test.ts` 19 项全过。
+**遗留**：浮层按视口定位、没有按工作台面板边界夹取，面板贴窗口右侧时可能浮到面板外；真实宿主里尚未截图核对。
+
 ### 2026-12-06 · 宿主设置弹窗换工作台抽屉外观（其他组件新增开关）
 
 **背景**：用户要求「在设置-其他组件再加一个组件，功能就是优化宿主的设置弹窗，布局和交互和工作台设置一样」，先出 UI/UX 方案再实现；方案确认后要求直接落正式代码。宿主设置外壳（`@deepseek-ai/dsh-client-ui-settings-general`）是居中 800×800 弹窗，与工作台底部抽屉（顶部 50、左右 50、最宽 1580、顶部 16px 圆角、底边贴齐）差别明显。

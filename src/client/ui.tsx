@@ -130,9 +130,26 @@ export function Menu({ label, items, disabled, icon = 'more', className = '', he
   const popup = useRef<HTMLDivElement>(null);
   const id = useId();
   const [opened, setOpened] = useState<string | null>(null);
+  const submenu = useRef<HTMLDivElement>(null);
+  const [tray, setTray] = useState<{ top: number; left: number } | null>(null);
   const { open, close, toggle, onKeyDown } = usePopup({ trigger, popup, disabled, align: 'right', focusSelected: false });
   // 子菜单展开状态跟着菜单走：重开时回到收起，不延续上一次的展开项。
   useEffect(() => { if (!open) setOpened(null); }, [open]);
+  // 子菜单浮在父项右侧，像独立卡片而不是缩进列表；空间不够时翻到左侧，并夹在视口内。
+  useLayoutEffect(() => {
+    if (!open || !opened) { setTray(null); return; }
+    const place = () => {
+      const panel = submenu.current?.getBoundingClientRect();
+      const anchor = popup.current?.querySelector<HTMLButtonElement>('button[aria-expanded="true"]')?.getBoundingClientRect();
+      if (!panel || !anchor) return;
+      const left = anchor.right + 4 + panel.width > window.innerWidth - 8 ? Math.max(8, anchor.left - panel.width - 4) : anchor.right + 4;
+      const top = Math.min(Math.max(8, anchor.top - 6), Math.max(8, window.innerHeight - panel.height - 8));
+      setTray({ top, left });
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [open, opened]);
   // Fragment 保留原型按钮的直接父子关系，避免破坏具名 Grid 列的定位规则。
   return <>
     <button className={`wb-icon ${icon === 'more' ? 'more' : 'field-settings'} ${className}`} type="button" ref={trigger} disabled={disabled} title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={toggle}><Icon name={icon}/></button>
@@ -142,7 +159,7 @@ export function Menu({ label, items, disabled, icon = 'more', className = '', he
         <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={opened === item.label} disabled={item.disabled}
           onClick={() => setOpened(current => current === item.label ? null : item.label)}><span className="menu-label">{item.label}</span>
           <span className="menu-caret" aria-hidden="true"><Icon name="chevron"/></span></button>
-        {opened === item.label && <div className="menu-sub" role="menu" aria-label={item.label}>
+        {opened === item.label && <div className="menu-sub" ref={submenu} style={{ top: tray?.top ?? 0, left: tray?.left ?? 0 }} role="menu" aria-label={item.label}>
           {item.children.map((child, childIndex) => <button key={childIndex} type="button" role="menuitem" disabled={child.disabled}
             onClick={() => { close(); child.action(); }}><span className="menu-label">{child.label}</span></button>)}
         </div>}

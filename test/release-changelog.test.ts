@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { commitGroupsSort, sectionOf, transform } from '../release-notes-writer.mjs';
 // @ts-expect-error 本地 mjs 没有 d.ts
-import { releaseNoteEntry, withReleaseNote } from '../release-sync-docs.mjs';
+import { releaseDate, releaseNoteEntry, withReleaseNote } from '../release-sync-docs.mjs';
 import { parseReleaseNotes, releaseNotes } from '../src/shared/release-notes.js';
 
 const config = readFileSync(new URL('../release.config.mjs', import.meta.url), 'utf8');
@@ -87,6 +87,12 @@ test('发版时只把用户可感的提交写进更新弹窗，版本前缀去�
     ['版本与依赖同步，细节见 GitHub Releases']);
   const many = Array.from({ length: 8 }, (_, index) => ({ type: '问题修复', subject: `修 ${index}` }));
   assert.equal(releaseNoteEntry('1.3.9', many, '2026-12-08').highlights.length, 5);
+});
+
+test('发版日期写成 YYYY-MM-DD，不从 Date 的 toString 里切', () => {
+  assert.equal(releaseDate([{ committerDate: new Date('2026-12-06T09:33:44Z') }]), '2026-12-06');
+  assert.equal(releaseDate([{ committerDate: '2026-12-07T01:02:03Z' }]), '2026-12-07');
+  assert.match(releaseDate([]), /^\d{4}-\d{2}-\d{2}$/);
 });
 
 test('新版本插到表头，同版本重跑是替换，产出能被弹窗直接读', () => {

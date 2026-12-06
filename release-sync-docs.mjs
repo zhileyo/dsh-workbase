@@ -49,6 +49,15 @@ export function releaseNoteEntry(version, commits, date) {
   };
 }
 
+/**
+ * 发版日期：取本次发版最新提交的提交时间，取不到才用当天，统一 `YYYY-MM-DD`。
+ * semantic-release 传进来的 committerDate 是 Date 对象，`String(date).slice(0, 10)` 会写成「Sun Dec 06」。
+ */
+export function releaseDate(commits) {
+  const stamp = commits?.[0]?.committerDate;
+  return (stamp instanceof Date ? stamp.toISOString() : String(stamp ?? new Date().toISOString())).slice(0, 10);
+}
+
 /** 新条目永远在表头；同版本重跑替换原条目，不会重复插一条。 */
 export function withReleaseNote(text, entry) {
   const data = JSON.parse(text);
@@ -119,9 +128,8 @@ export async function prepare(_pluginConfig, { nextRelease, commits }) {
   }
 
   // 更新弹窗的文案：日期取本次发版最新提交的提交时间，取不到才用当天。
-  const date = String(commits?.[0]?.committerDate ?? new Date().toISOString()).slice(0, 10);
   const notesText = pending.get(NOTES_FILE) ?? (await readFile(file(NOTES_FILE), 'utf8'));
-  pending.set(NOTES_FILE, withReleaseNote(notesText, releaseNoteEntry(version, commits, date)));
+  pending.set(NOTES_FILE, withReleaseNote(notesText, releaseNoteEntry(version, commits, releaseDate(commits))));
 
   for (const [name, text] of pending) {
     await writeFile(file(name), text);
