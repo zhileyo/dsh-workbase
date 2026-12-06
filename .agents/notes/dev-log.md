@@ -258,7 +258,7 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 **背景**：宿主内部服务（会话持久化、工作区注册表、会话运行表、投影）原来是各模块就地写结构化类型再 `ctx.get(name)`，同一形状散在 `session-relocate.ts`、`session-maintenance.ts`、`host.ts`、`diagnostics.ts`，升级宿主时要逐处对表；`README` 里「SDK 声明与适配目标」也只是一个版本号，没有任何跨版本证据。
 
-**决策**：①新增 `src/server/host-contract.ts`，把可选服务的形状与探测集中成 `HostContext`／`optionalService`／`relocateDeps`，各模块只从这里取类型，运行时能力探测保持「服务缺席返回 undefined、明确未生效才降级」；`backup-sources.ts` 的读失败要区分「读取抛错」与「没提供」，故意保留自己的 try/catch。②新增 `tools/host-matrix.mjs` 与 `tools/host-matrix.json`：把源码复制到 `.agents/matrix/<版本>/`，按版本钉 `@deepseek-ai/dsh-*` 后跑类型、测试与构建，类型和构建计入退出码。测试不计入，因为本机沙箱缺符号链接、sqlite3 等能力，当前版本的测试已由 `npm run check` 把关。矩阵不进 `check`，避免每次提交都装两套宿主依赖。
+**决策**：①新增 `src/server/host-contract.ts`，把可选服务的形状与探测集中成 `HostContext`／`optionalService`／`relocateDeps`，各模块只从这里取类型，运行时能力探测保持「服务缺席返回 undefined、明确未生效才降级」；`backup-sources.ts` 的读失败要区分「读取抛错」与「没提供」，故意保留自己的 try/catch。②新增 `tools/host-matrix.mjs` 与 `tools/host-matrix.json`：把源码复制到系统临时目录下的 `dsh-workbase-matrix/<版本>/`（不落仓库：副本里含测试夹具的凭据形式 URL，放进仓库会被秘密扫描当成真实发现），按版本钉 `@deepseek-ai/dsh-*` 后跑类型、测试与构建，类型和构建计入退出码。测试不计入，因为本机沙箱缺符号链接、sqlite3 等能力，当前版本的测试已由 `npm run check` 把关。矩阵不进 `check`，避免每次提交都装两套宿主依赖。
 
 **证据**：`tsc --noEmit` 0 错；`session-relocate`＋`rebind`＋`migration-execution` 24/24；`node tools/host-matrix.mjs` → rc.5 与 rc.4 均是「类型 通过、构建 通过」，测试只剩两处 `symlink EPERM` 环境失败，退出码 0；两个版本构建产物均为 `lib/client.js` 1809742 字符。矩阵还暴露过一次真实问题：漏拷 `release-notes-writer.d.mts` 会让新目录的 `tsc` 报 `TS7016`。
 
