@@ -1,6 +1,13 @@
 {
   "notes": [
     {
+      "version": "1.4.1",
+      "date": "2026-12-06",
+      "highlights": [
+        "版本与依赖同步，细节见 GitHub Releases"
+      ]
+    },
+    {
       "version": "1.4.0",
       "date": "2026-12-06",
       "highlights": [

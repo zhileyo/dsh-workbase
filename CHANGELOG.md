@@ -1,3 +1,10 @@
+## [1.4.1](https://github.com/zhileyo/dsh-workbase/compare/v1.4.0...v1.4.1) (2026-12-06)
+
+
+### 问题修复
+
+* 1.4.1 菜单子菜单改浮层卡片并修正发版日期格式 ([73f0a16](https://github.com/zhileyo/dsh-workbase/commit/73f0a16dcd1834fd2662c5ed4c44069d1c8c64b7))
+
 # [1.4.0](https://github.com/zhileyo/dsh-workbase/compare/v1.3.7...v1.4.0) (2026-12-06)
 
 
