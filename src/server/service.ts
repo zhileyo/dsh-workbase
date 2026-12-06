@@ -1351,7 +1351,7 @@ export class WorkbaseService {
       return { saved: true };
     });
   }
-  async saveSettings(theme: Preferences['theme'], permissions: Record<string, boolean>, options?: Pick<Preferences, 'home' | 'root'> & Partial<Pick<Preferences, 'language' | 'navigation' | 'projectInitialization' | 'openOnStartup' | 'agentManageTodos' | 'pluginUpdateVisible' | 'pluginAutoUpdate' | 'terminalSettingsVisible' | 'speechComponentEnabled' | 'rules' | 'extensionConfig'>> & { backup?: Partial<Preferences['backup']>; expectedRules?: ProjectRules }, expectedRevision?: number) {
+  async saveSettings(theme: Preferences['theme'], permissions: Record<string, boolean>, options?: Pick<Preferences, 'home' | 'root'> & Partial<Pick<Preferences, 'language' | 'navigation' | 'projectInitialization' | 'openOnStartup' | 'agentManageTodos' | 'pluginUpdateVisible' | 'pluginAutoUpdate' | 'terminalSettingsVisible' | 'speechComponentEnabled' | 'hostSettingsShell' | 'rules' | 'extensionConfig'>> & { backup?: Partial<Preferences['backup']>; expectedRules?: ProjectRules }, expectedRevision?: number) {
     let receipt: RuleReceipt | undefined;
     return this.change(async (state, workspaces) => {
       this.assertRevision(state, expectedRevision);
@@ -1376,6 +1376,7 @@ export class WorkbaseService {
         if (options.pluginAutoUpdate !== undefined) state.preferences.pluginAutoUpdate = options.pluginAutoUpdate;
         if (options.terminalSettingsVisible !== undefined) state.preferences.terminalSettingsVisible = options.terminalSettingsVisible;
         if (options.speechComponentEnabled !== undefined) state.preferences.speechComponentEnabled = options.speechComponentEnabled;
+        if (options.hostSettingsShell !== undefined) state.preferences.hostSettingsShell = options.hostSettingsShell;
         if (options.backup !== undefined) state.preferences.backup = { ...state.preferences.backup, ...options.backup };
         if (options.agentManageTodos !== undefined) {
           state.preferences.agentManageTodos = options.agentManageTodos;

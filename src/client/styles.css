@@ -324,3 +324,50 @@ header:has(>[data-conversation-header-leading] .wb-return) [data-conversation-he
 .wb .wb-dialog.todo-detail-dialog .todo-detail-form .todo-compact-fields>.todo-priority-field .theme-select-trigger{height:40px!important;min-height:40px!important;box-sizing:border-box!important;padding:0 12px!important;font-size:13px!important;line-height:18px!important;align-items:center!important}
 @container workbase (max-width:650px){.wb .wb-dialog.todo-detail-dialog .todo-detail-form .todo-compact-fields>.todo-priority-field{width:140px}}
 @container workbase (max-width:480px){.wb .wb-dialog.todo-detail-dialog .todo-detail-form .todo-compact-fields{flex-wrap:wrap}.wb .wb-dialog.todo-detail-dialog .todo-detail-form .todo-compact-fields>.todo-title-field{flex:1 1 100%}.wb .wb-dialog.todo-detail-dialog .todo-detail-form .todo-compact-fields>.todo-priority-field{width:100%}.wb .wb-dialog.todo-detail-dialog .todo-detail-form .todo-compact-fields>.todo-priority-field>span{display:none!important}}
+
+/* 宿主设置弹窗换工作台抽屉外观。只重绘外壳：宿主 portal 到 body 的面板，
+   内部 section、保存、焦点圈与 Esc 全部仍归宿主；定位只认语义锚点，不碰 CSS Modules 类名。 */
+@supports selector(:has(*)){
+  @keyframes wb-host-settings-slide-up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"]){position:fixed!important;inset:0!important;height:auto!important;box-sizing:border-box!important;align-items:flex-end;justify-content:center;padding-top:max(50px,var(--dsh-frame-overlay-top,0px))}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]{width:min(1580px,calc(100vw - 100px));max-width:none;height:calc(100dvh - max(50px,var(--dsh-frame-overlay-top,0px)));max-height:none;border-radius:16px 16px 0 0;grid-template-columns:200px minmax(0,1fr);grid-template-rows:72px minmax(0,1fr);grid-template-areas:none;background:var(--dsw-alias-bg-layer-2,#fff);animation:wb-host-settings-slide-up .2s cubic-bezier(.22,1,.36,1) both}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>div:first-child{grid-area:1/1/2/2;display:flex;align-items:center;padding:0 24px;border-bottom:1px solid var(--dsw-alias-border-l2,#e3e7eb);font-size:18px;font-weight:600;color:var(--dsw-alias-label-primary,#1f2329)}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>nav{grid-area:2/1/3/2;padding:20px 12px;background:var(--dsw-alias-bg-layer-1,#f7f9fb);border-right:1px solid var(--dsw-alias-border-l2,#e3e7eb);overflow-y:auto}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>nav>div{display:flex;flex-direction:column;gap:6px}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>nav button{display:flex;align-items:center;gap:8px;width:100%;height:40px;padding:0 12px;border:0;border-radius:8px;background:transparent;color:var(--dsw-alias-label-secondary,#5f6a74);font-size:14px;font-weight:500;text-align:left}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>nav button[aria-current="true"]{background:var(--dsw-alias-state-business-tertiary,#e8f3ed);color:var(--dsw-alias-state-business-primary,#19654f);font-weight:600}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:nth-child(3){grid-area:1/2/2/3;display:flex;align-items:center;justify-content:flex-end;gap:8px;height:72px;padding:0 24px 0 10px;border-bottom:1px solid var(--dsw-alias-border-l2,#e3e7eb)}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child{grid-area:2/2/3/3;padding:24px 28px;overflow-y:auto}
+  /* 宿主与第三方设置页都按 800px 弹窗把内容根节点收敛成 720–760px 的居中窄列；抽屉变宽后让这一层跟内容区一起铺开。 */
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child>div>*{max-width:none!important;margin-inline:0}
+  /* 插件页这类二级 section 也带 760px 上限；凡宿主插槽容器下的内容根都放开。 */
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child [data-slot]>*{max-width:none!important;margin-inline:0}
+  /* 控件宽度按设置行对齐：下拉与文本输入共用 240px，不再随文案长短伸缩。 */
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child :is(select,input[type="text"],input[type="password"],input[type="number"],input[type="url"],input[type="email"],input[type="search"]){box-sizing:border-box;width:240px;min-width:240px;max-width:100%}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child button[aria-haspopup="menu"]{box-sizing:border-box;width:240px;min-width:240px;max-width:100%;justify-content:space-between;gap:8px}
+  /* 模型卡片展开的是表单，输入框吃满卡片宽度，不受上面的控件宽度限制。 */
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child ul:has([data-slot="settings.models.provider-card"]) input[type]{box-sizing:border-box;width:100%;min-width:0;max-width:none}
+  /* 宿主菜单用锚点定位、宽度按内容算，比 240px 的触发按钮窄；这里让菜单至少与触发按钮同宽，菜单本身更宽时保持原样。 */
+  body:has([data-shortcut-modal="settings"]) [role="menu"]{min-width:anchor-size(width)}
+  /* 模型卡片展开后是配置表单，固定两栏；插件卡片按宽度自动铺。 */
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child ul:has([data-slot="settings.models.provider-card"]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;padding:0;margin:0;list-style:none}
+  html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child ul:has([data-plugin-entry]){display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px;align-items:start;padding:0;margin:0;list-style:none}
+  @media(max-width:900px){
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child ul:has([data-slot="settings.models.provider-card"]){grid-template-columns:minmax(0,1fr)}
+  }
+  @media(hover:hover){
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>nav button:hover:not([aria-current="true"]){background:var(--dsw-alias-interactive-bg-hover,#f2f4f7)}
+  }
+  @media(prefers-reduced-motion:reduce){
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]{animation:none}
+  }
+  /* 宿主在 767px 以下强制全屏并横排导航；这里同宽压回抽屉，结构仍是「标题行 + 横排导航 + 内容」。 */
+  @media(max-width:767px){
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]{width:100%;max-width:100%;height:calc(100dvh - max(50px,var(--dsh-frame-overlay-top,0px)));grid-template-columns:minmax(0,1fr) auto;grid-template-rows:60px auto minmax(0,1fr);grid-template-areas:none}
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>div:first-child{grid-area:1/1/2/2;height:60px;padding:0 18px;font-size:16px}
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>nav{grid-area:2/1/3/3;display:flex;padding:8px 12px;border-right:0;border-bottom:1px solid var(--dsw-alias-border-l2,#e3e7eb);overflow-x:auto;overflow-y:hidden}
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>nav>div{flex-direction:row;gap:4px}
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>nav button{width:auto;flex:none;height:36px;padding:0 12px}
+    html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child{grid-area:3/1/4/3;padding:20px 18px}
+  }
+}

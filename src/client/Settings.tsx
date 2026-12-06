@@ -122,6 +122,9 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
   const [pluginAutoUpdate, setPluginAutoUpdate] = useEditableState(snapshot.preferences.pluginAutoUpdate, edited);
   const [terminalSettingsVisible, setTerminalSettingsVisible] = useEditableState(snapshot.preferences.terminalSettingsVisible ?? false, edited);
   const [speechComponentEnabled, setSpeechComponentEnabled] = useEditableState(snapshot.preferences.speechComponentEnabled ?? false, edited);
+  const [hostSettingsShell, setHostSettingsShell] = useEditableState(snapshot.preferences.hostSettingsShell ?? false, edited);
+  // 宿主设置外壳重绘依赖 :has() 锚定 DOM；旧引擎里开关会静默无效，所以直接禁用并说明。
+  const hostShellSupported = typeof CSS !== 'undefined' && CSS.supports('selector(:has(*))');
   const [backup, setBackup] = useEditableState(snapshot.preferences.backup, edited);
   const [initialization, setInitialization] = useEditableState(snapshot.preferences.projectInitialization ?? defaultProjectInitialization(), edited);
   const [restoreBusy, setRestoreBusy] = useState(false);
@@ -264,7 +267,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
         expectedRevision,
         options: { language, home, root: root.trim(),
       projectInitialization: initialization, extensionConfig,
-      openOnStartup, agentManageTodos, pluginAutoUpdate, terminalSettingsVisible, speechComponentEnabled, backup: { ...backup, directory: backup.directory.trim() },
+      openOnStartup, agentManageTodos, pluginAutoUpdate, terminalSettingsVisible, speechComponentEnabled, hostSettingsShell, backup: { ...backup, directory: backup.directory.trim() },
       ...(!pluginUpdateBusy ? { pluginUpdateVisible } : {}),
       navigation: { ...navigation, sidebarName: navigation.sidebarName.trim() || snapshot.preferences.navigation.sidebarName } } });
       if (!current()) return;
@@ -419,6 +422,8 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
             <input type="checkbox" aria-label="开启自动更新" checked={pluginAutoUpdate} disabled={busy || !pluginUpdateVisible} onChange={e => setPluginAutoUpdate(e.target.checked)}/></label></div>
           <label className="wb-setting-row setting-row"><div><strong>终端扩展</strong><small>配置终端字体、字号、配色和 Shell，关闭后保留设置。</small></div>
             <input type="checkbox" aria-label="终端扩展" checked={terminalSettingsVisible} disabled={busy} onChange={e => setTerminalSettingsVisible(e.target.checked)}/></label>
+          <label className="wb-setting-row setting-row"><div><strong>宿主设置弹窗</strong><small>{hostShellSupported ? '换成与工作台一致的底部抽屉；宿主设置的内容与保存方式不变。' : '当前宿主不支持该布局，无法启用。'}</small></div>
+            <input type="checkbox" aria-label="宿主设置弹窗" checked={hostSettingsShell} disabled={busy || !hostShellSupported} onChange={e => setHostSettingsShell(e.target.checked)}/></label>
           {pluginUpdateBusy && <p className="settings-inline-note" role="status">插件正在检查或更新，完成后可调整入口显示。</p>}
           <label className="wb-setting-row setting-row"><div><strong>语音播报</strong><small>保存后启用会话播报；关闭时停止播放，保留配置与密钥。</small></div>
             <input type="checkbox" aria-label="语音播报" checked={speechComponentEnabled} disabled={busy || restoreBusy || speechSave.busy}

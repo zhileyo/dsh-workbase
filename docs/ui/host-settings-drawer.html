@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>宿主设置弹窗 · 工作台抽屉化 · 设计稿</title>
+<style>
+  :root{
+    --wf-bg:#f7f9fb; --wf-surface:#fff; --wf-text:#22303c; --wf-muted:#5f6a74;
+    --wf-line:#e0e6eb; --wf-soft:#e8f3ed; --wf-accent:#19654f;
+    --wf-mask:#0d152359;
+    --host-text:#1f2329; --host-muted:#8a919c; --host-line:#e5e6eb;
+    --host-primary:#111827; --host-soft:#f3f4f6;
+    --font-ui:"Avenir Next","PingFang SC","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font:14px/1.5 var(--font-ui);color:var(--wf-text);background:#e9edf2;overflow:hidden}
+  button{font:inherit;color:inherit}
+
+  /* ---------- 演示工具条（不属于设计稿本体） ---------- */
+  .demo-bar{
+    position:fixed;z-index:30;top:12px;right:12px;display:flex;align-items:center;gap:10px;
+    padding:6px 8px;border-radius:999px;background:#fffffff2;border:1px solid #d9dee6;
+    box-shadow:0 6px 24px #0f172a1a;font-size:12px;color:#475467
+  }
+  .demo-bar strong{font-weight:600;color:#1f2937;padding-left:6px}
+  .seg{display:flex;padding:2px;border-radius:999px;background:#eef1f5}
+  .seg button{border:0;background:none;padding:5px 12px;border-radius:999px;cursor:pointer;font-size:12px;color:#667085}
+  .seg button[aria-pressed=true]{background:#fff;color:#101828;font-weight:600;box-shadow:0 1px 3px #0f172a1f}
+  .demo-hint{font-size:11px;color:#8a94a3;padding-right:6px}
+
+  /* ---------- 宿主工作区（背景） ---------- */
+  .stage{position:fixed;inset:0;background:#eef2f6;overflow:hidden}
+  .workspace{position:absolute;inset:0;display:flex;color:#3b4552}
+  .fake-side{width:232px;padding:18px 14px;border-right:1px solid #dde3ea;background:#f6f8fa}
+  .fake-side .row{height:32px;border-radius:8px;background:#e7ecf1;margin-bottom:10px}
+  .fake-side .row:nth-child(1){width:70%;height:16px;background:#dde3ea}
+  .fake-side .row:nth-child(3){width:88%}
+  .fake-main{flex:1;padding:22px 28px;display:flex;flex-direction:column;gap:14px}
+  .fake-main .line{height:14px;border-radius:7px;background:#e3e9ef;width:56%}
+  .fake-main .line.s{width:34%}
+  .fake-main .composer{margin-top:auto;height:96px;border-radius:14px;border:1px solid #dfe5ec;background:#fff}
+
+  /* ---------- 外壳（两种形态共用同一 DOM） ---------- */
+  .overlay{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:24px}
+  .stage[data-variant=after] .overlay{align-items:flex-end;padding:50px 0 0}
+  .mask{position:absolute;inset:0;background:var(--wf-mask)}
+
+  .panel{
+    position:relative;display:grid;grid-template-columns:188px minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);
+    grid-template-areas:"title header" "nav content";
+    width:800px;max-width:calc(100vw - 48px);
+    height:min(800px,calc(100vh - 48px));
+    border-radius:12px;background:var(--wf-surface);overflow:hidden;
+    box-shadow:0 25px 80px #0004
+  }
+
+  /* 改造前：宿主现状 */
+  .stage[data-variant=before] .nav{background:transparent;border-right:0;padding:10px 12px 0}
+  .stage[data-variant=before] .nav-title{padding:22px 12px 8px 24px;font-size:16px;line-height:24px;font-weight:500;color:var(--host-text)}
+  .stage[data-variant=before] .header{height:54px;padding:20px 14px 8px 10px;align-items:flex-start}
+  .stage[data-variant=before] .content{padding:0 24px 24px}
+  .stage[data-variant=before] .nav-cell{border-radius:12px;font-size:14px;font-weight:400;color:var(--host-text)}
+  .stage[data-variant=before] .nav-cell[aria-current=true]{background:var(--host-soft);color:var(--host-text);font-weight:400}
+  .stage[data-variant=before] .file-action{border-color:#d9dce1;color:var(--host-text)}
+
+  /* 改造后：工作台抽屉 */
+  .stage[data-variant=after] .panel{
+    grid-template-columns:200px minmax(0,1fr);
+    grid-template-rows:72px minmax(0,1fr);
+    width:min(1580px,calc(100vw - 100px));max-width:none;
+    height:calc(100dvh - 50px);
+    border-radius:16px 16px 0 0;border-bottom:0;
+    animation:slide-up .2s cubic-bezier(.22,1,.36,1) both
+  }
+  .stage[data-variant=after] .nav-title{
+    display:flex;align-items:center;padding:0 24px;
+    font-size:18px;font-weight:600;color:#22303c;border-bottom:1px solid var(--wf-line)
+  }
+  .stage[data-variant=after] .nav{
+    background:var(--wf-bg);border-right:1px solid var(--wf-line);padding:20px 12px
+  }
+  .stage[data-variant=after] .nav-cell{width:100%;border-radius:8px;font-weight:500;color:var(--wf-text)}
+  .stage[data-variant=after] .nav-cell[aria-current=true]{background:var(--wf-soft);color:var(--wf-accent);font-weight:600}
+  .stage[data-variant=after] .nav-cell:hover{background:var(--wf-hover,#edf3f0)}
+  .stage[data-variant=after] .header{
+    height:72px;padding:0 24px;align-items:center;border-bottom:1px solid var(--wf-line)
+  }
+  .stage[data-variant=after] .content{
+    padding:24px max(28px,calc((100% - 1016px)/2))
+  }
+  .stage[data-variant=after] .file-action{border-color:#d5dde3;color:#22303c;background:#fff}
+  .stage[data-variant=after] .close{color:#43505c}
+  @keyframes slide-up{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+  .stage[data-bare] .panel{animation:none !important}
+
+  /* ---------- 外壳内部 ---------- */
+  .nav-title{grid-area:title;color:var(--host-text);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .header{grid-area:header;display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+  .header-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .file-action{height:32px;padding:0 12px;border:1px solid var(--host-line);border-radius:8px;background:#fff;font-size:13px;color:var(--host-text);cursor:pointer}
+  .file-action:hover{background:#f7f8fa}
+  .close{width:28px;height:28px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:6px;background:transparent;cursor:pointer;color:var(--host-text)}
+  .close:hover{background:var(--host-soft)}
+
+  .nav{grid-area:nav;min-height:0;display:flex;flex-direction:column}
+  .nav-list{display:flex;flex-direction:column;gap:4px;min-height:0;overflow-y:auto}
+  .nav-cell{
+    display:flex;align-items:center;gap:8px;height:40px;padding:9px 12px;
+    border:0;background:transparent;text-align:left;cursor:pointer;white-space:nowrap
+  }
+  .nav-cell svg{flex:none}
+  .nav-cell span{overflow:hidden;text-overflow:ellipsis}
+  .nav-cell:hover{background:#2631480f}
+
+  .content{grid-area:content;min-width:0;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+
+  /* ---------- 宿主内容：账号与余额（按宿主视觉复现） ---------- */
+  .card{border:1px solid #e5e6eb;border-radius:12px;background:#fff}
+  .card + .card{margin-top:16px}
+  .account{display:flex;align-items:center;gap:14px;padding:18px 20px}
+  .avatar{width:42px;height:42px;border-radius:50%;background:linear-gradient(145deg,#b7d3c6,#7ea99a);display:flex;align-items:center;justify-content:center;color:#fff;font-size:16px;font-weight:600}
+  .account-info{min-width:0}
+  .account-name{font-size:15px;font-weight:600;color:var(--host-text)}
+  .account-phone{margin-top:2px;font-size:12px;color:var(--host-muted)}
+  .account-more{margin-left:auto;display:inline-flex;align-items:center;gap:4px;font-size:13px;color:var(--host-text);text-decoration:none}
+  .account-more:hover{color:#000}
+  .balance{padding:18px 20px 16px}
+  .balance-head{display:flex;align-items:center;justify-content:space-between;font-size:15px;color:var(--host-text)}
+  .balance-amount{font-size:26px;line-height:1.2;font-weight:500;font-variant-numeric:tabular-nums}
+  .balance-head .label{font-weight:500}
+  .balance-foot{display:flex;align-items:center;justify-content:space-between;margin-top:16px;padding-top:16px;border-top:1px solid #f0f1f3}
+  .balance-foot .more{font-size:13px;color:var(--host-muted)}
+  .balance-actions{display:flex;gap:8px}
+  .btn{height:36px;padding:0 16px;border-radius:8px;font-size:13px;cursor:pointer;border:1px solid #d9dce1;background:#fff;color:var(--host-text)}
+  .btn:hover{background:#f7f8fa}
+  .btn.primary{border-color:var(--host-primary);background:var(--host-primary);color:#fff}
+  .btn.primary:hover{background:#000}
+
+  /* 方案说明（不属于稿面） */
+  .note{position:fixed;left:12px;bottom:12px;z-index:30;max-width:520px;padding:8px 12px;border-radius:10px;background:#fffffff2;border:1px solid #d9dee6;font-size:11px;line-height:1.6;color:#667085}
+
+  @media (prefers-reduced-motion:reduce){.stage[data-variant=after] .panel{animation:none}}
+
+  /* ---------- 窄屏：≤650 横排导航 ---------- */
+  @media (max-width:650px){
+    .overlay{padding:0}
+    .stage[data-variant=after] .overlay{padding:50px 0 0}
+    .panel,.stage[data-variant=after] .panel{
+      width:100%;max-width:none;height:calc(100dvh - 50px);border-radius:16px 16px 0 0;border-bottom:0;
+      grid-template-columns:minmax(0,1fr) auto;
+      grid-template-rows:auto auto minmax(0,1fr);
+      grid-template-areas:"title header" "nav nav" "content content"
+    }
+    .nav-title{height:60px;padding:0 18px;font-size:17px;display:flex;align-items:center;border-bottom:1px solid var(--wf-line)}
+    .header{height:60px;padding:0 18px;align-items:center;border-bottom:1px solid var(--wf-line)}
+    .nav{flex-direction:row;overflow-x:auto;padding:8px 12px;border-right:0;border-bottom:1px solid var(--wf-line);background:var(--wf-bg)}
+    .nav-list{flex-direction:row;gap:4px;overflow:visible}
+    .stage[data-variant=after] .nav-cell,.nav-cell{width:auto;flex:none;padding:8px 12px;border-radius:8px}
+    .content{padding:20px 18px}
+    .account-more span{display:none}
+  }
+</style>
+</head>
+<body>
+  <div class="demo-bar">
+    <strong>宿主设置 · 抽屉化</strong>
+    <div class="seg" role="group" aria-label="对比形态">
+      <button type="button" data-set="before" aria-pressed="true">改造前</button>
+      <button type="button" data-set="after" aria-pressed="false">改造后</button>
+    </div>
+  </div>
+  <p class="note">方案 A 设计稿：只重绘宿主设置外壳，内容页保持宿主原貌；正文宽度封顶 1016px 居中。按 <b>1</b> / <b>2</b> 切换，缩放窗口可看 650px 以下横排导航。</p>
+
+  <div class="stage" data-variant="before">
+    <div class="workspace" aria-hidden="true">
+      <div class="fake-side"><div class="row"></div><div class="row"></div><div class="row"></div><div class="row"></div><div class="row"></div></div>
+      <div class="fake-main"><div class="line"></div><div class="line s"></div><div class="line"></div><div class="composer"></div></div>
+    </div>
+
+    <div class="overlay">
+      <div class="mask" aria-hidden="true"></div>
+      <div class="panel" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="nav-title" id="settings-title">设置</div>
+
+        <nav class="nav" aria-label="设置分类">
+          <div class="nav-list">
+            <button type="button" class="nav-cell" aria-current="true">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="5.2" r="2.6"/><path d="M2.8 13.4c.7-2.3 2.7-3.6 5.2-3.6s4.5 1.3 5.2 3.6"/></svg><span>账号与余额</span>
+            </button>
+            <button type="button" class="nav-cell">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v2M8 12.4v2M1.6 8h2M12.4 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M12.5 3.5l-1.4 1.4M4.9 11.1l-1.4 1.4"/></svg><span>通用设置</span>
+            </button>
+            <button type="button" class="nav-cell">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 4.2 8 1.8l5.5 2.4L8 6.6 2.5 4.2Z"/><path d="m2.5 8 5.5 2.4L13.5 8M2.5 11.6 8 14l5.5-2.4"/></svg><span>模型</span>
+            </button>
+            <button type="button" class="nav-cell">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1.2"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1.2"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1.2"/><path d="M9.2 11.5h4.6M11.5 9.2v4.6"/></svg><span>内置插件</span>
+            </button>
+            <button type="button" class="nav-cell">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1.8 9.5 6l4.2 1.5L9.5 9 8 13.2 6.5 9 2.3 7.5 6.5 6 8 1.8Z"/></svg><span>Agent 预设</span>
+            </button>
+            <button type="button" class="nav-cell">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.8"/><path d="M8 2.2v11.6M2.2 8h11.6"/></svg><span>三省六部</span>
+            </button>
+            <button type="button" class="nav-cell">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="5.8"/><circle cx="8" cy="8" r="1.6"/></svg><span>皮肤市场</span>
+            </button>
+            <button type="button" class="nav-cell">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2.2" y="3" width="11.6" height="10" rx="1.6"/><path d="M2.2 6.2h11.6M5 3V1.6M11 3V1.6"/></svg><span>归档会话</span>
+            </button>
+            <button type="button" class="nav-cell">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v2M8 12.4v2M1.6 8h2M12.4 8h2M3.5 3.5l1.4 1.4M11.1 11.1l1.4 1.4M12.5 3.5l-1.4 1.4M4.9 11.1l-1.4 1.4"/></svg><span>bili 设置</span>
+            </button>
+          </div>
+        </nav>
+
+        <div class="header">
+          <div class="header-actions">
+            <button type="button" class="file-action">打开配置文件</button>
+            <button type="button" class="close" aria-label="关闭设置">
+              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="content">
+          <section class="card account">
+            <div class="avatar" aria-hidden="true">知</div>
+            <div class="account-info">
+              <div class="account-name">知乐</div>
+              <div class="account-phone">166******96</div>
+            </div>
+            <a class="account-more" href="#"><span>更多账号信息</span><span aria-hidden="true">↗</span></a>
+          </section>
+
+          <section class="card balance">
+            <div class="balance-head">
+              <span class="label">充值余额</span>
+              <span class="balance-amount">￥88.06</span>
+            </div>
+            <div class="balance-foot">
+              <span class="more">更多</span>
+              <div class="balance-actions">
+                <button type="button" class="btn">查询用量</button>
+                <button type="button" class="btn primary">充值</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const stage = document.querySelector('.stage');
+  const buttons = [...document.querySelectorAll('.seg button')];
+  const params = new URLSearchParams(location.search);
+  function setVariant(v){
+    stage.dataset.variant = v;
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.set === v)));
+  }
+  if (params.get('variant') === 'after') setVariant('after');
+  if (params.get('bare')) {
+    document.querySelectorAll('.demo-bar,.note').forEach(el => el.remove());
+    stage.dataset.bare = '1';
+  }
+  buttons.forEach(b => b.addEventListener('click', () => setVariant(b.dataset.set)));
+  addEventListener('keydown', (e) => {
+    if (e.key === '1') setVariant('before');
+    if (e.key === '2') setVariant('after');
+  });
+</script>
+</body>
+</html>

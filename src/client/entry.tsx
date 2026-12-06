@@ -260,6 +260,13 @@ export function apply(ctx: Context) {
     if (stopped || snapshot.revision < revision) return false;
     revision = snapshot.revision;
     speechComponent.setEnabled(snapshot.preferences.speechComponentEnabled === true);
+    // 宿主设置外壳的开关只由样式消费：属性挂在 <html> 上，弹窗 portal 到 body 时才拿得到。
+    // 服务端渲染与部分宿主测试没有 document，这里必须容忍缺失。
+    const hostShell = snapshot.preferences.hostSettingsShell === true;
+    if (typeof document !== 'undefined') {
+      if (hostShell) document.documentElement.setAttribute?.('data-wb-host-settings', 'on');
+      else document.documentElement.removeAttribute?.('data-wb-host-settings');
+    }
     memory.theme = snapshot.preferences.theme;
     const nextPalette = snapshot.preferences.terminalPalette ?? defaultTerminalPalette();
     if (JSON.stringify(nextPalette) !== JSON.stringify(terminalPalette)) {
@@ -516,7 +523,7 @@ export function apply(ctx: Context) {
     style.id = 'dsh-workbase-styles';
     style.textContent = prototypeCss + '\n' + css;
     document.head.append(style);
-    return () => style.remove();
+    return () => { style.remove(); document.documentElement?.removeAttribute?.('data-wb-host-settings'); };
   });
   // 宿主条目自带的子槽可能已由宿主自己声明（web 壳把 conversation.input.model.label 声明在
   // conversation.input.model 上）。镜像条目再声明同名子槽会让 register 抛 "already declared"，

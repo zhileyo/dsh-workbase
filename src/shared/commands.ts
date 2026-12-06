@@ -35,6 +35,7 @@ const preferenceFields = {
   pluginAutoUpdate: preferencesSchema.shape.pluginAutoUpdate.removeDefault(),
   terminalSettingsVisible: preferencesSchema.shape.terminalSettingsVisible.removeDefault(),
   speechComponentEnabled: preferencesSchema.shape.speechComponentEnabled.removeDefault(),
+  hostSettingsShell: preferencesSchema.shape.hostSettingsShell.removeDefault(),
   terminalPalette: preferencesSchema.shape.terminalPalette.removeDefault(),
   navigation: preferencesSchema.shape.navigation.removeDefault(),
 } satisfies Record<DerivedPreferenceKey, z.ZodType>;

@@ -55,6 +55,35 @@ test('其他组件默认显示通用组件，语音二级菜单仅在组件开�
   assert.match(general, /插件更新/);
   assert.match(general, /终端扩展/);
   assert.match(general, /aria-label="语音播报"/);
+  // 宿主设置弹窗开关排在终端扩展之后、语音播报之前。
+  assert.match(general, /终端扩展[\s\S]*aria-label="宿主设置弹窗"[\s\S]*aria-label="语音播报"/);
+});
+
+test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内', () => {
+  const css = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8');
+  const block = css.slice(css.indexOf('@supports selector(:has(*))'));
+  assert.ok(block.includes('html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])'));
+  assert.ok(block.includes('[data-shortcut-modal="settings"]>nav button[aria-current="true"]'));
+  // 宿主 CSS Modules 类名会被构建改写，锚点只能用语义属性与结构选择器。
+  assert.doesNotMatch(block, /\.(navTitle|navCell|options|panel)\b/);
+  // 宿主的 grid-template-areas 名同样被模块化改写（AnXs9G_title），所以只能按行列线定位四个子节点。
+  assert.doesNotMatch(block, /grid-template-areas:\s*"/);
+  assert.ok(block.includes('[data-shortcut-modal="settings"]>div:first-child{grid-area:1/1/2/2;'));
+  assert.ok(block.includes('[data-shortcut-modal="settings"]>nav{grid-area:2/1/3/2;'));
+  assert.ok(block.includes('[data-shortcut-modal="settings"]>:last-child{grid-area:2/2/3/3;padding:24px 28px;'));
+  // 宿主与第三方设置页的内容根节点常带 720–760px 的居中窄列，抽屉里要一起铺开。
+  assert.ok(block.includes('>:last-child>div>*{max-width:none!important;margin-inline:0}'));
+  assert.ok(block.includes('>:last-child [data-slot]>*{max-width:none!important;margin-inline:0}'));
+  // 下拉与输入框统一宽度，模型卡片展开表单固定两栏，插件列表按宽度自动铺。
+  assert.ok(block.includes('>:last-child button[aria-haspopup="menu"]{box-sizing:border-box;width:240px;min-width:240px'));
+  assert.ok(block.includes('input[type="text"]') && block.includes('width:240px;min-width:240px'));
+  assert.ok(block.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
+  assert.ok(block.includes('grid-template-columns:repeat(auto-fill,minmax(320px,1fr))'));
+  assert.ok(block.includes('ul:has([data-slot="settings.models.provider-card"])'));
+  assert.ok(block.includes('ul:has([data-plugin-entry])'));
+  // 模型卡片内的输入框不受 240px 限制；下拉菜单至少与触发按钮同宽。
+  assert.ok(block.includes('ul:has([data-slot="settings.models.provider-card"]) input[type]{box-sizing:border-box;width:100%'));
+  assert.ok(block.includes('[role="menu"]{min-width:anchor-size(width)}'));
 });
 
 test('更新期间显隐开关禁用，自动更新为子设置且其他配置可继续编辑', () => {

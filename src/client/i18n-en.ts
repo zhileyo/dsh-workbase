@@ -2247,6 +2247,9 @@ Git 初始化|Git initialization
 选择会话|Select session
 迁移到新目录|Move to a new directory
 更新项目目录|Update project directory
+宿主设置弹窗|Host settings dialog
+换成与工作台一致的底部抽屉；宿主设置的内容与保存方式不变。|Use a bottom drawer like the workbench. Settings content and how it is saved stay the same.
+当前宿主不支持该布局，无法启用。|This host does not support this layout, so it cannot be enabled.
 `.trim().split('\n').map(line => {
   const divider = line.indexOf('|');
   return [line.slice(0, divider), line.slice(divider + 1)];
