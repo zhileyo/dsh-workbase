@@ -22,7 +22,7 @@
   "license": "MIT",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.15"
   },
   "main": "./dist/index.js",
   "exports": {
@@ -45,6 +45,7 @@
   "scripts": {
     "build": "node build.mjs",
     "host:check": "node check-host.mjs",
+    "matrix": "node tools/host-matrix.mjs",
     "typecheck": "tsc --noEmit",
     "secrets:check": "node secret-scan.mjs",
     "check": "npm run secrets:check && npm run typecheck && npm test && npm run build",

@@ -110,7 +110,7 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 ```sh
 npm run matrix                 # 按 tools/host-matrix.json 的版本清单跑类型、测试与构建
 npm run matrix -- --version 0.2.2-rc.5
-npm run matrix -- --refresh    # 重新安装该版本的 @deepseek-ai 依赖
+npm run matrix -- --refresh    # 重新安装该版本的 @deepseek-ai 依赖（源码副本每次都覆盖）
 ```
 
 清单默认取「当前声明的版本 + 它之前最近的一个 rc」，升级宿主时同步替换，不做自动探测。源码复制到系统临时目录下的 `dsh-workbase-matrix/<版本>/`（不落仓库：副本含测试夹具的凭据形式 URL，放进仓库会被秘密扫描当成真实发现），按版本安装 `@deepseek-ai/dsh-*` 后执行 `tsc --noEmit`、`tsx --test test/*.test.ts` 与 `build.mjs`。类型和构建计入退出码；测试只作参考，因为 Windows 沙箱缺符号链接、sqlite3 等能力。这个矩阵不进 `npm run check`，`host:check` 仍负责真实安装的契约检查。

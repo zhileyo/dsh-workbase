@@ -39,12 +39,12 @@ const environment = path.join(tmpdir(), 'dsh-workbase-matrix');
 async function prepare(version) {
   const target = path.join(environment, version);
   if (refresh) await rm(target, { recursive: true, force: true });
-  // 已存在的目录只补缺失文件，避免每次重装依赖。
+  // 每次覆盖源码副本：只补缺失文件会让矩阵悄悄跑旧代码（这正是它要防的那种假通过）。
+  // 依赖目录保留，源码几十 KB，重装依赖才是这里的成本。
   for (const source of sources) {
     const destination = path.join(target, source);
-    if (await stat(destination).then(() => true, () => false)) continue;
     await mkdir(path.dirname(destination), { recursive: true });
-    await cp(path.join(root, source), destination, { recursive: true });
+    await cp(path.join(root, source), destination, { recursive: true, force: true });
   }
   const manifest = path.join(target, 'package.json');
   if (!await stat(manifest).then(() => true, () => false)) {
