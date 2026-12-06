@@ -149,7 +149,10 @@ test('会话目录名与宿主编码一致：空格/中文转义、去前导短�
   assert.equal(sessionProjectKey('/home/x'), '--home-x--');
   assert.equal(sessionProjectKey('/x'), '--x--', '前导短横不能连成三个');
   assert.equal(sessionProjectKey('/' + 'a'.repeat(400) + 'bc').length, 251 + 4);
-  assert.equal(sessionDirectory('C:\\home', 'C:\\Users\\a b', 'session-1'), join('C:\\home', 'sessions', '--C-Users-a~0020b--', 'session-1'));
+  // sessionDirectory 会 path.resolve(root)；POSIX 把盘符路径当相对路径解析是预期行为，用例按当前平台取绝对根。
+  const root = process.platform === 'win32' ? 'C:\\home' : '/home';
+  const cwd = process.platform === 'win32' ? 'C:\\Users\\a b' : '/home/a b';
+  assert.equal(sessionDirectory(root, cwd, 'session-1'), join(root, 'sessions', sessionProjectKey(cwd), 'session-1'));
 });
 
 test('搬迁按完整会话 id 读写宿主索引，回滚不删真实条目', async t => {
