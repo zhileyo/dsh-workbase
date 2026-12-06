@@ -1,7 +1,8 @@
 /**
- * semantic-release 本地插件：把新版本号同步进开发日志的「当前状态」。
+ * semantic-release 本地插件：把新版本号同步进开发日志的「当前状态」，
+ * 并把本次发版的用户可感提交追加进更新弹窗的文案表（`src/shared/release-notes.json`）。
  *
- * 四条设计约束：
+ * 五条设计约束：
  * 1. 只改现状，不改历史——开发日志的按日期条目是当时的记录，改写它们等于篡改证据，
  *    所以 `.agents/notes/dev-log.md` 只在「## 日志」分界之前替换。
  * 2. 不写死哈希：本地打包的 SHA-256 与 registry 上的 tarball 不一定逐字节相同
@@ -12,6 +13,8 @@
  *    因此每条规则的正则都要同时匹配「首次改写」和「已改写过」两种形态。
  * 4. README 不参与同步：安装命令用 `<版本>` 占位，版本字面量已从 README 移除，
  *    发版只改开发日志，少一处漂移。
+ * 5. 更新弹窗的文案由本次发版的提交生成：只取用户可感的类型，只追加到表头，不动旧条目；
+ *    同版本重复执行时替换而不是再插一条，人工润色过的旧文案不会被发版覆盖。
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +26,36 @@ const file = name => fileURLToPath(new URL(name, root));
 const HISTORY_HEADING = '\n## 日志';
 
 const INTEGRITY_HINT = version => `（完整性校验用 \`npm view dsh-workbase@${version} dist.integrity\`）`;
+
+/** 更新弹窗的文案表：版本号、日期与用户可感的要点，发版时自动追加。 */
+const NOTES_FILE = 'src/shared/release-notes.json';
+/** 单条版本的要点上限，与 `src/shared/release-notes.ts` 的 RELEASE_NOTE_LIMIT 同量级。 */
+const HIGHLIGHTS_LIMIT = 5;
+/** 只有这几类提交进弹窗；文档、编译与样式属于内部改动，写进去只是噪声。 */
+const NOTE_TYPES = ['新增文件', '问题修复', '代码重构'];
+
+/** 提交标题常带版本号前缀（`1.3.7 修好…`），进弹窗前去掉；没有可感提交时给一句兜底。 */
+export function releaseNoteEntry(version, commits, date) {
+  const highlights = [];
+  for (const type of NOTE_TYPES) for (const commit of commits ?? []) {
+    if (commit?.type !== type) continue;
+    const text = String(commit.subject ?? '').replace(/^v?\d+\.\d+\.\d+\s*/, '').trim();
+    if (text && !highlights.includes(text)) highlights.push(text);
+  }
+  return {
+    version,
+    date,
+    highlights: highlights.length > 0 ? highlights.slice(0, HIGHLIGHTS_LIMIT) : ['版本与依赖同步，细节见 GitHub Releases'],
+  };
+}
+
+/** 新条目永远在表头；同版本重跑替换原条目，不会重复插一条。 */
+export function withReleaseNote(text, entry) {
+  const data = JSON.parse(text);
+  const list = Array.isArray(data) ? data : data?.notes ?? [];
+  const notes = [entry, ...list.filter(note => note?.version !== entry.version)];
+  return `${JSON.stringify(Array.isArray(data) ? notes : { ...data, notes }, null, 2)}\n`;
+}
 
 /** @returns {{file: string, scope: 'all'|'current', pattern: RegExp, replacement: string, label: string}[]} */
 const rules = version => [
@@ -66,7 +99,7 @@ function splitCurrentState(text) {
   return [text.slice(0, at), text.slice(at)];
 }
 
-export async function prepare(_pluginConfig, { nextRelease }) {
+export async function prepare(_pluginConfig, { nextRelease, commits }) {
   const version = nextRelease.version;
   /** @type {Map<string, string>} */
   const pending = new Map();
@@ -85,9 +118,14 @@ export async function prepare(_pluginConfig, { nextRelease }) {
     pending.set(name, nextHead + tail);
   }
 
+  // 更新弹窗的文案：日期取本次发版最新提交的提交时间，取不到才用当天。
+  const date = String(commits?.[0]?.committerDate ?? new Date().toISOString()).slice(0, 10);
+  const notesText = pending.get(NOTES_FILE) ?? (await readFile(file(NOTES_FILE), 'utf8'));
+  pending.set(NOTES_FILE, withReleaseNote(notesText, releaseNoteEntry(version, commits, date)));
+
   for (const [name, text] of pending) {
     await writeFile(file(name), text);
   }
 
-  console.log(`[sync-docs] 已把 ${version} 写入 .agents/notes/dev-log.md 的当前状态`);
+  console.log(`[sync-docs] 已把 ${version} 写入开发日志当前状态与更新弹窗文案`);
 }

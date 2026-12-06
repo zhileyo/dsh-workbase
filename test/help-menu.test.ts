@@ -52,15 +52,15 @@ test('更新内容列出每条版本的日期、要点，并给当前版本打�
   assert.ok(latest.highlights.every(point => html.includes(point)), '最新版本要点没有全部渲染');
   assert.equal(html.match(/class="release-tag"/g)?.length, 1, '「当前」标记只能出现一次');
   assert.match(html, /<span class="release-tag">当前<\/span>/);
-  assert.match(html, /class="release-more" href="https:\/\/github\.com\/zhileyo\/dsh-workbase\/blob\/main\/CHANGELOG\.md" target="_blank" rel="noopener noreferrer">查看全部版本</);
+  assert.match(html, /class="release-more" href="https:\/\/github\.com\/zhileyo\/dsh-workbase\/releases" target="_blank" rel="noopener noreferrer">查看全部版本</);
   assert.match(html, /<button type="button" class="wb-primary">关闭<\/button>/);
   const unknown = renderToStaticMarkup(createElement(ReleaseNotes, { onClose: () => {}, currentVersion: '0.0.0' }));
   assert.doesNotMatch(unknown, /class="release-tag"/, '版本对不上时不能打标');
 });
 
-test('问题反馈指向飞书表单，更新内容指向仓库里的完整台账', () => {
+test('问题反馈指向飞书表单，更新内容指向仓库的 Release 列表', () => {
   assert.equal(FEEDBACK_URL, 'https://my.feishu.cn/share/base/form/shrcnNazebJiMw5LWd7jpe9SGge');
-  assert.equal(CHANGELOG_URL, 'https://github.com/zhileyo/dsh-workbase/blob/main/CHANGELOG.md');
+  assert.equal(CHANGELOG_URL, 'https://github.com/zhileyo/dsh-workbase/releases');
 });
 
 test('换成裸数组或带空条目也能读，坏文件不至于让弹窗整块空白', () => {

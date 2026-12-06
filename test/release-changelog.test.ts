@@ -3,8 +3,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { commitGroupsSort, sectionOf, transform } from '../release-notes-writer.mjs';
+// @ts-expect-error 本地 mjs 没有 d.ts
+import { releaseNoteEntry, withReleaseNote } from '../release-sync-docs.mjs';
+import { parseReleaseNotes, releaseNotes } from '../src/shared/release-notes.js';
 
 const config = readFileSync(new URL('../release.config.mjs', import.meta.url), 'utf8');
+const notesFile = () => readFileSync(new URL('../src/shared/release-notes.json', import.meta.url), 'utf8');
+const note = (version: string, highlights: string[]) => ({ version, date: '2026-01-01', highlights });
 
 test('中文 type 归到对应章节，英文别名也认，未登记的保持原样', () => {
   assert.equal(sectionOf('新增文件'), '新功能');
@@ -67,4 +72,32 @@ test('回填与后续发版都能真的产出 bullet（跑一遍真实插件链�
   assert.match(notes, /### 文档/);
   assert.match(notes, /加帮助菜单/);
   assert.doesNotMatch(notes, /### 自定义类型/);
+});
+
+test('发版时只把用户可感的提交写进更新弹窗，版本前缀去掉', () => {
+  const entry = releaseNoteEntry('1.3.8', [
+    { type: '问题修复', subject: '1.3.8 修好重绑定对话框' },
+    { type: '文档修改', subject: '1.3.8 同步版本标记' },
+    { type: '新增文件', subject: '加发布自动化' },
+  ], '2026-12-07');
+  assert.deepEqual(entry.highlights, ['加发布自动化', '修好重绑定对话框']);
+  assert.equal(entry.date, '2026-12-07');
+  // 只有内部改动时不留空：弹窗一条都没有会显示成「还没写更新说明」。
+  assert.deepEqual(releaseNoteEntry('1.3.9', [{ type: '文档修改', subject: 'x' }], '2026-12-08').highlights,
+    ['版本与依赖同步，细节见 GitHub Releases']);
+  const many = Array.from({ length: 8 }, (_, index) => ({ type: '问题修复', subject: `修 ${index}` }));
+  assert.equal(releaseNoteEntry('1.3.9', many, '2026-12-08').highlights.length, 5);
+});
+
+test('新版本插到表头，同版本重跑是替换，产出能被弹窗直接读', () => {
+  const base = JSON.stringify({ notes: [note('1.0.0', ['旧'])] });
+  const once = withReleaseNote(base, note('1.1.0', ['新']));
+  const twice = withReleaseNote(once, note('1.1.0', ['新改']));
+  assert.deepEqual(parseReleaseNotes(JSON.parse(twice)).map(item => item.version), ['1.1.0', '1.0.0']);
+  assert.deepEqual(parseReleaseNotes(JSON.parse(twice))[0]?.highlights, ['新改']);
+  // 真实文件同构：生成出来的表头就是弹窗第一条，旧条目一条不少。
+  const generated = parseReleaseNotes(JSON.parse(withReleaseNote(notesFile(), releaseNoteEntry('9.9.9', [], '2026-12-07'))));
+  assert.equal(generated[0]?.version, '9.9.9');
+  assert.equal(generated.length, releaseNotes.length + 1);
+  assert.equal(generated.at(-1)?.version, releaseNotes.at(-1)?.version);
 });

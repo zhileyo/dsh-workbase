@@ -5,8 +5,8 @@ import data from './release-notes.json' with { type: 'json' };
 export interface ReleaseNote { version: string; date: string; highlights: readonly string[] }
 /** 弹窗里直接展开的版本数；更早的版本进「查看全部版本」。 */
 export const RELEASE_NOTE_LIMIT = 5;
-/** 完整台账在仓库里，弹窗只放最近几条，剩下的指过去。 */
-export const CHANGELOG_URL = 'https://github.com/zhileyo/dsh-workbase/blob/main/CHANGELOG.md';
+/** 完整台账在 GitHub Releases，弹窗只放最近几条，剩下的指过去。 */
+export const CHANGELOG_URL = 'https://github.com/zhileyo/dsh-workbase/releases';
 /** 问题反馈表单；表单一改只动这一处。 */
 export const FEEDBACK_URL = 'https://my.feishu.cn/share/base/form/shrcnNazebJiMw5LWd7jpe9SGge';
 

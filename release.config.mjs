@@ -37,10 +37,10 @@ export const releaseRules = [
 const commitMessage = [
   '文档修改：${nextRelease.version} 同步版本标记与变更记录',
   '',
-  '1.原因分析：发版后文档里的版本号与安装包名必须与 registry 一致，手工同步必然漂移',
+  '1.原因分析：发版后文档里的版本号与安装包名必须与 registry 一致，更新弹窗的文案也不能停在上一版，手工同步必然漂移',
   '2.修改方法：',
   '1）semantic-release 提升 package.json 版本并发布',
-  '2）同步 README 与开发日志的版本标记',
+  '2）同步开发日志的版本标记，把本次发版的用户可感提交追加进 src/shared/release-notes.json',
   '3）生成 CHANGELOG 并一并提交',
 ].join('\n');
 
@@ -51,13 +51,13 @@ export default {
     ['@semantic-release/commit-analyzer', { parserOpts, releaseRules }],
     ['@semantic-release/release-notes-generator', { parserOpts, writerOpts }],
     '@semantic-release/changelog',
-    // 本地插件：把新版本写进开发日志（README 用 `<版本>` 占位，不参与同步）；顺序在 npm 之前，失败即整体中止。
+    // 本地插件：把新版本写进开发日志与更新弹窗文案（README 用 `<版本>` 占位，不参与同步）；顺序在 npm 之前，失败即整体中止。
     './release-sync-docs.mjs',
     '@semantic-release/npm',
     [
       '@semantic-release/git',
       {
-        assets: ['CHANGELOG.md', 'package.json', '.agents/notes/dev-log.md'],
+        assets: ['CHANGELOG.md', 'package.json', '.agents/notes/dev-log.md', 'src/shared/release-notes.json'],
         message: commitMessage,
       },
     ],

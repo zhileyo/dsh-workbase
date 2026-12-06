@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitsRequestLimit } from '../src/client/api.js';
-import { RPC_ENDPOINT } from '../src/shared/commands.js';
+import { caller, fitsRequestLimit, MISSING_SERVER } from '../src/client/api.js';
+import type { RpcPort } from '../src/client/api.js';
+import { RPC_CHANNEL, RPC_ENDPOINT } from '../src/shared/commands.js';
 import type { Command } from '../src/shared/commands.js';
 import { MAX_RPC_REQUEST_BYTES } from '../src/shared/project-rules.js';
 
@@ -41,4 +42,21 @@ test('孤立代理不会让体积判定低估真实字节数', () => {
   const actual = envelopeBytes(value, RPC_ENDPOINT);
   assert.equal(fitsRequestLimit(command(value), RPC_ENDPOINT, actual), true);
   assert.equal(fitsRequestLimit(command(value), RPC_ENDPOINT, actual - 1), false);
+});
+
+// 服务端插件没加载时宿主只剩 404，报错要能照着做；其他失败照旧透出，别把真实原因藏起来。
+const port = (call: RpcPort['call']): RpcPort => ({ call });
+const NOT_FOUND = `transport failure for ${RPC_CHANNEL}/${RPC_ENDPOINT}: HTTP 404`;
+const isMissing = (error: unknown) => error instanceof Error && error.message === MISSING_SERVER;
+const ask = (call: RpcPort['call']) => caller(port(call))(command({ op: 'snapshot' }));
+
+test('404 传输错误换成要重启的说明，两种失败形态都覆盖', async () => {
+  await assert.rejects(ask(async () => { throw new Error(NOT_FOUND); }), isMissing);
+  await assert.rejects(ask(async () => ({ ok: false, error: { message: NOT_FOUND } })), isMissing);
+});
+
+test('其他状态码与业务错误原样透出，成功值照常返回', async () => {
+  await assert.rejects(ask(async () => { throw new Error(`transport failure for ${RPC_CHANNEL}/${RPC_ENDPOINT}: HTTP 500`); }), /HTTP 500/);
+  await assert.rejects(ask(async () => ({ ok: false, error: { message: '参数不合法，请检查输入' } })), /参数不合法/);
+  assert.equal(await ask(async () => ({ ok: true, value: 'ok' })), 'ok');
 });

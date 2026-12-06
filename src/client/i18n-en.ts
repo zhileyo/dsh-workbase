@@ -2163,6 +2163,7 @@ https://github.com/用户名/仓库.git 或 git@主机:路径|https://github.com
 查看全部版本|View all versions
 当前|Current
 这一版还没有写更新说明。|No release notes for this version yet.
+工作台服务端未加载，请重启 DeepSeek Harness 后重试|Workbase server is not loaded. Restart DeepSeek Harness and try again.
 `.trim().split('\n').map(line => {
   const divider = line.indexOf('|');
   return [line.slice(0, divider), line.slice(divider + 1)];

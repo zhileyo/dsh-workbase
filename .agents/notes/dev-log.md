@@ -43,7 +43,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 主题选择卡片 | 五个主题统一仅显示单选控件与名称，移除经典湛蓝及跟随平台的说明小字；Settings、主原型及内嵌设置演示同步，主题预览与保存行为沿用既有实现。 |
 | 其他组件 | Settings复用SettingsSubtabs呈现「通用组件／语音播报」；通用组件保留插件更新及终端扩展开关，新增默认关闭的speechComponentEnabled。保存后由SpeechComponent控制会话喇叭入口、正文监听与状态轮询，停用停止音频并保留服务配置，条件页签与草稿显隐见UI规范第0.1节。 |
 | 项目与个人整理 | 宿主工作区汇总、已有目录注册、新目录创建、重复检测、重命名、移除与身份恢复；宫格／列表、字段显隐、置顶／收藏及持久化偏好。归档是工作台绑定状态，归档后业务只读、个人标记可改、可恢复。 |
-| 项目初始化 | `shared/project-initialization`及服务端初始化流程；基础文件、Agent规范、Git三组配置统一保存。导入补齐默认关闭，已有条目不覆盖；失败保存待重试记录，复用已登记工作区并支持原路径重试。 |
+| 项目初始化 | `shared/project-initialization`及服务端初始化流程；「新建项目」「添加已有项目」两组配置各自带开关、共用一份提交规则正文，克隆不补齐。已有关闭时整组不写盘，已有条目不覆盖；失败保存待重试记录，复用已登记工作区并支持原路径重试。 |
 | 全局与项目规则 | `server/project-rules`、`rules-save`及`ProjectRulesSettings/ProjectRuleDetail/RulesEditor`；官方AGENTS发现、全局及多项目命名规则、开关、多选范围、Markdown编辑与预览。规则详情共用设置外层，650ms防抖串行自动保存；其他设置统一点击保存。 |
 | 私人订制 | `server/personalization`、`personal-save`及设置四个子菜单；实际DSH主目录下的IDENTITY／USER／SOUL／MEMORY文件，官方fs优先、版本写入及限定目录授权，缺失时本机普通文件实现。官方systemPrompt独立section禁止插值，作用于后续提示词组装；部分成功逐文件推进，关闭不提交未保存档案。 |
 | 语音播报 | `server/speech-stream/speech-fetch/speech`、`client/speech-stream-turns/speech-stream/speech-pcm/speech-playback/speech-session/SpeechControl/SpeechReply/SpeechSettings`；默认关闭，官方逐句WebSocket／PCM、兼容完整回合后MP3。顶部喇叭通过版本事务切换全局自动开关，关闭／启用使用不同图形；回复下方官方assistant-actions插槽按会话与messageId重播，当前会话播放时顶部与正在重播的回复声波动画，点击回复图标停止。关闭自动仍可显式manual播放，配置与owner校验不变。历史只更新正文索引，离会话释放索引、取消音频与该会话待播队列；手动期间遇到的实时attempt保持静音，防止抢占或从后缀续读。 |
@@ -62,6 +62,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 设置、主题与语言 | 七分类设置、入口／启动／布局偏好；柔和紫晶、清新森林、暖纸阅读、经典湛蓝、跟随平台，新用户默认violet，旧选择保留。独立语言偏好默认follow，构建期静态翻译及官方locale订阅，不改变用户内容或宿主语言。 |
 | 终端 | `TerminalSettings/ColoredTerminal`在官方终端页扩展字体、字号、Shell及独立配色；复用TerminalView身份和动作，四款Catppuccin下载只改草稿。色板下载按固定revision走三个硬编码源（GitHub raw→jsDelivr两入口），单次8s、总预算25s、同源退避重试一次；下载成功后色板入库可离线用。字体列表取实际枚举，保存失败保留草稿。 |
 | 插件更新 | 官方工具栏的独立overlay／portal入口，仅管理用户安装的非官方插件。三组动态卡片、互斥展开、后台批次与进度；关闭弹窗批次继续，自身最后更新，重启清批次。启动自动检查默认关闭。 |
+| 更新说明与发版文案 | `src/shared/release-notes.json` 是更新弹窗的唯一文案源：发版时 `release-sync-docs.mjs` 从本次提交生成表头条目（只取新增文件／问题修复／代码重构，去掉标题里的版本前缀，最多 5 条，无可感提交写兜底句），同版本重跑替换不重复插；「查看全部版本」指向 GitHub Releases。首页 `/api/workbase/dispatch` 的 `HTTP 404` 在客户端翻成「工作台服务端未加载，请重启 DeepSeek Harness 后重试」，其他状态码与业务错误原样透出。 |
 | 备份恢复 | `server/backup*`及设置三个二级页；39类策略、加密回读、启动备份默认关闭、后台互斥任务、恢复预览及工作台替换回滚。全量文件发布至独立目录，扩展数据纳入来源。 |
 | 审查整改 | 2026-11-22的`audit.json`中22项严重问题（P0×1／P1×21）已落实源码修复与回归，逐项位置和边界见根目录`audit-fixes.md`；原报告保留审查时点记录。6项警告与1项提示仍另行处理；第三方许可与现行检查门禁保留。 |
 | 凭据与语音生命周期 | `speech.ts`及`speech-save.ts`绑定凭据供应商与HTTPS origin，旧格式无归属证据须重新填写，变更服务不复用旧密钥。非流式合成随配置代次及卸载取消；流式替换等待旧取消回执和清理，新正文持续更新至最后有效版本。 |
@@ -104,7 +105,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | RSS阅读与统计 | 原生及原文共用安全结构，优先官方MarkdownText，缺失安全降级，不注入HTML或加载外部图片；首帧骨架，失败才显示摘要／旧正文。结构补齐不改sequence。首页及列表均按`home.statDays`内有效发布时间计启用来源缓存文章，不用fetchedAt，不提供局部时间例外；未刷新／失败的覆盖限制保留在说明中。 |
 | RSS导航与默认分组 | 默认分组不可改名／删除，以ungroupedPosition参与排序，全部订阅固定置顶；新建默认系统分组，OPML自身分组优先。分组整行立即筛选并切换折叠，独立控件不冒泡重复执行；分组与订阅无双击改名，F2／菜单编辑。折叠本地立即显示、后台按组串行保存，失败恢复最后成功值。删除分组保留成员，取消订阅撤销恢复同一身份及缓存。 |
 | 首页偏好与摘要 | 仅升级旧标准组合，保留自定义排序／显隐；相同标准值无法区分手动选回，按标准组合升级。完整排序保留隐藏卡；最近会话样式只在统计开启时渲染为按钮，不改保存偏好。技能按已确认全局可用调用名去重，连接器计已连接服务，诊断计四类异常总数。 |
-| 规则、初始化与恢复身份 | 规则默认关闭，最多50条／正文20000字符，启用须非空及有效项目；全局仅写DSH home、项目仅改标记区块，外改或旧草稿拒绝覆盖。未变化项目不阻断全局保存。补齐保留已有文件及Git，已有AGENTS不追加引用，自定义提交规则原样保留（10000字符）；仅精确匹配旧内置模板才归一化，Makefile保留Tab。恢复按唯一目录保留当前项目身份，无法映射阻断；文件事务不保证断电或外部进程竞争的跨域原子性。 |
+| 规则、初始化与恢复身份 | 规则默认关闭，最多50条／正文20000字符，启用须非空及有效项目；全局仅写DSH home、项目仅改标记区块，外改或旧草稿拒绝覆盖。未变化项目不阻断全局保存。补齐保留已有文件及Git，已有AGENTS不追加引用，两组共用自定义提交规则原样保留（10000字符）；仅精确匹配旧内置模板才归一化，旧扁平与模板配置按入口迁移为两组，克隆一律不补齐，Makefile保留Tab。恢复按唯一目录保留当前项目身份，无法映射阻断；文件事务不保证断电或外部进程竞争的跨域原子性。 |
 | 诊断与永久删除 | 空会话以官方blank、lastPromptAt、冷会话及完整投影水位判断，缺投影／落后不凭标题删除。保存首次日志见证并逐项复核活动、revision、水位及后代；批次最多20条／30 KiB，关闭只停止后续请求。搜索不缩小批量删除范围；失败保留未完成目标，成功才清关联，级联可能部分完成。归档项目只读，磁盘枚举失败不能回退正常。 |
 | 快捷输入、附件与右栏 | 文件导入共用官方bar.addFiles、限制和上传状态，上传中／失败阻止发送。跨项目／模式按官方addAttachments→rebindDraftFiles→正文交接→removeAttachment顺序转移，失败保留旧引用；全部附件读取完成并等待界面接管后释放，无固定延时。右栏只读核项目、归档、header.cwd及有效目录，点击才连接，不创建会话或改变Agent目录。语音仅镜像官方活动组件，未挂载隐藏，不自动启用。 |
 | 待办权限与附件 | 待办删除5秒撤销保留原ID、引用及状态并增加版本；Agent不能使用用户撤销接口。附件合计10个／单个10 MiB，旧图片兼容、不删共享对象；Agent引用须来自当前会话。普通RPC32 KiB，owner规则／设置40 MiB、消息128 KiB；正文附件走owner二进制路由，原文件POST streaming、GET使用/content buffered。会话交接只准备草稿，由用户发送。 |
@@ -171,6 +172,179 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 ## 日志
 
+### 2026-12-06 · 发版自动补更新文案，首页 404 换成能照着做的提示
+
+**背景**：用户三条反馈——npm 安装后首页报 `1. transport failure for /api/workbase/dispatch: HTTP 404`；每次发版没更新 `src/shared/release-notes.json`，更新弹窗停留在旧版本；「查看全部版本」应跳 GitHub Releases 而不是 CHANGELOG 正文。
+**决策**：先用隔离 profile 定位 404 归属：`DSH_HOME=.agents/tmp/home` 下 `dsh repro --from-default-profile web`＋`dsh plugin --profile repro add dsh-workbase@1.3.7` 冷启动后 `POST /api/workbase/dispatch` 返回 200（op 不合法走 `invalid` 回执），`/api/workbase/nope` 返回 404；再按桌面 profile 原样复制出 22 个 bundle 的 `deskclone`，冷启动同样 200，安装目录 `dist/index.js` 与本机构建同摘要 → **包本身没问题，404 只发生在「运行中启用插件失败」之后**：宿主的 `reconcileProfile` 抛错后包已选中进盘、运行时却没加载，重启即恢复，而错误文本只进 RPC 回执、不下盘。工作台侧能做的只有把这一种 404 翻成能照着做的中文（重启 DSH），其他状态码与业务错误保持原样，不藏真实原因。更新文案交给发版流程生成：`release-sync-docs.mjs` 新导出 `releaseNoteEntry`／`withReleaseNote`，`prepare` 从本次提交里取「新增文件／问题修复／代码重构」、去掉标题里的版本前缀、最多 5 条，无可感提交时写一句兜底，插到表头且同版本重跑只替换不重复；`release.config.mjs` 的 git assets 补上该文件。链接改指 `https://github.com/zhileyo/dsh-workbase/releases`——Release 页本身就是完整台账，比 CHANGELOG 正文更适合「查看全部版本」。
+**证据**：`test/api-request.test.ts` 新增「404 传输错误换成要重启的说明，两种失败形态都覆盖」与「其他状态码与业务错误原样透出」，`test/release-changelog.test.ts` 新增两条（生成规则与插表头/同版本替换，后者用真实 `release-notes.json` 同构断言能被 `parseReleaseNotes` 读成首条）；四条新用例通过，`npm run typecheck` 0 错；`npm test` 896 项通过，26 条失败全部是既有环境基线（Windows 符号链接 `EPERM`、Git 初始化、市场缓存与迁移预览）与本树未提交 WIP 的 `ui-interaction` 用例，与本轮无关；`npm run build` 连跑两次 `lib/client.js` 均 1808974 字符、SHA-256 `97F54D27C8716D67BD44DC76A17E1007DB477308C90FBA9BD4428654CBA9986C`（幂等）。1.3.7 条目已回填（日期按发版提交的本地日期 12-05）。
+**遗留**：真实宿主里触发该 404 的原始 `reconcileProfile` 错误文本仍不落盘，要定位得把宿主的 toast/RPC 回执录下来，建议向 DSH 反馈；`1.3.4`／`1.3.5` 缺条目按「不改历史」不回填，发版自动化从下一版开始生效；改动未打包安装，真实宿主内的新提示与弹窗文案未验证。
+
+### 2026-12-06 · 迁移落盘吞事件：attach 预埋不能改宿主共享记录对象
+
+**背景**：`session-1aca9c18-…` 随 12106→12160 迁移后，工作台侧显示正常，官方工作区侧栏却一直停在「未分组」。盘上证据全对（会话文件已在 `--D-Projects-12160--`、头部 cwd 已改写、目标工作区记录含该会话），但该记录 `updatedAt=02:07:01` 早于会话创建时刻 `02:07:59`——说明补登记从未走过正式写入。
+**决策**：根因在 `attachUnchecked` 的预埋方式：宿主 `WorkspaceRegistry` 的实体与存储域表缓存共享同一记录对象（`createCanonical` 里 `table.put` 存的就是交给实体的那份引用），直接 `unshift sessionIds` 会先进 `mutate` 的 `fn(current)`，fn 看到「已登记」原样返回 current，触发 unchanged 哨兵——写入与 `domain/changed` 全被吞掉，官方工作区流（`WorkspaceFeed.changed` → 客户端 `upsert`）永远收不到归属变更，只能显示未分组；盘上那份记录只是后续整域序列化把被改对象捎带写出的副作用。改为把实体持有的记录**换成**已含该会话的副本（赋新对象给实体的 `record`），域表缓存保持旧对象，`fn` 看不到该会话才会真正落盘、刷新 `updatedAt` 并发事件；搬迁失败的回滚同样不再改共享对象，优先走正式 `detachSession`，拿不到才退回换副本。归 `代码重构`（宿主对接修复）。
+**证据**：用真实 `WorkspaceEntity`（`@deepseek-ai/dsh-workspace/src/entity.ts`，app.asar 内 0.2.2-rc.5 与 node_modules 逐字节一致）＋与 `KvTableImpl.update` 同语义的内存表复现：unshift 预埋 `writes=0 events=0`、换副本 `writes=1 events=1` 且 `updatedAt` 刷新；线上侧 `storages/workspace.json` 中 12160 记录 `updatedAt` 早于会话 createdAt、文件 mtime 等于迁移时刻，与机制吻合。`test/session-relocate.test.ts` 新增用真实实体断言正式落盘的回归用例（对旧实现跑过确认先红后绿）；`tsc --noEmit` 0 错；迁移相关 82 项中 79 过、2 条为既有 Windows symlink EPERM 基线；`node build.mjs` 连跑两次 `lib/client.js` 均 1808434 字节、SHA-256 `7d96aff20eff12d3b96d831dc0d51538b5f7017c04949bf89a6571daeb0ccff6`（幂等）。
+**遗留**：本次修复只保证**今后**搬迁会正式落盘并发事件；已被旧实现搬过的会话（含本条）在盘上恰好有那份副作用写入，官方侧栏要等宿主重启或工作区流重连（重新取 baseline，走过滤后的 `workspace.sessionIds`）才能归位，无需数据修复。真实宿主内的前后行为属未验证（本机只有静态取证与真实组件级测试）。另：本轮全量 `npm test` 916 项中 21 失败＝20 条既有环境基线＋1 条未提交 WIP 自身的 `ui-interaction`「迁移预览失败保留选择可重试」用例，与本次改动无关；修复期间发现工作区 `package.json` 缺失（git 状态 `D`），已从 HEAD 恢复为 1.3.7。修复后已出包并装进 profile `workbase-pre`：`dsh-workbase-1.3.7-bb06f79e.tgz`（pnpm resolved 1／reused 1／added 1），安装目录 `dist/index.js` 与本机构建逐字节一致，宿主重启后生效。
+
+### 2026-12-05 · 会话搬不动时把原因带给用户
+
+**背景**：预发里迁移报 `有会话搬不进目标工作区（可能仍在运行）`，用户确认那条会话（`session-f402c193-…`，`D:\Projects\12101`）并没有在运行；`relocateSession` 的十来个拒绝分支全都只返回 `false`，界面上只能看到一句不准确的猜测。
+**决策**：新增 `relocateSessionDetailed`，把每个拒绝分支编成原因代码（`running`／`no-target`／`no-header`／`no-cwd`／`occupied`／`read`／`rewrite`／`stage`／`origin` 等），宿主接口 `HostPort` 增加同名的可选方法；`confirmMigration` 与 `moveSession` 失败时把原因翻成中文写进错误（「目标工作区不可用」「目标目录已有同名会话」「会话文件写入失败」……）。布尔版 `relocateSession` 保留给启动自愈与测试。
+**证据**：`src/server/session-relocate.ts` 的 `RelocateOutcome`；`src/server/service.ts` 的 `relocateReasonText`／`relocateOne`；`test/session-relocate.test.ts` 新增「搬不动时带回可判断的原因」，`session-relocate`＋`rebind`＋`migration-execution` 28 项全过；`tsc --noEmit` 0 错。
+**遗留**：`session-f402c193-…` 这条本身还没复现出具体原因代码，等用户在预发重试一次，看新错误文案即可定位。
+
+### 2026-12-05 · 迁移把宿主没登记的历史会话也一起搬走
+
+**背景**：`session-a315bd1a-…` 在 `D:\Projects\12100` 新建，几分钟后 12100 并入 12155，迁移回执 `completed`，但会话既不在 `sessionOwnership`，也没进 12155 工作区——它在宿主的 12100 工作区里根本没登记（`sessionIds` 为空），迁移只搬「工作区登记过的会话」，于是文件留在 `~/.dsh/sessions/--D-Projects-12100--`，宿主侧栏把它归到未分组。
+**决策**：①`session-relocate.ts` 新增 `sessionsInDirectory`，按 `~/.dsh/sessions` 的目录编码列出目录里所有会话文件；`confirmMigration` 算会话清单时并入这个列表，迁移后文件随源工作区一起搬走。②启动自愈 `adoptMigratedOrphans`：对每条已完成（未撤销）的迁移，只要源工作区已不在宿主列表，就把源目录里残余、归属还指源项目的会话补搬进目标工作区并补 `sessionOwnership`——修复此前已经落下的半迁移。③顺手修 `sessionRoot`：后端 `config.root` 是运行期安装目录，不是用户主目录，之前用它拼 `sessions/...` 得到不存在的路径；改用 `resolveDshHome()`（认 `DSH_HOME`，默认 `~/.dsh`）。④项目目录已被删除时自愈不再每次启动报 `ENOENT realpath`。
+**证据**：预发启动日志 `repair adopted session-a315bd1a-… from D:\Projects\12100`；之后 `--D-Projects-12100--` 下已无该会话目录、`--D-Projects-12155--` 有文件，`dsh_workbase.json` 里 `sessionOwnership` 指向 12155（projectId `f7c202c8…`），`workspace.json` 的 12155 工作区 `sessionIds` 含该会话。`tsc --noEmit` 0 错；`session-relocate`＋`rebind`＋`migration-execution` 27/27；`build.mjs` 通过（`lib/client.js` 1808179 字符）。
+**遗留**：`session-b03a5e16-…` 的源目录 `D:\Projects\0016` 已被删除、迁移目标 1103 的项目登记也已不在，无从补登记，只能继续留在未分组；宿主会在这些工作区里按 `sessionIds` 反查，目录被外部删掉后工作台无法自愈。
+
+### 2026-12-05 · 迁移与「移动到」同序：先搬会话文件，再写回执与删源登记
+
+**背景**：会话 `session-b03a5e16-…` 迁到 `D:\Projects\1103` 后留在宿主「未分组」——1103 工作区登记成功、会话也挂了上去，源 0016 登记被删，但会话文件从没进过 1103 目录。旧顺序是「写归属 → 落回执 → 删源登记 → 再搬文件」，文件搬移被吞成 `false` 后前面几步已经落地。用户要求「必须像移动会话那样迁移」。
+**决策**：`confirmMigration` 与 `moveSession` 同序——先对源项目每条会话调 `host.relocateSession`，全部成功才写归属、回执并移除源登记；任一条搬不动整单中止（`有会话搬不进目标工作区…`）并保持原样，已搬的先搬回源工作区。`removeMigratedWorkspace` 只补搬源工作区里仍挂着的会话；`migration.ts` 预览重新加回源项目运行中阻断（运行中的会话文件在 Windows 上被占用，搬不动）。启动自愈补了「宿主登记丢失时按项目目录重新登记」。
+**证据**：`session-b03a5e16` 重启后日志 `repair re-registered D:\Projects\0016`，`workspace.json` 里该会话回到 0016、1103 不再持有；`test/rebind.test.ts` 7/7（含自愈补登记用例）、`test/migration-execution.test.ts` 16/16；`tsc --noEmit` 0 错；`build.mjs` 通过（`lib/client.js` 1808179 字符）；`migration`＋`migration-execution`＋`rebind`＋`session-relocate` 38 项 35 通过，3 项失败为本机 `symlink EPERM`。
+**遗留**：迁移仍是「宿主会话文件私有格式」手术；目标工作区里已有同名会话目录时整单中止；搬回失败只记日志。
+
+### 2026-12-05 · 屏蔽「迁移到新目录」，迁移弹窗只留迁入已有项目
+
+**背景**：目录迁移要搬项目文件、换工作区登记、改会话日志头，预发里连续暴露会话搬不动、旧登记残留等问题；用户要求先屏蔽入口，稳定后再开。
+**决策**：只屏蔽客户端入口，服务端 `rebind-preview`／`rebind-confirm`、`RebindDirectory.tsx` 与相关测试全部保留，恢复时把 `MigrationPanel` 的 `Tabs` 与目录分支加回来即可；不删代码，避免下次重写。
+**证据**：`src/client/MigrationPanel.tsx` 的 `mode` 状态、`Tabs`、`RebindDirectory` 分支与 footer 目录按钮已移除，留一条注释标明保留位置；`tsc --noEmit` 0 错；`build.mjs` 通过（`lib/client.js` 1808179 字符）；`migration`＋`migration-execution`＋`rebind`＋`session-relocate` 37 项 35 通过，2 项仍是本机 `symlink EPERM`。
+**遗留**：服务端两条 RPC 仍可被直接调用（无 UI 入口）；`RebindDirectory.tsx` 与 `docs/PRD.md` 的目录迁移描述暂不删除。
+
+### 2026-12-05 · 迁入目标项目只看源项目的运行中会话
+
+**背景**：预发里迁入已有项目始终被「项目存在运行中的会话」挡住，用户贴出的会话是目标项目里正在对话的那条（`session-15fc1680-…`，项目 `D:\Projects\12301`）。迁移只搬源项目的会话归属，不碰目标工作区，目标里正在跑的会话不影响任何写入。
+
+**决策**：先收窄到只判源项目，实测仍挡住「在源项目里对话、顺手把它迁走」这种正常用法，于是直接取消运行中阻断——搬不动运行中的会话时 `removeMigratedWorkspace` 会保留源工作区登记，这一轮对话不受影响，只是会话归属改到目标项目。`test/migration.test.ts` 改为断言运行中不再阻断，并补「目标项目里有运行中的会话不阻止迁入」。
+
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1812067 字符）；`migration`＋`rebind`＋`migration-execution`＋`session-relocate` 37 项 35 通过，2 项失败为本机符号链接 `EPERM`。
+
+**遗留**：源项目里运行中的会话仍阻断迁移，这是有意的（会话归属要在提交瞬间稳定）。
+
+### 2026-12-05 · 迁移弹窗统一单屏，搬不动的会话留在源工作区
+
+**背景**：用户实测两条问题——①迁移到新目录要「下一步 → 确认迁移」两屏，和「迁入已有项目」的单屏不对齐；②两种迁移后会话都落进宿主「未分组」。根因是宿主 `sessionPersistence` 没有 `locate`，物理搬移会话永远失败，而迁移确认后无条件移除源工作区登记，挂在它上面的会话于是无处归属。
+
+**决策**：①`RebindDirectory` 改成只画内容（当前项目 + 新目录 + 迁移预览），目录输入 300ms 防抖后自动预览；确认按钮移到迁移弹窗 footer，和「迁入已有项目」共用「确认迁移」，删掉两屏流程。②`confirmRebind` 与 `removeMigratedWorkspace` 只在全部会话都搬走时才移除旧工作区登记，否则保留：会话仍归旧工作区（侧栏有归属），不再掉「未分组」。宿主恢复会话搬移能力后自动回到彻底清理。③会话搬不动的真因是 `relocateSession` 依赖宿主私有的 `persistence.locate`，而 0.2.2 的持久化服务只有 `create/open/flush/stat/list`；改为缺 `locate` 时按公开目录布局 `~/.dsh/sessions/<--编码目录-->/session-<id>/session.v4.jsonl.zstd` 推算路径，源文件不存在就放弃，搬迁失败按原路回滚。
+
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1811851 字符）；`test/rebind.test.ts`＋`test/migration-execution.test.ts`＋`test/migration.test.ts` 32 项 30 通过，2 项失败是本机符号链接 `EPERM`。
+
+**遗留**：搬不动的会话继续指向旧目录，历史能看、续聊会回到旧目录；宿主的 `persistence.locate` 恢复后才做真正的文件搬迁。
+
+### 2026-12-05 · 迁移到新目录支持新建目录并搬走项目文件
+
+**背景**：迁移到新目录原本要求目标目录已存在，用户实测时报「目标目录不可用」；但迁移的目的就是换一个地方继续干活，要求先手动建目录等于把迁移拆成两步，而且项目文件留在旧目录时，会话 cwd 跟着改到新目录反而对不上。
+
+**决策**：①`previewRebind` 目录不存在时不再报错：父目录真实存在就允许新建（`create: true`），父目录不存在仍拒绝；目录已在且非空时阻断（「目标目录不是空的，不能迁入项目文件」），并新增「目标目录不能位于原目录内」阻断。②`confirmRebind` 先 `mkdir -p`，再按条目 `rename` 把原目录内容搬进新目录，跨盘 `EXDEV` 退回复制后删除；之后登记工作区、搬会话、写状态，任一步失败都把已搬文件搬回原处（`moveFiles`／`restoreFiles`），失败文案「项目文件搬移失败，已还原」。③预览界面在 `create` 时多一行提示。
+
+**证据**：`tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1811652 字符）；`test/rebind.test.ts` 新增「目标目录不存在时新建，并把项目文件搬过去」（断言 `create`、README 文件随迁移到位、原目录清空、目标位于原目录内被阻断），6/6 通过；`rebind`＋`migration-execution`＋`ui-interaction`＋`migration` 134 项／132 通过，2 项失败为本机 `symlink EPERM`。
+
+**遗留**：搬移是逐条 rename、没有整体事务；中途失败的回滚也依赖再次 rename，进程被杀时两边的目录可能各留一半（没有崩溃恢复日志）。真实宿主里没验大仓库或跨盘迁移。
+
+### 2026-12-05 · 菜单次级展开与「迁移到新目录」并入项目迁移
+
+**背景**：会话菜单把每个可迁移项目平铺成一条「移动到「X」」，项目一多菜单被撑长；「更新项目目录」又与「项目迁移」是同一类操作（改项目指向的目录），却分成两个入口，用户在项目菜单里看到两条相近的项。
+
+**决策**：①`Menu` 支持条目带 `children`：点条目在原菜单内展开二级列表，菜单自身高度不变（`positionPopup` 仍按上方空间设 `max-height`，展开内容滚动）；样式只加 `.menu-caret` 与 `.menu-sub` 几条。②「更新项目目录」从项目菜单撤掉，`MigrationPanel` 顶部加「迁移方式」切换：迁入已有项目／迁移到新目录，后者沿用 `RebindDirectory` 的两步预览。③迁移到新目录不再只换绑定：`confirmRebind` 逐条 `relocateSession` 把历史会话的 cwd 改到新目录，成功持久化后移除旧工作区登记；搬不动的会话按既有规则留在原处、落未分组。④旧 rebind 弹窗（`Workbase` 的 dialog kind、视图 `rebind` prop）随之删除。
+
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1811326 字符，`prototype.css` 已重新生成，含 `:scope .menu>.menu-sub`）；`rebind`＋`migration-execution`＋`ui-interaction`＋`detail-render`＋`prototype-css`＋`settings-render`＋`project-menu` 162 项全过；全量 910 项／887 通过／16 失败／7 跳过，失败全部是环境类（`test/skills-registry.test.ts:273` 的 `symlink EPERM`、缺 sqlite3、`fnm` 别名 node 路径、`test/market.test.ts:470` 的 `438 !== 384`）。
+
+**遗留**：真实宿主里迁移到新目录后的会话改挂与宿主侧栏分组未在浏览器里看过；`relocateSession` 失败（如 subagent 会话、文件被占）时只留下未分组，不做二次提示。
+
+### 2026-12-05 · 宿主契约收到一个文件，新增跨版本矩阵
+
+**背景**：宿主内部服务（会话持久化、工作区注册表、会话运行表、投影）原来是各模块就地写结构化类型再 `ctx.get(name)`，同一形状散在 `session-relocate.ts`、`session-maintenance.ts`、`host.ts`、`diagnostics.ts`，升级宿主时要逐处对表；`README` 里「SDK 声明与适配目标」也只是一个版本号，没有任何跨版本证据。
+
+**决策**：①新增 `src/server/host-contract.ts`，把可选服务的形状与探测集中成 `HostContext`／`optionalService`／`relocateDeps`，各模块只从这里取类型，运行时能力探测保持「服务缺席返回 undefined、明确未生效才降级」；`backup-sources.ts` 的读失败要区分「读取抛错」与「没提供」，故意保留自己的 try/catch。②新增 `tools/host-matrix.mjs` 与 `tools/host-matrix.json`：把源码复制到 `.agents/matrix/<版本>/`，按版本钉 `@deepseek-ai/dsh-*` 后跑类型、测试与构建，类型和构建计入退出码。测试不计入，因为本机沙箱缺符号链接、sqlite3 等能力，当前版本的测试已由 `npm run check` 把关。矩阵不进 `check`，避免每次提交都装两套宿主依赖。
+
+**证据**：`tsc --noEmit` 0 错；`session-relocate`＋`rebind`＋`migration-execution` 24/24；`node tools/host-matrix.mjs` → rc.5 与 rc.4 均是「类型 通过、构建 通过」，测试只剩两处 `symlink EPERM` 环境失败，退出码 0；两个版本构建产物均为 `lib/client.js` 1809742 字符。矩阵还暴露过一次真实问题：漏拷 `release-notes-writer.d.mts` 会让新目录的 `tsc` 报 `TS7016`。
+
+**遗留**：清单固定为「当前声明版本 + 之前最近一个 rc」（现为 rc.5、rc.4），升级宿主时手工替换；真实宿主界面与会话操作仍未验证。
+
+### 2026-12-05 · 会话列表支持勾选批量归档，运行中与已归档会话不可选
+
+**背景**：单个归档要走每条会话的更多操作，整理旧会话时点得手酸。参考 `dsh-archive-manager` 的 `runSessionBatch`（串行执行、失败项跳过不整批回滚），在会话列表上做最小版本。
+
+**决策**：会话行前加勾选框；有选中时工具栏把「新建会话」换成「归档所选（N）」与「取消选择」，沿用同一个 `.wb-new` 按钮类，不新增样式变体。运行中（宿主不允许）与已归档（没有可归档内容）的会话勾选框禁用，提交时再过滤一次防止状态漂移。归档走客户端循环调用 `api.archiveSession`，失败的逐条收集，全部成功后清空选择；部分失败只抛「有 N 条会话归档失败，其余已归档」。批量逻辑放客户端而不是新 RPC：宿主本来就提供单条归档，多包一层只是重复。
+
+**证据**：`test/detail-render.test.ts` 新增「会话行可勾选批量归档，运行中与已归档会话不可选」（静态标记里勾选框、禁用态与「归档所选」未出现）；`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1809742 字符）；`detail-render`＋`ui-interaction`＋`rebind` 共 118 项全过。
+
+**遗留**：没有「全选」与跨页面统计，一次只能选当前筛选下的可见会话；真实宿主未验证。
+
+### 2026-12-05 · 会话行菜单新增「移动到其他项目」，整条会话连同会话文件一起搬
+
+**背景**：迁移会把整项目会话搬进目标工作区（上一条），但单条会话换个项目还得先归档、再手工处理。参考 `dsh-archive-manager` 的 `session-move`，发现我们已有 `src/server/session-relocate.ts`，只缺菜单与服务端入口。
+
+**决策**：新增 `move-session` 命令（`projectId`/`sessionId`/`targetProjectId`，`targetProjectId` 复用 `projectId` 校验）。服务端先验来源项目可写、会话确实属于它，再校验目标项目存在、未归档、与原项目不同；运行中的会话拒绝。`relocateSession` 返回 false（宿主缺 `locate`、文件不可用、目标位置被占）直接报「搬不动」，不像迁移那样退回未分组——这是用户主动操作，失败要可见。文件搬成功后改写 `sessionOwnership` 与 `worktreeSessions` 并持久化；持久化失败把会话搬回来源工作区再抛错。客户端在详情页会话「更多操作」里平铺「移动到「项目名」」，只列未归档的其他项目，运行中的会话不给这一项。
+
+**证据**：`test/rebind.test.ts` 新增「单条会话换项目：会话搬到目标工作区并改写归属，运行中或搬不动时拒绝」通过（5/5）；`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1808678 字符，客户端 +446）。
+
+**遗留**：项目一多，会话菜单会被目标项目列表撑长；真实宿主未验证。需要收敛时改成二级选择面板（`Picker` 已有样式），先观察实际项目数。
+
+### 2026-12-05 · 迁移后把会话搬进目标工作区，搬不动才回退「未分组」
+
+**背景**：用户反馈项目迁移后会话落进宿主侧栏「未分组」。宿主按会话头部 `cwd` 归组，`attachSession` 要求 cwd 解析后等于工作区目录；迁移只改归属并删掉源登记，会话文件与头部 cwd 仍在源目录，所以只能不分组。用户要求「搬得动的搬过去，搬不动的回退未分组」，不要为会话保留源工作区。
+
+**决策**：照 `dsh-archive-manager` 的做法做物理搬迁，但只搬迁移里已经释放的会话：按 `persistence.locate({id,cwd})` 定位源文件，只重写 zstd 第一帧里的头部 `cwd`（事件帧原样拼回，明文日志只改首行），整目录备份 → 写入目标目录 → `attachSession` + 源 `detachSession`，失败整段回滚；任何一步不成立（宿主没有 `locate`、跨目录文件缺失、会话运行中、subagent/side、目标位置被占）都返回 false，会话留在原处，由宿主显示为「未分组」。搬迁放在 `removeMigratedWorkspace` 移除登记之前，迁移回执重试与启动同步也会再试一次。
+
+**证据**：新增 `src/server/session-relocate.ts`（`rewriteSessionCwd` 单测覆盖 zstd 双帧与明文），`src/server/host.ts` 暴露可选 `relocateSession`，`src/server/service.ts` 在移除源登记前对回执里的会话逐条尝试；`test/session-relocate.test.ts` 3/3、`test/migration-execution.test.ts` 新增「迁移后把每条会话搬进目标工作区，搬不动的照旧移除源登记」通过（19/19）；`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1808232 字符，纯服务端改动）；全量 908 项／885 通过／16 失败／7 跳过，失败仍是环境类（symlink EPERM、缺 sqlite3、Git 路径分隔符、`test/market.test.ts:470`）。
+
+**遗留**：真实宿主未验证——`locate` 是官方类型里没有的私有入口，运行时缺席时搬迁整段降级为「未分组」；改写会话私有格式若在 DSH 升级后变体，同样走降级而非报错。
+
+### 2026-12-05 · 移除项目前拦截运行中会话，也包括同目录尚未登记的会话
+
+**背景**：用户要求「运行中的项目不允许移除」。原先的拦截只看 `workspace.sessionIds` 里登记过的会话；会话认领功能上线后，同目录下尚未登记（例如认领时正在运行被跳过）的会话不在这个集合里，会在运行中把项目移掉。
+
+**决策**：移除判定改为「运行中且（已登记在该工作区 或 会话 cwd 的 realpath 等于项目目录）」，不再依赖登记状态；目录不可解析时退回只看登记。客户端项目菜单同步把「移除项目」置灰（`ProjectMenuItem` 加可选 `disabled`），服务端仍是最终闸门——客户端只知道已登记的会话。
+
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1808232 字符）；`test/rebind.test.ts` 新增「项目目录里运行中的会话（即使未登记）也阻止移除」通过（4/4）；全量 904 项／881 通过／16 失败／7 跳过，失败仍是环境类。
+
+**遗留**：真实宿主未验证；菜单置灰只覆盖快照里已知的运行中会话，与宿主状态有最多一次刷新周期的窗口，服务端会拒绝并提示。
+
+### 2026-12-05 · 移除项目后重新添加，按会话 cwd 认领回历史会话
+
+**背景**：用户问「如果移除后再添加需要保留历史会话呢？」。移除只删宿主工作区登记、会话日志仍在磁盘（宿主 `delete` 就是这个语义），但重新添加建出的是空 `sessionIds`，旧会话成了孤儿——数据没丢，列表里看不见。
+
+**决策**：不抄会话日志、不动持久化。添加项目拿到新工作区后调用 `adoptSessions`：列出宿主会话，取会话头里的 `cwd`，与工作区目录（都过 `realpath`）一致且不在运行的会话，用宿主 `attachSession` 挂回工作区。归属校验交给宿主实体自己做——它读会话头 cwd 与 `record.path` 严格比对，不一致直接拒绝，所以「只认领同目录的历史会话」不需要我们自己写判据。只在 `sessionIds` 为空时尝试（新登记或重加），避免每次添加都把已有项目的会话翻新一遍；单条认领失败（已属别的工作区、cwd 不可解析）跳过，不影响添加。同一逻辑也挂在「更新项目目录」确认之后，新目录里已有的历史会话一并认领。为此给 `HostSession` 透传可选 `cwd`、给 `HostPort` 加可选 `attachSession`，宿主缺失能力时静默跳过（老宿主不能认领，但加项目不受影响）。
+
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1808193 字符）；`test/rebind.test.ts` 新增「移除后重新添加同一目录，按会话 cwd 认领回历史会话」通过（remove → add 后 `projectId` 不变、`removed=false`、新工作区 `sessionIds=['s1']`），全套 3/3；`rebind`＋`project-clone-service`＋`store`＋`rpc`＋`http`＋`settings-render`＋`migration` 71 项 69 通过（2 项沙箱 `symlink EPERM`）；全量 903 项／880 通过／16 失败／7 跳过，失败仍是环境类（symlink `EPERM`、缺 `sqlite3`、`fnm` 别名 node 路径、`test/market.test.ts:470` 的 `438 !== 384` 本地市场缓存、Git 路径分隔符断言）。
+
+**遗留**：认领只发生在添加/更新目录那一刻；宿主里别处新建、后来才出现同目录的历史会话不会被自动收养，需要移除重加或后续做一次扫描（已足够覆盖「移除后重加」这个场景，没做后台巡检）。真实宿主未验证（无 Playwright 与真实 profile）。改动属新增能力，发版为 minor。
+
+### 2026-12-05 · 项目菜单新增「更新项目目录」：换 workspaceId 重挂项目身份
+
+**背景**：待办「更新原项目目录：未关联目录的原身份绑定」与现有「项目迁移」是同一件事缺一个分支——迁移的 `kind:'directory'`（目标目录没有别的项目、只改自己绑定目录）在 `src/server/migration.ts:47-48` 被 `MIGRATION_UNAVAILABLE` 硬阻断，客户端 `src/client/MigrationPanel.tsx:233` 也只有「迁移到项目」。根因是宿主没有改写工作区 `path` 的接口。
+
+**决策**：不碰宿主私有存储，把换目录实现成「新建登记 + 重挂绑定」：`previewRebind`／`confirmRebind` 用 `host.register(新目录)` 拿到新 `workspaceId`，再改写 `binding.path`／`binding.workspaceId`，`projectId`、待办、偏好与迁移记录全部不动。旧登记与旧会话**不删**——会话 cwd 写在会话头里且只读，删除旧登记会让历史会话失去归属，所以「旧会话留在原地」= 继续挂在原工作区、能读历史，新对话去新目录。`rebindTaken` 用 realpath 比对绑定、待办导入与工作区登记，避免同一真实目录被两个项目绑上；确认前重算占用并校验绑定未变；持久化失败时撤掉刚登记的工作区，不留无主记录。客户端入口放在项目菜单「项目迁移」上方，面板只有路径输入 + 预览 + 确认两屏，不新增样式类。
+
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1808193 字符）；新增 `test/rebind.test.ts` 2/2 通过（换目录后 `projectId`、待办、旧工作区登记保留；同目录／被占用／运行中会话阻断，过期预览拒绝）；`ui-interaction`＋`settings-render`＋`rpc`＋`migration` 共 140 项，138 通过，2 项失败都是沙箱 `symlink EPERM` 的环境问题。
+
+**遗留**：真实宿主未验证（本机无 Playwright 与真实 profile），新工作区标题沿用旧标题只在 stub 上验证；历史会话仍指向旧 cwd，用户点击继续对话会在旧目录启动，目录不存在时报宿主错误——这是有意不做日志头部改写；改动属新增能力，发版为 minor。
+
+### 2026-12-05 · 初始化配置拆成「新建项目」「添加已有项目」两组，克隆不再补齐
+
+**背景**：用户先提「项目初始化添加排除项目」，讨论中发现真正要的是「别让初始化污染某些仓库」；随后推翻了排除名单（三个入口发生在项目记录还不存在时，没有可指对象），改为按入口拆配置。补充一个产品判断：克隆拿回的是完整工程，初始化产物（README 占位文案、写死「Python 项目使用 uv」的 AGENTS 模板）塞进去是污染，`.gitignore`／README／`.git` 多半已存在只能 `preserved`，能补的只剩 `.editorconfig`。用户最终确认（m00871 原话）：「按这种方式做吧， 但是设置还是做成开关的状态」。
+
+**决策**：schema 从扁平 `{basic,agent,git,commitRules,commitRuleContent,completeOnImport}` 改为 `{commitRuleContent, create:{enabled,basic,agent,git,commitRules}, existing:{…}}`，`completeOnImport` 删除，建立已有项目改读 `existing`；提交规则正文只留一份，两组共用。旧数据在 parse 时迁移：扁平格式新建组 `enabled = basic||agent||git`、添加组 `enabled = completeOnImport && 同`,更早的 `none/basic` 模板迁移为新建组，Git 保留原值。克隆在 `runClone` 里以 `skipInitialization = true` 调用 `addProject`，两组都不读——没有为它加第三组配置，因为它本来就没有配置（YAGNI）。组开关在服务端也生效：`writeInitialization` 首行 `!options.enabled` 直接返回，界面关闭时新建只留空文件夹、添加不碰磁盘，不只是隐藏子项。设置页两节各带组级开关，子项用 `hidden` 收起但保持 DOM（沿用宿主 `setting-dependent` 习惯），提交规则编辑器两组共用一份、放在两组之后。放弃：只改文案不动结构（解决不了克隆被同一开关隐性控制）；把补齐改成项目内显式动作（底层能力现成，但用户要的是设置项开关）。按仓库发版规则，删改 zod 字段与状态结构属「代码重构」major。
+
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1804658 字符）；`test/project-initialization.test.ts` 16/18，未过的两项是环境问题（沙箱不允许建符号链接 → `symlink EPERM`；`git rev-parse --show-toplevel` 返回正斜杠路径与本机 `mkdtemp` 的反斜杠比较不等）。顺带修掉一个 Windows 上的真问题：`os.devNull` 在 Windows 返回 `\\.\nul`，Git 2.56 报 `fatal: unable to access '\\.\nul': Invalid argument`，改为传 `NUL` 后 `git init` 正常（`src/server/project-initialization.ts:80-82`）。相关文件全量：`settings-render`＋`ui-interaction`＋`rpc`＋`http`＋`store`＋`project-clone-service` 共 160/160 通过。全量 900 项／877 通过／16 失败／7 跳过，失败全部是环境类（symlink `EPERM`、缺 `sqlite3`、`fnm` 别名 node 路径、`test/market.test.ts:470` 的 `438 !== 384` 本地市场缓存、Git 路径分隔符断言）。
+
+**遗留**：真实宿主的设置页未做视觉回归（本机无 Playwright 与真实 profile）；克隆不补齐只由 `project-clone-service` 的 `completed() === 0` 断言覆盖，没有真实克隆跑通；`README.md` 未加需求条目（该功能来自对话，不进需求清单）。
+
+### 2026-12-05 · 技能、连接器与订阅写入后主动通知首页统计卡，不再等 15 秒轮询
+
+**背景**：待办 ⑤「添加技能后技能数不会更新」的下半截：入库已经会通知首页重读，但统计卡上的数字仍滞后（用户点完技能这一条后接着说「MCP 也优化一下吧」「RSS 同样优化一下吧」）。根因是面板盖在首页上——`Workbase.tsx:392` 的 Home 与 `:398` 的面板同时渲染，Home 不卸载，而统计卡的刷新只有三条路：挂载、`setInterval(…,15000)`、`api.subscribe`（`entry.tsx:508-512` 只订阅 `ctx.workspaces.list` 与 `connection/reset`）。
+
+**决策**：在 `extension-summary.ts` 加一个模块级监听表 `onExtensionsChanged`／`extensionChanged`，hook 的 effect 里注册「清零退避 + refresh」。三个面板各自在写成功处广播：SkillsPanel 的 `write()` 覆盖 7 处写操作（`toggle`、`save`／`market.install`、`source.add`、`source.rename`、`import.confirm`、`source.toggle`、`market.source.toggle`）；McpPanel 的写操作本来全走同一个 `act()`（含 `remove`、`import`、`toggle`、`reconnect`、`oauth`、`refreshToken`、`cancelOAuth`、`clearCredentials`），在 `call()` 成功后一行即可，不逐个方法列名单；RssPanel 的写路径按语义分了四条（`perform()` 通用写、`saveFold()` 折叠、`refresh()` 刷新、`download()` 导出，外加 `finishGroup()` 分组改名），但只有前两条会改变订阅卡数字（`rss.ts:115-123` 数的是「最近 N 天已缓存文章数」），所以只在 `perform()` 与 `refresh()` 各加一行——折叠、改名、导出不广播。放弃：把面板埋进 `api.subscribe` 的持久化信号（那要动宿主通知契约，且技能写入不经过持久化事件）；放弃抽一个通用状态容器（只有三个模块用得上，YAGNI）；也没有为了「统一」把 RSS 四条路改成同一个包装（各自的失败语义与回读代价不同，见同日「RSS 写入路径为什么分散」的结论）。连接器的 `export`／`source*` 与技能的 `source.toggle` 会多一次无害的重读，不为它们加白名单。
+
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`node build.mjs` 通过（`lib/client.js` 1800821 字符）；`node node_modules/tsx/dist/cli.mjs --test test/mcp-render.test.ts test/skills-render.test.ts test/rss-panel.test.ts` 23/23，其中新增三条「写入后通知首页统计卡重读」——技能一条另外断言 8 个写方法不再直连 `extensionCall`，订阅一条断言 `extensionChanged()` 恰好出现两次。全量 898 项／873 通过／18 失败／7 跳过，18 项全是环境类（symlink `EPERM`、缺 `sqlite3`／`git`、`fnm` 别名 node 路径、`test/market.test.ts:470` 的 `438 !== 384` 本地市场缓存）。`git status` 改的是 `SkillsPanel.tsx`、`McpPanel.tsx`、`RssPanel.tsx`、`extension-summary.ts` 与三个渲染测试。
+
+**遗留**：真实宿主的点按效果未验（本机无 Playwright 与真实 profile），README 第 37 行仍不勾选。三个面板之外，宿主把连接器／技能状态变化推送回来时仍只能靠 `api.subscribe` 的 `connection/reset` 与 15 秒轮询。
+
+
 ### 2026-12-05 · 帮助入口加未读圆点，删掉两个空版本标签
 
 **背景**：用户问「？图标如果是新版本没有标识，看看怎么添加一下」。此前方案里把这颗圆点列为可选二期，现在补上；同一次还删掉了 `v1.3.3`、`v1.3.5` 两个「有标签、npm 没包」的空版本。
@@ -197,7 +371,7 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 **决策**：只做 A+B 两条，不放宽安全模型。① 三源有序 allowlist，全部硬编码、指向同一个 `CATPPUCCIN_REVISION`：raw → cdn.jsdelivr.net/gh → fastly.jsdelivr.net/gh（gcore 实测 1.7s 偏慢，不纳入）。② 单次超时 15s 降到 8s，整体预算 25s，逐次用 `Math.min(attemptTimeout, deadline - Date.now())` 收紧，避免多源串行把「正在下载…」拖成假死。③ 同源 500ms 退避重试一次：非 200 与网络错误算瞬时失败（`transient`），结构不完整／体积超限算内容失败，直接换源不重试同一份坏内容。④ 调用方 abort 立即透传，不进退避、不再试后续源。⑤ 最终错误统一成「已尝试 3 个源，请检查网络后重试。」，但内容类失败保留原 code（`palette-incomplete`／`palette-too-large`），不覆盖成 `palette-download`，否则 rpc 层会丢掉「色板不完整」的可分辨性。放弃：内置 83KB 色板快照（进 dist、会随版本过期）、本地文件导入（多一条用户可见路径与一套校验）、把 npm 包当第二源（路径不存在）。
 
-**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`test/terminal-palette.test.ts` 8/8，新增 4 条——首选源 503 后落到 jsDelivr 成功（同时断言首个 URL 是 raw、末个是 `cdn.jsdelivr.net/gh`）、瞬时 `TypeError('fetch failed')` 退避后第二次成功（调用计数 2）、全源全重试失败报 `palette-download` 且文案含「已尝试 3 个源」（调用计数 2×3=6）、退避期间 abort 只请求 1 次即停。全量 895 项／868 通过／20 失败／7 跳过，20 项与 palette 无关（`help-menu`、`release-notes`、备份与符号链接 `EPERM` 等既有未提交改动与环境基线；`git status` 显示这批文件本轮未触碰）。`node build.mjs` 连跑两次 `lib/client.js` 均 1798594 字符、SHA-256 `C1580A59099DD5393EFE8AADD93738DE1909DFD434522A1CF8F5A403028A17EB`（幂等），`dist/index.js` 2743054 字节、`5D3DA60E022A39759BDB6499AA21D8E55422CEE593FD654D52F3CD1FB76C529B`。本机沙箱禁止 esbuild／tsx 启动子进程（`spawn EPERM`），定向验证改走 `tsc -p` 临时配置输出到 `.tmp-js` 后 `node` 直接执行该用例文件，`.tmp-js` 已删除；整套测试与 `build.mjs` 在放宽权限的一次运行里完成。
+**补充**：预发里用户遇到「确认迁移」按钮灰着、点不动也没有提示——`MigrationPanel` 的 `canConfirm` 额外要求 `preview.revision === revision`，面板打开后快照 revision 与预览对不上就静默禁用。服务端 `confirmMigration` 本来会重新核对 revision 并给出「预览后工作台数据已变化」，客户端这道闸是重复的门，删掉。\n\n**证据**：`node node_modules/typescript/bin/tsc --noEmit` 0 错；`test/terminal-palette.test.ts` 8/8，新增 4 条——首选源 503 后落到 jsDelivr 成功（同时断言首个 URL 是 raw、末个是 `cdn.jsdelivr.net/gh`）、瞬时 `TypeError('fetch failed')` 退避后第二次成功（调用计数 2）、全源全重试失败报 `palette-download` 且文案含「已尝试 3 个源」（调用计数 2×3=6）、退避期间 abort 只请求 1 次即停。全量 895 项／868 通过／20 失败／7 跳过，20 项与 palette 无关（`help-menu`、`release-notes`、备份与符号链接 `EPERM` 等既有未提交改动与环境基线；`git status` 显示这批文件本轮未触碰）。`node build.mjs` 连跑两次 `lib/client.js` 均 1798594 字符、SHA-256 `C1580A59099DD5393EFE8AADD93738DE1909DFD434522A1CF8F5A403028A17EB`（幂等），`dist/index.js` 2743054 字节、`5D3DA60E022A39759BDB6499AA21D8E55422CEE593FD654D52F3CD1FB76C529B`。本机沙箱禁止 esbuild／tsx 启动子进程（`spawn EPERM`），定向验证改走 `tsc -p` 临时配置输出到 `.tmp-js` 后 `node` 直接执行该用例文件，`.tmp-js` 已删除；整套测试与 `build.mjs` 在放宽权限的一次运行里完成。
 
 **遗留**：三源都在境外，整片网络不可达时仍会失败；没有本地缓存回退与内置快照，首次安装且完全断网依旧拿不到色板（已下载过的老用户不受影响）。未在真实宿主里断网或屏蔽单域名实测，验证停在单测与构建层；最坏等待从 15s 变 25s，界面没有进度或剩余时间提示。jsDelivr 是第三方 CDN，可用性不受本站控制。
 

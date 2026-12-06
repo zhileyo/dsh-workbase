@@ -121,13 +121,19 @@ const LIMIT_BY_ENDPOINT: Record<string, number> = {
   [ASSISTANT_ENDPOINT]: MAX_MESSAGE_REQUEST_BYTES,
   [EXTENSIONS_ENDPOINT]: 3 * 1024 * 1024,
 };
+/** 服务端插件没在运行时宿主只剩 404 传输错误，换成能照着做的说明，别让人对着英文报错重启试运气。 */
+export const MISSING_SERVER = '工作台服务端未加载，请重启 DeepSeek Harness 后重试';
+const missingServer = (message: string) => /^transport failure for \/api\/workbase\/\S+: HTTP 404$/.test(message);
 export function caller(rpc: RpcPort) {
   return async (command: Command, signal?: AbortSignal) => {
     const endpoint = ENDPOINT_BY_OP[command.op] ?? RPC_ENDPOINT;
     const limit = LIMIT_BY_ENDPOINT[endpoint] ?? MAX_RPC_REQUEST_BYTES;
     if (!fitsRequestLimit(command, endpoint, limit)) throw new Error('请求内容超过传输上限，请缩短内容后重试');
-    const result = await rpc.call(RPC_CHANNEL, endpoint, command, signal);
-    if (!result.ok) throw new Error(result.error.message);
+    const result = await rpc.call(RPC_CHANNEL, endpoint, command, signal).catch((error: unknown) => {
+      if (error instanceof Error && missingServer(error.message)) throw new Error(MISSING_SERVER, { cause: error });
+      throw error;
+    });
+    if (!result.ok) throw new Error(missingServer(result.error.message) ? MISSING_SERVER : result.error.message);
     return result.value;
   };
 }
