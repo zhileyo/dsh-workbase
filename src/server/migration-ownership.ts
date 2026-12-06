@@ -1,4 +1,25 @@
-import { WorkbaseError, type HostWorkspace, type State } from '../shared/model.js';
+import { WorkbaseError, type Binding, type HostWorkspace, type State } from '../shared/model.js';
+
+/** 绑定身份三元组：项目、宿主工作区与项目目录同时匹配才算同一关联（迁移身份未解析时为 null）。 */
+export interface BindingTriple { projectId: string | null; workspaceId: string | null; path: string }
+
+// 关联仍有效：三元组一致且未被移除／停用；allowArchived=false 时归档也算失效（迁移端点核验要求未归档）。
+export const isLiveBinding = (binding: Binding, triple: BindingTriple, allowArchived = true) =>
+  binding.projectId === triple.projectId && binding.workspaceId === triple.workspaceId
+  && binding.path === triple.path && !binding.retired && !binding.removed && (allowArchived || !binding.archived);
+
+/** 项目换到新目录后，把会话归属与迁移回执里的旧工作区／旧路径一起换成新的。 */
+export function rebindMigrationState(state: State, binding: Binding, workspaceId: string) {
+  binding.workspaceId = workspaceId;
+  for (const owner of state.sessionOwnership) if (owner.projectId === binding.projectId && owner.path === binding.path)
+    owner.workspaceId = workspaceId;
+  for (const record of state.migrations) {
+    for (const endpoint of [record.source, record.target]) if (endpoint.projectId === binding.projectId && endpoint.path === binding.path)
+      endpoint.workspaceId = workspaceId;
+    for (const item of record.undo?.sessions ?? []) if (item.previous?.projectId === binding.projectId && item.previous.path === binding.path)
+      item.previous.workspaceId = workspaceId;
+  }
+}
 
 /** 完成回执就是源项目的移出状态；撤销同一回执即恢复，旧批次也自动适用。 */
 export function migrationTarget(state: State, projectId: string): string | null {

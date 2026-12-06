@@ -117,6 +117,18 @@ test('真实迁移一次提交，重启后归属、权限、待办和72小时撤
   assert.equal(after.projects.find(p => p.projectId === 'p1')!.sessions[0]!.title, '迁移后编辑');
 });
 
+test('撤销把会话文件与 cwd 搬回源工作区，不只是改归属', async t => {
+  const f = await fixture(t);
+  const p = await preview(f.service);
+  const record = await f.service.confirmMigration(p.token);
+  f.relocated.length = 0;
+  await f.service.undoMigration(record.id);
+  const restored = f.workspaces.find(workspace => workspace.path === f.source && workspace.sessionIds.length)!;
+  assert.deepEqual([...restored.sessionIds].sort(), ['s1', 's2']);
+  assert.deepEqual([...f.relocated].sort(), [`s1:${restored.workspaceId}`, `s2:${restored.workspaceId}`]);
+  assert.deepEqual(f.workspaces.find(workspace => workspace.path === f.source.replace(/source$/, 'target'))?.sessionIds ?? [], ['s3']);
+});
+
 test('持久化失败完整回滚，令牌可重试，重复确认和重启重试不重复迁移', async t => {
   const f = await fixture(t), p = await preview(f.service), before = structuredClone(f.state());
   f.fail(); await assert.rejects(f.service.confirmMigration(p.token), /模拟落盘失败/);

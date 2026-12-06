@@ -7,7 +7,7 @@ import { initialState } from '../src/shared/model.js';
 import type { HostSession } from '../src/shared/model.js';
 import { WorkbaseService } from '../src/server/service.js';
 
-async function fixture(t: { after(fn: () => Promise<void>): void }) {
+async function fixture(t: { after(fn: () => Promise<void>): void }, options: { failSet?: () => boolean } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-rebind-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const old = join(root, 'old'), next = join(root, 'next');
@@ -19,7 +19,10 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   const sessions: HostSession[] = [{ sessionId: 's1', title: '旧会话', updatedAt: 1, archived: false, running: false, cwd: old }];
   const removed: string[] = [];
   const service = new WorkbaseService({
-    get: () => structuredClone(state), set: async value => { state = structuredClone(value); },
+    get: () => structuredClone(state), set: async value => {
+      if (options.failSet?.()) throw new Error('落盘失败');
+      state = structuredClone(value);
+    },
   }, {
     workspaces: async () => structuredClone(workspaces),
     sessions: async () => structuredClone(sessions),
@@ -141,6 +144,31 @@ test('移除后重新添加同一目录，按会话 cwd 认领回历史会话', 
   assert.notEqual(binding.workspaceId, 'w1');
   const restored = f.workspaces.find(item => item.workspaceId === binding.workspaceId)!;
   assert.deepEqual(restored.sessionIds, ['s1']);
+});
+
+test('换目录后会话归属跟着换到新目录，工作区关联仍然有效', async t => {
+  const f = await fixture(t);
+  f.state().sessionOwnership.push({ sessionId: 's1', projectId: 'p1', workspaceId: 'w1', path: f.old });
+  const preview = await f.service.previewRebind({ projectId: 'p1', directory: f.next }, new AbortController().signal);
+  const result = await f.service.confirmRebind(preview.token);
+  const owner = f.state().sessionOwnership.find(item => item.sessionId === 's1')!;
+  assert.equal(owner.path, preview.to);
+  assert.equal(owner.workspaceId, result.workspaceId);
+  assert.equal(f.service.workspaceForSession('s1'), result.workspaceId, '旧路径留在归属里会让关联永远失效');
+});
+
+test('落盘失败时把已搬的会话搬回原工作区，项目文件也搬回', async t => {
+  const f = await fixture(t, { failSet: () => true });
+  f.state().sessionOwnership.push({ sessionId: 's1', projectId: 'p1', workspaceId: 'w1', path: f.old });
+  await writeFile(join(f.old, 'README.md'), '# 项目');
+  const preview = await f.service.previewRebind({ projectId: 'p1', directory: f.next }, new AbortController().signal);
+  await assert.rejects(f.service.confirmRebind(preview.token), /落盘失败/);
+  const binding = f.state().bindings.find(item => item.projectId === 'p1')!;
+  assert.equal(binding.path, f.old);
+  assert.equal(binding.workspaceId, 'w1');
+  assert.deepEqual(f.workspaces.find(item => item.workspaceId === 'w1')!.sessionIds, ['s1'], '会话要回到原工作区');
+  assert.equal(await readFile(join(f.old, 'README.md'), 'utf8'), '# 项目', '项目文件留在原目录');
+  assert.deepEqual(await readdir(f.next), []);
 });
 
 test('启动自愈：宿主登记丢失时按项目目录补登记，把会话挂回新工作区', async t => {
