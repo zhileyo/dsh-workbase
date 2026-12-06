@@ -58,11 +58,11 @@ export const RebindDirectory = forwardRef<RebindHandle, {
         disabled={busy} autoFocus required describedBy={error ? errorId : undefined}/>
     </div>
     <section aria-label="迁移预览">
-      <p className="dialog-description">把「{project.title}」迁移到新目录。项目名称、待办和设置不变；项目文件与历史会话一起搬过去，原目录会清空。</p>
-      {preview && <p className="dialog-description">原目录：{preview.from}</p>}
-      {preview && <p className="dialog-description">新目录：{preview.to}</p>}
+      <p className="dialog-description">{`把「${project.title}」迁移到新目录。项目名称、待办和设置不变；项目文件与历史会话一起搬过去，原目录会清空。`}</p>
+      {preview && <p className="dialog-description">{`原目录：${preview.from}`}</p>}
+      {preview && <p className="dialog-description">{`新目录：${preview.to}`}</p>}
       {preview?.create && <p className="dialog-description">新目录不存在，确认后新建并把项目文件搬进去。</p>}
-      {preview && <p className="dialog-description">{preview.todos} 项未完成待办保留；{preview.sessions} 条历史会话将搬到新目录。</p>}
+      {preview && <p className="dialog-description">{`${preview.todos} 项未完成待办保留；${preview.sessions} 条历史会话将搬到新目录。`}</p>}
       {preview && preview.blockers.length > 0 && <div className="wb-warning" role="alert"><Icon name="alert"/><span>{preview.blockers.join('；')}</span></div>}
     </section>
     {error && <p id={errorId} role="alert" className="wb-warning">{error}</p>}

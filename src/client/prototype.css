@@ -1338,7 +1338,7 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .menu .menu-caret svg{width:14px;height:14px}
 :scope .menu>button[aria-expanded=true] .menu-caret{transform:rotate(90deg)}
 :scope .menu>.menu-sub{display:flex;flex-direction:column;gap:1px;margin:2px 0 4px;padding-left:18px}
-:scope .menu>.menu-sub>button{display:flex;align-items:center;width:100%;min-width:0;height:32px;min-height:32px;padding:0 12px;border-radius:6px;font-size:13px;font-weight:450;line-height:20px;white-space:nowrap;color:var(--text)}
+:scope .menu>.menu-sub>button{display:flex;align-items:center;width:100%;min-width:0;height:36px;min-height:36px;padding:0 12px;border-radius:6px;font-size:13px;font-weight:450;line-height:20px;white-space:nowrap;color:var(--text)}
 :scope .menu>.menu-sub>button:not(:disabled):hover,:scope .menu>.menu-sub>button:not(:disabled):focus-visible{background:var(--hover)}
 :scope .menu>.menu-sub>button:focus-visible{outline:1px solid var(--focus-tone);outline-offset:-1px}
 :scope .menu.fields-menu{width:224px;padding:6px}

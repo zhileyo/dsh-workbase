@@ -2164,6 +2164,89 @@ https://github.com/用户名/仓库.git 或 git@主机:路径|https://github.com
 当前|Current
 这一版还没有写更新说明。|No release notes for this version yet.
 工作台服务端未加载，请重启 DeepSeek Harness 后重试|Workbase server is not loaded. Restart DeepSeek Harness and try again.
+搬移失败|Move failed
+不初始化时不能启用 Git|Git cannot be enabled without initialization
+读不到会话记录|Cannot read the session record
+读不到会话文件|Cannot read the session file
+更新目录持久化校验失败|Persisting the updated directory failed
+更新目录的预览已失效，请重新选择目录|The directory update preview expired. Select the directory again.
+回退未搬走会话的归属时持久化校验失败|Persisting the rolled-back session ownership failed
+会话不存在或已被删除|The session does not exist or was deleted
+会话交接失败|Session handoff failed
+会话路径不可用|The session path is unavailable
+会话没有目录信息|The session has no directory information
+会话文件不可用|The session file is unavailable
+会话移动持久化校验失败|Persisting the session move failed
+会话已移到目标项目|Session moved to the target project
+会话正在运行|The session is running
+检查迁移内容失败，请重试|Checking the migration content failed. Try again.
+目标工作区不可用|The target workspace is unavailable
+目标路径不是目录|The target path is not a directory
+目标目录不能位于原目录内|The target directory cannot be inside the source directory
+目标目录不是空的，不能迁入项目文件|The target directory is not empty; project files cannot be moved into it
+目标目录的上级目录不存在|The parent of the target directory does not exist
+目标目录登记结果与所选目录不一致，请重新选择|The registered target directory does not match the one selected. Select again.
+目标目录已被其他项目使用|The target directory is already used by another project
+目标目录已被其他项目使用，请重新预览|The target directory is already used by another project. Preview again.
+目标目录已有同名会话|The target directory already has a session with the same name
+目标项目已归档，请先恢复再移动会话|The target project is archived; restore it before moving sessions
+目标项目与原项目相同|The target project is the same as the source project
+宿主未提供工作区登记与移除能力|The host cannot register or remove workspaces
+宿主未提供会话搬迁能力|The host cannot relocate sessions
+宿主未提供会话索引|The host exposes no session index
+无法创建目标目录|Cannot create the target directory
+无法改写会话文件|Cannot rewrite the session file
+项目不存在或关联已失效|The project does not exist or its binding expired
+项目关联的工作区已不存在，请移除后重新添加|The project workspace no longer exists; remove and add the project again
+项目关联已变化，请重新预览|The project binding changed. Preview again.
+项目文件搬移失败，已还原|Moving project files failed; changes were restored
+项目文件搬移失败，有 {p0} 个条目没能搬回原目录：{p1}|Moving project files failed; {p0} entries could not be moved back: {p1}
+项目已从宿主移除|The project was removed from the host
+项目已归档，请恢复后再更新目录|The project is archived; restore it before updating the directory
+写入的会话文件为空|The written session file is empty
+移动到|Move to
+预览已过期，请重新选择目录|The preview expired. Select the directory again.
+源项目有运行中的会话，停止后再迁移|The source project has running sessions; stop them before migrating
+运行中的会话不能换项目，请先停止运行|A running session cannot change projects; stop it first
+子代理会话不能迁移|Subagent sessions cannot be migrated
+新建项目：项目基础文件|New project: project basics
+新建项目：Agent 协作规范|New project: agent conventions
+新建项目：生成提交规则|New project: commit rules
+新建项目：Git 初始化|New project: Git initialization
+已有项目：项目基础文件|Existing project: project basics
+已有项目：Agent 协作规范|Existing project: agent conventions
+已有项目：生成提交规则|Existing project: commit rules
+已有项目：Git 初始化|Existing project: Git initialization
+创建新项目时生成初始化内容|Generate initialization content when creating a project
+关闭时只创建空文件夹。|When off, only an empty folder is created.
+Agent 协作规范|Agent conventions
+Git 初始化|Git initialization
+新建项目与添加已有项目各用一组配置；克隆远程仓库不补齐初始化内容。|Creating and adding projects each use their own settings; cloning a repository does not add initialization content.
+生成 README.md 和 .editorconfig。|Creates README.md and .editorconfig.
+生成 AGENTS.md 和 .agents/notes/dev-log.md。|Creates AGENTS.md and .agents/notes/dev-log.md.
+写入 .agents/rules/git-commit-message.md，并在 AGENTS.md 中引用。|Writes .agents/rules/git-commit-message.md and references it from AGENTS.md.
+创建 main 分支空仓库和 .gitignore，不自动提交。|Creates an empty repository on main with .gitignore; does not commit.
+默认关闭；只补缺失文件，保留已有内容和 Git 仓库；克隆远程仓库不补齐。|Off by default; only missing files are added, existing content and the Git repository are kept; cloning is not filled in.
+补齐 README.md 和 .editorconfig。|Adds README.md and .editorconfig.
+补齐 AGENTS.md 和 .agents/notes/dev-log.md。|Adds AGENTS.md and .agents/notes/dev-log.md.
+补齐 .agents/rules/git-commit-message.md，并在 AGENTS.md 中引用。|Adds .agents/rules/git-commit-message.md and references it from AGENTS.md.
+补建 main 分支空仓库和 .gitignore，不自动提交。|Creates the missing empty repository on main with .gitignore; does not commit.
+新目录不存在，确认后新建并把项目文件搬进去。|The new directory does not exist; confirm to create it and move the project files in.
+原目录：{p0}|Source directory: {p0}
+新目录：{p0}|New directory: {p0}
+把「{p0}」迁移到新目录。项目名称、待办和设置不变；项目文件与历史会话一起搬过去，原目录会清空。|Move “{p0}” to a new directory. The name, tasks and settings stay; project files and past sessions move along, and the original directory is emptied.
+{p0} 项未完成待办保留；{p1} 条历史会话将搬到新目录。|{p0} unfinished tasks are kept; {p1} past sessions will move to the new directory.
+新的项目目录|New project directory
+取消选择|Cancel selection
+迁移失败，请重试|Migration failed. Try again.
+已归档 {p0} 条会话|Archived {p0} sessions
+归档所选（{p0}）|Archive selected ({p0})
+有 {p0} 条会话归档失败，其余已归档|Archiving {p0} sessions failed; the rest were archived
+有 {p0} 条会话归档失败，其余已归档；失败的仍保留在选择中|Archiving {p0} sessions failed; the rest were archived, and the failed ones stay selected
+选择会话：{p0}|Select session: {p0}
+选择会话|Select session
+迁移到新目录|Move to a new directory
+更新项目目录|Update project directory
 `.trim().split('\n').map(line => {
   const divider = line.indexOf('|');
   return [line.slice(0, divider), line.slice(divider + 1)];

@@ -72,7 +72,8 @@ export interface GroupedInitialization {
 }
 
 const hasFiles = (group: Omit<InitializationGroup, 'enabled'>) => group.basic || group.agent || group.git;
-const usesRules = (group: InitializationGroup) => group.enabled && group.agent && group.commitRules;
+/** 这一组是否真的会写提交规则正文；设置页展示规则编辑框与 schema 校验都用它。 */
+export const usesRules = (group: InitializationGroup) => group.enabled && group.agent && group.commitRules;
 const normalizeContent = (content: string) =>
   content === legacyDefaultCommitRuleContent ? DEFAULT_COMMIT_RULE_CONTENT : content;
 const groupOf = (flags: Omit<InitializationGroup, 'enabled'>, enabled: boolean): InitializationGroup => ({ enabled, ...flags });

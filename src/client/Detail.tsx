@@ -81,8 +81,9 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
     void run(async () => {
       const failed: string[] = [];
       for (const id of ids) await api.archiveSession(id, true).catch(() => failed.push(id));
-      setPicked(new Set());
-      if (failed.length) throw new Error(`有 ${failed.length} 条会话归档失败，其余已归档`);
+      // 成功的移出选择；失败的留着，用户可以直接重试，不用重新勾一遍。
+      setPicked(new Set(failed));
+      if (failed.length) throw new Error(`有 ${failed.length} 条会话归档失败，其余已归档；失败的仍保留在选择中`);
     }, `已归档 ${ids.length} 条会话`);
   };
   const toggle = async (todo: Todo) => {
@@ -154,7 +155,7 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
         <div className="wb-panel-toolbar session-tools"><Tabs label="会话范围" value={prefs.sessionFilter} options={[{ value: 'active', label: '活跃' }, { value: 'archived', label: '归档' }, { value: 'favorite', label: '收藏' }]} disabled={busy} onChange={sessionFilter => void setPrefs({ sessionFilter })}/>
           <button type="button" className="wb-new new-session" disabled={busy || !p.available || p.archived} onClick={() => void run(() => api.newSession(p.workspaceId), '')}><Icon name="plus"/>新建会话</button>
           {picked.size > 0 && <>
-            <button type="button" className="wb-new batch-archive" disabled={busy || !pickedIds.length} onClick={archivePicked}>归档所选（{pickedIds.length}）</button>
+            <button type="button" className="wb-new batch-archive" disabled={busy || !pickedIds.length} onClick={archivePicked}>{`归档所选（${pickedIds.length}）`}</button>
             <button type="button" className="wb-new" disabled={busy} onClick={() => setPicked(new Set())}>取消选择</button>
           </>}</div>
         <div className="wb-session-results detail-scroll" ref={sessionList} onScroll={e => { saved.sessions = e.currentTarget.scrollTop; }}>
