@@ -38,6 +38,14 @@ const rememberSummary = (api: ClientPort, module: ExtensionModule, days: number,
 const confirmedCount = (state: SummaryState | undefined) => state?.status === 'ready' && state.value.count !== null ? state.value : undefined;
 /** 统计卡覆盖的扩展模块集合：缓存播种与轮询都从这一份清单取，新增模块改这里即可。 */
 const SUMMARY_MODULES = ['skills', 'mcp', 'rss'] as const satisfies readonly ExtensionModule[];
+// 管理面板盖在首页上写入技能／连接器／订阅时，首页不会重挂载，只靠 15 秒轮询会让卡片数字滞后。
+// 面板写完调一次 extensionChanged()，统计卡立即重读。
+const changeListeners = new Set<() => void>();
+export const onExtensionsChanged = (listener: () => void) => {
+  changeListeners.add(listener);
+  return () => { changeListeners.delete(listener); };
+};
+export const extensionChanged = () => { for (const listener of changeListeners) listener(); };
 export function useExtensionSummaries(api: ClientPort, enabled: Record<ExtensionModule, boolean>, days: number) {
   const [values, setValues] = useState<Partial<Record<ExtensionModule, SummaryState>>>(() => {
     const seeded: Partial<Record<ExtensionModule, SummaryState>> = {};
@@ -104,8 +112,9 @@ export function useExtensionSummaries(api: ClientPort, enabled: Record<Extension
     refresh();
     const timer = setInterval(() => { retries = 0; refresh(); }, 15000);
     const unsubscribe = api.subscribe(() => { retries = 0; refresh(); });
+    const stopChanges = onExtensionsChanged(() => { retries = 0; refresh(); });
     return () => {
-      controller.abort(); clearInterval(timer); unsubscribe();
+      controller.abort(); clearInterval(timer); unsubscribe(); stopChanges();
       if (retryTimer !== undefined) { clearTimeout(retryTimer); retryTimer = undefined; }
     };
   }, [api, enabled.skills, enabled.mcp, enabled.rss, days]);

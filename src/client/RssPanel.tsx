@@ -5,6 +5,7 @@ import { Icon, IconButton, Modal, ModalFlow, Picker, FormField, usePanelSnapshot
 import { RssMenu, type RssMenuItem } from './rss-menu.js';
 import { rssReadingMarkdown } from './rss-reading.js';
 import { downloadBlob, restorePanelFocus } from './panel-utils.js';
+import { extensionChanged } from './extension-summary.js';
 import { nextTabIndex } from './roving.js';
 import { errorText, languageTag, statusText, t } from './i18n.js';
 import type { Project } from '../shared/model.js';
@@ -376,6 +377,8 @@ export function RssPanel({ api, onClose, memory, navigation: overviewNavigation,
     writeBusy.current = true; setBusy(true); setError('');
     try {
       const value = await extensionCall<unknown>(api, 'rss', method, input);
+      // 面板盖在首页上，首页不重挂载；订阅增删改与导入会改变订阅卡的文章数，写完通知统计卡重读。
+      extensionChanged();
       if (!alive.current) throw new Error('RSS 面板已关闭');
       if (method === 'feed.remove') { setUndo(items => [...items, value as { token: string; name: string; expiresAt: number }]); setDetail(null); }
       const messages: Record<string, string> = {
@@ -409,6 +412,8 @@ export function RssPanel({ api, onClose, memory, navigation: overviewNavigation,
     setRefreshRequests(value => value + 1);
     try {
       const value = await extensionCall<RssRefreshResult>(api, 'rss', 'refresh', input);
+      // 刷新会拉进新文章，订阅卡数字随之变化；不广播就只能等下一轮 15 秒轮询。
+      extensionChanged();
       if (alive.current) { notify?.(t(`刷新完成 ${value.succeeded} · 失败 ${value.failed} · 取消 ${value.cancelled}`), value.failed || value.cancelled ? 'info' : 'success'); await load(); }
     } catch (e) { if (alive.current) setError(failure(e)); }
     finally { if (alive.current) setRefreshRequests(value => value - 1); }

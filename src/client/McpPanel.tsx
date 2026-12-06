@@ -7,6 +7,7 @@ import { Icon, IconButton, Menu, Modal, ModalFlow, Picker, FormField, preventIme
 import { t, errorText, statusText } from './i18n.js';
 import { ScopePicker } from './ScopePicker.js';
 import { apiScopedMap, downloadBlob, usePanelAction } from './panel-utils.js';
+import { extensionChanged } from './extension-summary.js';
 import { nextTabIndex } from './roving.js';
 import { toScope, toScopeValues, type ScopeValue } from './scope-values.js';
 
@@ -170,6 +171,8 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
     await panelAction(async () => {
       const value = await call(method, input);
       committed = true;
+      // 面板盖在首页上，首页不重挂载；写完通知统计卡重读，不然连接器数字要等下一轮 15 秒轮询。
+      extensionChanged();
       if (mounted.current) {
         const messages: Record<string, string> = {
           save: '连接器配置已保存', export: '连接器配置导出已发起', sourceSave: '市场来源已保存',

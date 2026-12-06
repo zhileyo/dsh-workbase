@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -17,6 +18,15 @@ test('RSS统计短文案在中英文下按完整模板翻译', () => {
   } finally { setLanguage('zh'); }
 });
 
+const panelSource = readFileSync(new URL('../src/client/RssPanel.tsx', import.meta.url), 'utf8');
+test('RSS 订阅写入与刷新后通知首页统计卡重读，不等下一轮 15 秒轮询', () => {
+  assert.match(panelSource, /import \{ extensionChanged \} from '\.\/extension-summary\.js';/);
+  // 只有改变订阅卡数字的两条路径要广播：扩展写（增删改订阅、import、move）与刷新（拉进新文章）。
+  // 折叠、分组改名、OPML 导出不改变「最近 N 天缓存文章数」，不广播。
+  assert.match(panelSource, /const value = await extensionCall<unknown>\(api, 'rss', method, input\);\s*\n\s*[^\n]*\n\s*extensionChanged\(\);/);
+  assert.match(panelSource, /const value = await extensionCall<RssRefreshResult>\(api, 'rss', 'refresh', input\);\s*\n\s*[^\n]*\n\s*extensionChanged\(\);/);
+  assert.equal(panelSource.match(/extensionChanged\(\)/g)?.length, 2);
+});
 const snapshot: RssSnapshot = {
   revision: 1, refreshing: [], recommendations: [],
   summary: { total: 1, failed: 0, enabled: 0, articles: 1, checkedAt: null },

@@ -14,6 +14,7 @@ function SkillScopePicker({ projects, values, onChange, disabled }: {
   return <ScopePicker projects={projects} values={values} onChange={onChange} disabled={disabled ?? false} describedBy="skills-form-error"/>;
 }
 import { apiScopedMap, downloadBlob, usePanelAction } from './panel-utils.js';
+import { extensionChanged } from './extension-summary.js';
 import { nextTabIndex } from './roving.js';
 import { toScope, toScopeValues } from './scope-values.js';
 
@@ -90,6 +91,12 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
   const refresh = async (method = 'scan') => {
     const value = await extensionCall<SkillsSnapshot>(api, 'skills', method, method === 'market.load' ? { query: search } : undefined);
     if (mounted.current) setSnapshot(value);
+    return value;
+  };
+  // 写入成功后通知首页统计卡重读：面板盖在首页上，首页不会重挂载，不通知就只能等下一轮 15 秒轮询。
+  const write = async <T,>(method: string, input?: unknown): Promise<T> => {
+    const value = await extensionCall<T>(api, 'skills', method, input);
+    extensionChanged();
     return value;
   };
   useEffect(() => {
@@ -248,7 +255,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
   const readOnly = (row: SkillRecord) => row.owner !== 'workbase' || row.projectIds.some(id =>
     !projects.some(project => project.projectId === id && project.available && !project.archived));
   const toggle = (row: SkillRecord, enabled: boolean) => void run(async () => {
-    const receipt = await extensionCall<SkillReceipt>(api, 'skills', 'toggle', { id: row.id, enabled });
+    const receipt = await write<SkillReceipt>('toggle', { id: row.id, enabled });
     notify?.(statusText(receipt.message), receipt.effective === 'effective' || receipt.effective === 'disabled' ? 'success' : 'info'); await refresh('snapshot');
   });
   const save = () => {
@@ -262,7 +269,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
       // 保存被拒时用户要留在详情里修改，错误内联在表单错误区（草稿保留）；落盘后的刷新失败仍走 run 的 Toast 回执。
       let receipt: SkillReceipt;
       try {
-        receipt = await extensionCall<SkillReceipt>(api, 'skills', detail?.kind === 'market' ? 'market.install' : 'save', {
+        receipt = await write<SkillReceipt>(detail?.kind === 'market' ? 'market.install' : 'save', {
           ...draft, sourceId: draft.scope === 'global' ? draft.sourceId || defaultSource : 'project',
           ...(detail?.row ? { id: detail.row.id, version: detail.row.version } : {}),
           ...(detail?.kind === 'market' ? { marketId: detail.candidate!.id } : {}),
@@ -279,7 +286,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
   };
   const addPath = () => void run(async () => {
     const path = await api.pickDirectory(); if (!path) return;
-    const value = await extensionCall<{ source: SkillSource; duplicate: boolean; snapshot: SkillsSnapshot }>(api, 'skills', 'source.add', { path });
+    const value = await write<{ source: SkillSource; duplicate: boolean; snapshot: SkillsSnapshot }>('source.add', { path });
     setSnapshot(value.snapshot);
     notify?.(value.duplicate ? '路径已存在，原有来源已保留' : '技能来源已添加', value.duplicate ? 'info' : 'success');
     if (!value.duplicate) setRename({ id: value.source.id, name: value.source.name, error: '' });
@@ -289,7 +296,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
     if (!value.name.trim() || value.name.length > 80) { setRename({ ...value, error: '名称须为 1–80 字符' }); return; }
     if (lock.current) return;
     void run(async () => {
-      try { setSnapshot(await extensionCall<SkillsSnapshot>(api, 'skills', 'source.rename', { id: value.id, name: value.name })); setRename(undefined); notify?.('来源名称已更新', 'success'); }
+      try { setSnapshot(await write<SkillsSnapshot>('source.rename', { id: value.id, name: value.name })); setRename(undefined); notify?.('来源名称已更新', 'success'); }
       // 原位改名失败时焦点仍在输入框，错误贴着名称显示（与 RSS 分组改名一致），不转投 Toast。
       catch (err) { setRename({ ...value, error: errorText(err) }); }
     });
@@ -324,7 +331,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
     setSelected(rows.filter(row => !row.duplicate && !row.issue).map(row => row.name)); setUploadError('');
   }, true);
   const upload = () => void run(async () => {
-    const result = await extensionCall<{ receipts: SkillReceipt[]; skipped: string[]; error?: string; snapshot: SkillsSnapshot }>(api, 'skills', 'import.confirm', {
+    const result = await write<{ receipts: SkillReceipt[]; skipped: string[]; error?: string; snapshot: SkillsSnapshot }>('import.confirm', {
       ...(previewMode === 'file' ? { text: uploadText } : previewMode === 'directory' ? { fromSourceId: uploadSource } : { token: importToken }),
       names: selected, ...toScope(uploadScope),
     });
@@ -455,7 +462,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
               </div><p title={source.path}>{source.path}</p>{rename?.id === source.id && rename.error && <p id={`skills-source-error-${source.id}`} className="integration-source-error" role="alert">{rename.error}</p>}
               </div><div className="integration-record-actions"><label className="integration-card-toggle"><input type="checkbox" role="switch" className="integration-card-switch"
                 aria-label={`启用 ${source.name}`} disabled={busy} checked={source.enabled} onChange={event => {
-                  const enabled = event.target.checked; void run(async () => { setSnapshot(await extensionCall<SkillsSnapshot>(api, 'skills', 'source.toggle', { id: source.id, enabled })); notify?.('技能来源设置已保存', 'success'); });
+                  const enabled = event.target.checked; void run(async () => { setSnapshot(await write<SkillsSnapshot>('source.toggle', { id: source.id, enabled })); notify?.('技能来源设置已保存', 'success'); });
                 }}/></label></div>
             </article>) : tab === 'market' ? market.map(card) : skills.map(card)}
             {tab === 'market' && marketAppending && <p className="integration-status-line integration-pagination" role="status">正在加载更多技能</p>}
@@ -500,7 +507,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
                     <p>{source.name === 'SkillHub' ? '评分排序 · 每页 24 条' : '下载榜单 · 每页 10 条'}</p>{source.enabled && source.issue && <p className="integration-form-error" role="status">{translatedError(source.issue)}</p>}</div>
                   <div className="integration-record-actions"><label className="integration-card-toggle"><input type="checkbox" role="switch" className="integration-card-switch" aria-label={`启用 ${source.name}`}
                     disabled={busy} checked={source.enabled} onChange={event => {
-                      const enabled = event.target.checked; void run(async () => { setSnapshot(await extensionCall<SkillsSnapshot>(api, 'skills', 'market.source.toggle', { id: source.id, enabled })); notify?.('市场来源设置已保存', 'success'); }, true);
+                      const enabled = event.target.checked; void run(async () => { setSnapshot(await write<SkillsSnapshot>('market.source.toggle', { id: source.id, enabled })); notify?.('市场来源设置已保存', 'success'); }, true);
                     }}/></label></div></article>)}</section></>
               : detail.kind === 'add' && addTab === 'upload' ? <>
                 <h3>上传技能</h3><p className="integration-caption">选择 SKILL.md 或技能 JSON，检查内容后安装到全局或多个项目。</p>

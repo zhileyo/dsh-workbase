@@ -19,6 +19,13 @@ test('连接器面板所有原型职责类均有实际样式，不自造开关�
   assert.doesNotMatch(panel, /integration-(switch|tabs|search|detail-content|add")/);
 });
 
+test('连接器写入后通知首页统计卡重读，不等下一轮 15 秒轮询', () => {
+  assert.match(panel, /import \{ extensionChanged \} from '\.\/extension-summary\.js';/);
+  assert.match(panel, /const value = await call\(method, input\);\s*\n\s*committed = true;\s*\n\s*[^\n]*\n\s*extensionChanged\(\);/);
+  // 增删连接、导入、启停、授权与凭据清理都走 act()；读路径（snapshot／previewImport／market）不广播。
+  for (const method of ['save', 'remove', 'import', 'toggle', 'reconnect', 'oauth', 'refreshToken', 'cancelOAuth', 'clearCredentials'])
+    assert.match(panel, new RegExp(`act\\([^)]*'${method}'`), `${method} 未走 act，统计卡不会刷新`);
+});
 test('连接器来源空态使用 integration-empty 兜底图，不再是无图标的一行提示', () => {
   assert.match(panel, /className="integration-empty"><Icon name="plug"\/><strong>暂无数据源<\/strong>/);
   assert.doesNotMatch(panel, /integration-help">暂无数据源/);

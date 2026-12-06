@@ -30,6 +30,13 @@ test('技能多选全局与项目双向互斥，空项目不能提交', () => {
   assert.match(scope, /ResizeObserver/);
   assert.match(scope, /while \(count > 0\)/);
 });
+test('技能写入后通知首页统计卡重读，不等下一轮 15 秒轮询', () => {
+  const summary = readFileSync(new URL('../src/client/extension-summary.ts', import.meta.url), 'utf8');
+  assert.match(summary, /onExtensionsChanged\(\(\) => \{ retries = 0; refresh\(\); \}\)/);
+  assert.match(panel, /extensionChanged\(\)/);
+  for (const method of ['toggle', 'save', 'market.install', 'source.add', 'source.rename', 'import.confirm', 'source.toggle', 'market.source.toggle'])
+    assert.ok(!panel.includes(`api, 'skills', '${method}'`), `${method} 仍是直接 extensionCall，未通知统计卡`);
+});
 test('技能页签、上传过期读取、来源输入法与读屏关联保留', () => {
   assert.match(panel, /aria-controls="skills-page"/);
   assert.match(panel, /id="skills-page"/);
