@@ -32,28 +32,85 @@ export const DEFAULT_COMMIT_RULE_CONTENT = legacyDefaultCommitRuleContent.replac
   /^---\nalwaysApply: true\nscene: git_message\n---\n\n/, '',
 );
 
-const groupedInitializationSchema = z.object({
+/** 单个入口的文件选择：enabled 是该入口的总开关，其余是要写入的文件组。 */
+const groupSchema = z.object({
+  enabled: z.boolean(),
+  basic: z.boolean(),
+  agent: z.boolean(),
+  git: z.boolean(),
+  commitRules: z.boolean(),
+}).strict();
+
+/** 旧扁平格式：一套文件选择，外加「添加已有项目时补齐」开关。 */
+const flatInitializationSchema = z.object({
   basic: z.boolean(),
   agent: z.boolean(),
   git: z.boolean(),
   commitRules: z.boolean(),
   commitRuleContent: z.string().max(10000),
   completeOnImport: z.boolean().default(false),
-}).strict().refine(value => !value.agent || !value.commitRules || !!value.commitRuleContent.trim(), '请填写提交规则内容')
-  .transform(value => value.commitRuleContent === legacyDefaultCommitRuleContent
-    ? { ...value, commitRuleContent: DEFAULT_COMMIT_RULE_CONTENT } : value);
+}).strict();
+
+/** 更早的模板格式。 */
 const legacyInitializationSchema = z.object({
   template: z.enum(['none', 'basic']),
   git: z.boolean(),
-}).strict().refine(value => value.template !== 'none' || !value.git, '不初始化时不能启用 Git')
-  .transform(value => ({
-    basic: value.template === 'basic', agent: value.template === 'basic', git: value.git,
-    commitRules: true, commitRuleContent: DEFAULT_COMMIT_RULE_CONTENT, completeOnImport: false,
-  }));
-export const projectInitializationSchema = z.union([groupedInitializationSchema, legacyInitializationSchema]);
+}).strict().refine(value => value.template !== 'none' || !value.git, '不初始化时不能启用 Git');
+
+/** 现行格式：新建项目与添加已有项目各用一组配置，提交规则正文两组共用一份。 */
+const currentInitializationSchema = z.object({
+  commitRuleContent: z.string().max(10000),
+  create: groupSchema,
+  existing: groupSchema,
+}).strict();
+
+export type InitializationGroup = z.infer<typeof groupSchema>;
+export interface GroupedInitialization {
+  commitRuleContent: string;
+  create: InitializationGroup;
+  existing: InitializationGroup;
+}
+
+const hasFiles = (group: Omit<InitializationGroup, 'enabled'>) => group.basic || group.agent || group.git;
+const usesRules = (group: InitializationGroup) => group.enabled && group.agent && group.commitRules;
+const normalizeContent = (content: string) =>
+  content === legacyDefaultCommitRuleContent ? DEFAULT_COMMIT_RULE_CONTENT : content;
+const groupOf = (flags: Omit<InitializationGroup, 'enabled'>, enabled: boolean): InitializationGroup => ({ enabled, ...flags });
+
+export const projectInitializationSchema = z.union([
+  currentInitializationSchema, flatInitializationSchema, legacyInitializationSchema,
+]).transform((value): GroupedInitialization => {
+  if ('create' in value) return { ...value, commitRuleContent: normalizeContent(value.commitRuleContent) };
+  if ('basic' in value) {
+    const flags = { basic: value.basic, agent: value.agent, git: value.git, commitRules: value.commitRules };
+    return {
+      commitRuleContent: normalizeContent(value.commitRuleContent),
+      create: groupOf(flags, hasFiles(flags)),
+      existing: groupOf(flags, value.completeOnImport && hasFiles(flags)),
+    };
+  }
+  const flags = { basic: value.template === 'basic', agent: value.template === 'basic', git: value.git, commitRules: true };
+  return {
+    commitRuleContent: DEFAULT_COMMIT_RULE_CONTENT,
+    create: groupOf(flags, hasFiles(flags)),
+    existing: groupOf(flags, false),
+  };
+}).refine(value => (!usesRules(value.create) && !usesRules(value.existing)) || !!value.commitRuleContent.trim(),
+  '请填写提交规则内容');
+
 export type ProjectInitialization = z.infer<typeof projectInitializationSchema>;
 export type ProjectInitializationInput = z.input<typeof projectInitializationSchema>;
 export interface ProjectInitializationResult { created: string[]; preserved: string[] }
+
+/** 初始化写入实际读取的字段，与入口无关；enabled 为假时整组不写盘。 */
+export type ProjectFileOptions = InitializationGroup & { commitRuleContent: string };
+
+export const groupFileOptions = (group: InitializationGroup, commitRuleContent: string): ProjectFileOptions => ({
+  ...group, commitRuleContent,
+});
+
 export const defaultProjectInitialization = (): ProjectInitialization => ({
-  basic: false, agent: false, git: false, commitRules: true, commitRuleContent: DEFAULT_COMMIT_RULE_CONTENT, completeOnImport: false,
+  commitRuleContent: DEFAULT_COMMIT_RULE_CONTENT,
+  create: groupOf({ basic: false, agent: false, git: false, commitRules: true }, false),
+  existing: groupOf({ basic: false, agent: false, git: false, commitRules: true }, false),
 });

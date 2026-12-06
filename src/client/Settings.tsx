@@ -4,7 +4,7 @@ import type { Preferences, Snapshot } from '../shared/model.js';
 import { Icon, IconButton, Modal, ModalFlow, Picker, preventImeSubmit, type ModalState } from './ui.js';
 import { DirectoryInput } from './DirectoryInput.js';
 import { BackupSettings } from './BackupSettings.js';
-import { defaultProjectInitialization } from '../shared/project-initialization.js';
+import { defaultProjectInitialization, type InitializationGroup } from '../shared/project-initialization.js';
 import { defaultProjectRules } from '../shared/project-rules.js';
 import { ProjectRuleDetail, ProjectRulesSettings, RulesEditor } from './ProjectRulesSettings.js';
 import { RulesSave } from './rules-save.js';
@@ -42,6 +42,8 @@ function useEditableState<T>(initial: T, edited: () => void) {
   const [value, setValue] = useState(initial);
   return [value, (next: SetStateAction<T>) => { edited(); setValue(next); }] as const;
 }
+/** 这一组是否真的会写提交规则正文。 */
+const needsRules = (group: InitializationGroup) => group.enabled && group.agent && group.commitRules;
 export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, save, call, onClose, pickDirectory, dark = false, onRestored, describedBy, renderMarkdown, registerCloseGuard, embedded = true, onModalState, initialExtension, notify }: {
   snapshot: Snapshot; busy: boolean; preview(theme: Preferences['theme']): void;
   /** 保存命令返回 false 表示未写入；返回对象时携带本次写入后的 revision，用于接续下一次保存。 */
@@ -170,7 +172,10 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
     renderMarkdown, saveStatus: rulesStatus, saveError: rulesSave.error ? errorText(rulesSave.error) : '', saving: rulesSave.saving,
     retry: () => { void rulesSave.retry(); } };
   const ruleErrorId = useId();
-  const ruleInvalid = initialization.agent && initialization.commitRules && !initialization.commitRuleContent.trim();
+  const rulesVisible = needsRules(initialization.create) || needsRules(initialization.existing);
+  const ruleInvalid = rulesVisible && !initialization.commitRuleContent.trim();
+  const setGroup = (key: 'create' | 'existing', patch: Partial<InitializationGroup>) =>
+    setInitialization(current => ({ ...current, [key]: { ...current[key], ...patch } }));
   const content = useRef<HTMLDivElement>(null);
   const switchTab = (value: typeof tab) => { setTab(value); if (content.current) content.current.scrollTop = 0; };
   const resetScroll = () => { if (content.current) content.current.scrollTop = 0; };
@@ -324,32 +329,54 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
             <input type="checkbox" aria-label="允许 Agent 管理待办" checked={agentManageTodos} disabled={busy} onChange={e => setAgentManageTodos(e.target.checked)}/></label>
           </div>
           <div className="settings-subpanel" role="tabpanel" id="wb-settings-project-panel-initialization" aria-labelledby="wb-settings-project-tab-initialization" hidden={projectTab !== 'initialization'}>
-          <p className="settings-inline-note">以下配置保存后用于新建项目。</p>
-          <label className="wb-setting-row setting-row"><div><strong>项目基础文件</strong><small>生成 README.md 和 .editorconfig。</small></div>
-            <input type="checkbox" aria-label="项目基础文件" checked={initialization.basic} disabled={busy}
-              onChange={e => setInitialization({ ...initialization, basic: e.target.checked })}/>
+          <p className="settings-inline-note">新建项目与添加已有项目各用一组配置；克隆远程仓库不补齐初始化内容。</p>
+          <label className="wb-setting-row setting-row"><div><strong>创建新项目时生成初始化内容</strong><small>关闭时只创建空文件夹。</small></div>
+            <input type="checkbox" aria-label="创建新项目时生成初始化内容" checked={initialization.create.enabled} disabled={busy}
+              onChange={e => setGroup('create', { enabled: e.target.checked })}/>
           </label>
-          <label className="wb-setting-row setting-row"><div><strong>Agent 协作规范</strong><small>生成 AGENTS.md 和 .agents/notes/dev-log.md。</small></div>
-            <input type="checkbox" aria-label="Agent 协作规范" checked={initialization.agent} disabled={busy}
-              onChange={e => setInitialization({ ...initialization, agent: e.target.checked })}/></label>
-          <div className="setting-dependent" hidden={!initialization.agent}>
-            <label className="wb-setting-row setting-row"><div><strong>生成提交规则</strong><small>写入 .agents/rules/git-commit-message.md，并在 AGENTS.md 中引用。</small></div>
-              <input type="checkbox" aria-label="生成提交规则" checked={initialization.commitRules} disabled={busy || !initialization.agent}
-                onChange={e => setInitialization({ ...initialization, commitRules: e.target.checked })}/></label>
-            <div className="project-commit-rules" hidden={!initialization.commitRules}>
-              <RulesEditor label="提交规则内容" maxLength={10000} showLabel={false} saveMode="settings"
-                invalid={ruleInvalid} errorId={ruleInvalid ? ruleErrorId : undefined} renderMarkdown={renderMarkdown}
-                value={initialization.commitRuleContent} disabled={busy || !initialization.agent || !initialization.commitRules}
-                onChange={commitRuleContent => setInitialization({ ...initialization, commitRuleContent })}/>
+          <div className="setting-dependent" hidden={!initialization.create.enabled}>
+            <label className="wb-setting-row setting-row"><div><strong>项目基础文件</strong><small>生成 README.md 和 .editorconfig。</small></div>
+              <input type="checkbox" aria-label="新建项目：项目基础文件" checked={initialization.create.basic} disabled={busy}
+                onChange={e => setGroup('create', { basic: e.target.checked })}/>
+            </label>
+            <label className="wb-setting-row setting-row"><div><strong>Agent 协作规范</strong><small>生成 AGENTS.md 和 .agents/notes/dev-log.md。</small></div>
+              <input type="checkbox" aria-label="新建项目：Agent 协作规范" checked={initialization.create.agent} disabled={busy}
+                onChange={e => setGroup('create', { agent: e.target.checked })}/></label>
+            <div className="setting-dependent" hidden={!initialization.create.agent}>
+              <label className="wb-setting-row setting-row"><div><strong>生成提交规则</strong><small>写入 .agents/rules/git-commit-message.md，并在 AGENTS.md 中引用。</small></div>
+                <input type="checkbox" aria-label="新建项目：生成提交规则" checked={initialization.create.commitRules} disabled={busy || !initialization.create.agent}
+                  onChange={e => setGroup('create', { commitRules: e.target.checked })}/></label>
             </div>
-            {ruleInvalid && <p id={ruleErrorId} className="wb-warning" role="alert">请填写提交规则内容。</p>}
+            <label className="wb-setting-row setting-row"><div><strong>Git 初始化</strong><small>创建 main 分支空仓库和 .gitignore，不自动提交。</small></div>
+              <input type="checkbox" aria-label="新建项目：Git 初始化" checked={initialization.create.git} disabled={busy}
+                onChange={e => setGroup('create', { git: e.target.checked })}/></label>
           </div>
-          <label className="wb-setting-row setting-row"><div><strong>Git 初始化</strong><small>创建 main 分支空仓库和 .gitignore，不自动提交。</small></div>
-            <input type="checkbox" aria-label="Git 初始化" checked={initialization.git} disabled={busy}
-              onChange={e => setInitialization({ ...initialization, git: e.target.checked })}/></label>
-          <label className="wb-setting-row setting-row"><div><strong>添加已有项目时补齐缺失内容</strong><small>默认关闭；仅补齐已勾选项，保留已有文件和 Git 仓库。</small></div>
-            <input type="checkbox" aria-label="添加已有项目时补齐缺失内容" checked={initialization.completeOnImport} disabled={busy}
-              onChange={e => setInitialization({ ...initialization, completeOnImport: e.target.checked })}/></label>
+          <label className="wb-setting-row setting-row"><div><strong>添加已有项目时补齐缺失内容</strong><small>默认关闭；只补缺失文件，保留已有内容和 Git 仓库；克隆远程仓库不补齐。</small></div>
+            <input type="checkbox" aria-label="添加已有项目时补齐缺失内容" checked={initialization.existing.enabled} disabled={busy}
+              onChange={e => setGroup('existing', { enabled: e.target.checked })}/></label>
+          <div className="setting-dependent" hidden={!initialization.existing.enabled}>
+            <label className="wb-setting-row setting-row"><div><strong>项目基础文件</strong><small>补齐 README.md 和 .editorconfig。</small></div>
+              <input type="checkbox" aria-label="已有项目：项目基础文件" checked={initialization.existing.basic} disabled={busy}
+                onChange={e => setGroup('existing', { basic: e.target.checked })}/></label>
+            <label className="wb-setting-row setting-row"><div><strong>Agent 协作规范</strong><small>补齐 AGENTS.md 和 .agents/notes/dev-log.md。</small></div>
+              <input type="checkbox" aria-label="已有项目：Agent 协作规范" checked={initialization.existing.agent} disabled={busy}
+                onChange={e => setGroup('existing', { agent: e.target.checked })}/></label>
+            <div className="setting-dependent" hidden={!initialization.existing.agent}>
+              <label className="wb-setting-row setting-row"><div><strong>生成提交规则</strong><small>补齐 .agents/rules/git-commit-message.md，并在 AGENTS.md 中引用。</small></div>
+                <input type="checkbox" aria-label="已有项目：生成提交规则" checked={initialization.existing.commitRules} disabled={busy || !initialization.existing.agent}
+                  onChange={e => setGroup('existing', { commitRules: e.target.checked })}/></label>
+            </div>
+            <label className="wb-setting-row setting-row"><div><strong>Git 初始化</strong><small>补建 main 分支空仓库和 .gitignore，不自动提交。</small></div>
+              <input type="checkbox" aria-label="已有项目：Git 初始化" checked={initialization.existing.git} disabled={busy}
+                onChange={e => setGroup('existing', { git: e.target.checked })}/></label>
+          </div>
+          <div className="project-commit-rules" hidden={!rulesVisible}>
+            <RulesEditor label="提交规则内容" maxLength={10000} showLabel={false} saveMode="settings"
+              invalid={ruleInvalid} errorId={ruleInvalid ? ruleErrorId : undefined} renderMarkdown={renderMarkdown}
+              value={initialization.commitRuleContent} disabled={busy || !rulesVisible}
+              onChange={commitRuleContent => setInitialization({ ...initialization, commitRuleContent })}/>
+          </div>
+          {ruleInvalid && <p id={ruleErrorId} className="wb-warning" role="alert">请填写提交规则内容。</p>}
           </div>
           <div className="settings-subpanel" role="tabpanel" id="wb-settings-project-panel-single" aria-labelledby="wb-settings-project-tab-single" hidden={projectTab !== 'single'}>
             <ProjectRulesSettings scope="projects" {...rulesProps} select={setSelectedRule}/>

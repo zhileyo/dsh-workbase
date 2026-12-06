@@ -2133,8 +2133,10 @@ test('项目分组配置直接编辑提交规则，跨分类保留草稿，空�
   const commitRule = () => h.render().find(n => n.props?.label === '提交规则内容')!;
   const toggle = (label: string, checked: boolean) => input(label).props.onChange({ target: { checked } });
   const submit = async () => { h.render().find(n => n.type === 'form')!.props.onSubmit({ preventDefault() {} }); await flush(); };
-  toggle('项目基础文件', true); toggle('Agent 协作规范', true); toggle('Git 初始化', true);
   const editor = () => h.render().find(n => n.props?.className === 'project-commit-rules')!;
+  assert.equal(editor().props.hidden, true, '两组都关闭时不显示提交规则编辑器');
+  toggle('创建新项目时生成初始化内容', true);
+  toggle('新建项目：项目基础文件', true); toggle('新建项目：Agent 协作规范', true); toggle('新建项目：Git 初始化', true);
   assert.equal(editor().type, 'div');
   assert.equal(editor().props.hidden, false);
   assert.equal(h.render().some(n => n.type === 'button' && n.props.children === '恢复默认提交规则'), false);
@@ -2144,20 +2146,23 @@ test('项目分组配置直接编辑提交规则，跨分类保留草稿，空�
   h.render().find(n => n.props?.id === 'wb-settings-tab-project')!.props.onClick();
   assert.equal(commitRule().props.value, '# 自定义规则\n使用 fix。\n');
   await submit();
-  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].options.projectInitialization)),
-    { ...defaultProjectInitialization(), basic: true, agent: true, git: true, completeOnImport: true, commitRuleContent: '# 自定义规则\n使用 fix。\n' });
+  assert.deepEqual(JSON.parse(JSON.stringify(calls[0].options.projectInitialization)), {
+    commitRuleContent: '# 自定义规则\n使用 fix。\n',
+    create: { enabled: true, basic: true, agent: true, git: true, commitRules: true },
+    existing: { enabled: true, basic: false, agent: false, git: false, commitRules: true },
+  });
   assert.equal(closed, false);
   assert.deepEqual(snapshot.preferences.projectInitialization, defaultProjectInitialization());
   commitRule().props.onChange(' \n');
   await submit(); assert.equal(calls.length, 1);
   assert.equal(h.render().find(n => n.props?.type === 'submit')!.props.disabled, true);
-  toggle('生成提交规则', false);
+  toggle('新建项目：生成提交规则', false);
   assert.equal(editor().props.hidden, true);
   assert.equal(commitRule().props.disabled, true);
   await submit();
-  assert.equal(calls[1].options.projectInitialization.commitRules, false);
+  assert.equal(calls[1].options.projectInitialization.create.commitRules, false);
   assert.equal(calls[1].options.projectInitialization.commitRuleContent, ' \n');
-  toggle('生成提交规则', true);
+  toggle('新建项目：生成提交规则', true);
   assert.equal(editor().props.hidden, false);
   assert.equal(commitRule().props.value, ' \n');
   commitRule().props.onChange('# 修改后的提交规则');

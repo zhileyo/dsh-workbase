@@ -122,7 +122,8 @@ test('保存失败不发布，后续重试仍能保存', async () => {
 
 test('项目初始化默认值随设置原子保存，旧设置与无关偏好保留已存值', async () => {
   const f = fixture();
-  const initialization = { ...initialState().preferences.projectInitialization, basic: true, agent: true };
+  const initialization = { ...initialState().preferences.projectInitialization,
+    create: { enabled: true, basic: true, agent: true, git: false, commitRules: true } };
   const options = { home: initialState().preferences.home, root: '/projects', projectInitialization: initialization };
   f.fail(true);
   await assert.rejects(f.service.saveSettings('warm', {}, options), /disk full/);

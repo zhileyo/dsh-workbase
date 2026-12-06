@@ -13,7 +13,8 @@ import { defaultProjectInitialization } from '../src/shared/project-initializati
 async function fixture(options: { complete?: boolean; clone?: HostPort['cloneRepository'] } = {}) {
   const parent = await mkdtemp(path.join(tmpdir(), 'wb-clone-service-'));
   let state = initialState();
-  if (options.complete) state.preferences.projectInitialization = { ...defaultProjectInitialization(), basic: true, completeOnImport: true };
+  if (options.complete) state.preferences.projectInitialization = { ...defaultProjectInitialization(),
+    existing: { enabled: true, basic: true, agent: true, git: false, commitRules: true } };
   const workspaces: Awaited<ReturnType<HostPort['workspaces']>> = [];
   const calls: { url: string; target: string; progress: CloneProgress[] }[] = [];
   let completed = 0;
@@ -34,7 +35,7 @@ async function fixture(options: { complete?: boolean; clone?: HostPort['cloneRep
   return { parent, host, service, calls, settle, cloning, completed: () => completed, bindings: () => state.bindings.length };
 }
 
-test('克隆在后台执行：提交立即返回任务，快照带克隆中条目，完成后复用添加已有项目的登记与补齐', async () => {
+test('克隆在后台执行：提交立即返回任务，快照带克隆中条目，完成后只登记不补齐', async () => {
   const { parent, service, calls, settle, cloning, completed } = await fixture({ complete: true });
   const { cloneId } = await service.cloneProject('https://github.com/o/repo.git', parent, 'repo');
   assert.equal(calls.length, 1);
@@ -48,7 +49,7 @@ test('克隆在后台执行：提交立即返回任务，快照带克隆中条�
   assert.equal(done.phase, 'done');
   assert.equal(view.projects.length, 1); assert.equal(view.projects[0]!.path, path.join(parent, 'repo'));
   assert.equal(done.projectId, view.projects[0]!.projectId);
-  assert.equal(completed(), 1);
+  assert.equal(completed(), 0, '克隆拿回的是完整工程，两组初始化配置都不写盘');
 });
 
 test('同步校验失败时立即报错且不启动克隆、快照不变', async () => {

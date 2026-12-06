@@ -12,7 +12,11 @@ import { initialState } from '../src/shared/model.js';
 import { dispatch } from '../src/server/rpc.js';
 import { defaultProjectInitialization, projectInitializationSchema } from '../src/shared/project-initialization.js';
 
-const completionOptions = () => ({ ...defaultProjectInitialization(), basic: true, agent: true, git: true, completeOnImport: true });
+const completionOptions = () => ({
+  ...defaultProjectInitialization(),
+  create: { enabled: true, basic: true, agent: true, git: true, commitRules: true },
+  existing: { enabled: true, basic: true, agent: true, git: true, commitRules: true },
+});
 
 test('C13补齐失败后同步不加入项目，原路径复用已登记工作区继续补齐', async () => {
   let state = initialState(), failed = true, registered = 0, completed = 0;
@@ -121,7 +125,8 @@ test('导入补齐保留完整已有Git仓库，不调用Git；缺失Git时创�
   const root = await mkdtemp(path.join(tmpdir(), 'wb-complete-git-'));
   const previous = process.env.PATH;
   try {
-    const existing = await createProjectDirectory(root, '已有仓库', { ...completionOptions(), agent: false });
+    const existing = await createProjectDirectory(root, '已有仓库', { ...completionOptions(),
+      create: { ...completionOptions().create, agent: false } });
     const config = await readFile(path.join(existing, '.git/config'));
     await writeFile(path.join(existing, '.git/custom'), '自定义Git内容');
     process.env.PATH = '';
@@ -130,7 +135,8 @@ test('导入补齐保留完整已有Git仓库，不调用Git；缺失Git时创�
     assert.equal(await readFile(path.join(existing, '.git/custom'), 'utf8'), '自定义Git内容');
     if (previous === undefined) delete process.env.PATH; else process.env.PATH = previous;
     const missing = path.join(root, '待补齐'); await mkdir(missing); await writeFile(path.join(missing, 'app.ts'), '保留业务代码');
-    await hostModule.completeProjectDirectory(missing, '待补齐', { ...completionOptions(), basic: false, agent: false });
+    await hostModule.completeProjectDirectory(missing, '待补齐', { ...completionOptions(),
+      existing: { ...completionOptions().existing, basic: false, agent: false } });
     assert.equal(await readFile(path.join(missing, '.git/HEAD'), 'utf8'), 'ref: refs/heads/main\n');
     assert.throws(() => execFileSync('git', ['-C', missing, 'rev-parse', '--verify', 'HEAD'], { stdio: 'pipe' }));
     assert.equal(await readFile(path.join(missing, 'app.ts'), 'utf8'), '保留业务代码');
@@ -183,7 +189,8 @@ test('导入补齐读取已存开关，跳过重复及归档项目，失败不�
   failing = true; const count = state.bindings.length;
   await assert.rejects(service.addProject('/failed'), /补齐失败/); assert.equal(state.bindings.length, count);
   failing = false; await service.addProject('/failed'); assert.equal(state.bindings.length, count + 1);
-  await service.setPreferences({ projectInitialization: { ...completionOptions(), basic: false, agent: false, git: false } });
+  await service.setPreferences({ projectInitialization: { ...completionOptions(),
+    existing: { ...completionOptions().existing, basic: false, agent: false, git: false } } });
   const previousCalls = calls.length;
   await service.addProject('/no-groups'); assert.equal(calls.length, previousCalls);
 });
@@ -210,7 +217,8 @@ test('补齐后绑定保存失败保留生成文件，原路径重试只保留�
   const root = await mkdtemp(path.join(tmpdir(), 'wb-complete-save-'));
   try {
     let state = initialState(), failSave = true;
-    state.preferences.projectInitialization = { ...completionOptions(), git: false };
+    state.preferences.projectInitialization = { ...completionOptions(),
+      existing: { ...completionOptions().existing, git: false } };
     const results: { created: string[]; preserved: string[] }[] = [];
     const service = new WorkbaseService({
       get: () => state,
@@ -251,7 +259,9 @@ test('三个分组独立生成文件，关闭的分组没有文件或悬空引�
   const root = await mkdtemp(path.join(tmpdir(), 'wb-groups-'));
   try {
     for (const basic of [false, true]) for (const agent of [false, true]) for (const git of [false, true]) for (const commitRules of [false, true]) {
-      const options = { ...defaultProjectInitialization(), basic, agent, git, commitRules, commitRuleContent: '# 自定义提交规范\n\n使用 feat / fix，正文可选。\n' };
+      const options = { ...defaultProjectInitialization(),
+        create: { enabled: basic || agent || git, basic, agent, git, commitRules },
+        commitRuleContent: '# 自定义提交规范\n\n使用 feat / fix，正文可选。\n' };
       const dir = await create(root, `project-${Number(basic)}${Number(agent)}${Number(git)}${Number(commitRules)}`, options);
       for (const [file, included] of [
         ['README.md', basic], ['.editorconfig', basic], ['.gitignore', git], ['.git', git],
@@ -282,13 +292,14 @@ test('新建服务使用最新已保存分组，打开已有目录不执行初�
     createDirectory: async (...args: unknown[]) => { calls.push(args); return `/configured/${args[1]}`; },
     register: async directory => ({ workspaceId: directory, path: directory, title: '项目', available: true, sessionIds: [] }),
   }, () => `p-${calls.length}`);
-  const initialization = { ...defaultProjectInitialization(), basic: false, agent: true, git: false, commitRules: true, commitRuleContent: '# 定制规则\n' };
+  const initialization = { ...defaultProjectInitialization(), commitRuleContent: '# 定制规则\n',
+    create: { enabled: true, basic: false, agent: true, git: false, commitRules: true } };
   await service.saveSettings('follow', {}, { home: state.preferences.home, root: '/configured', projectInitialization: initialization });
   await service.addProject('/ignored', 'new');
   assert.deepEqual(calls[0]?.[2], initialization);
   await service.addProject('/existing');
   assert.equal(calls.length, 1);
-  const next = { ...initialization, git: true, agent: false };
+  const next = { ...initialization, create: { ...initialization.create, git: true, agent: false } };
   await service.setPreferences({ projectInitialization: next });
   await service.addProject('/ignored', 'second');
   assert.deepEqual(calls[1]?.[2], next);
@@ -297,12 +308,13 @@ test('新建服务使用最新已保存分组，打开已有目录不执行初�
 test('自定义提交规则按生成条件校验空白及长度，非法配置不创建目录', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'wb-rule-validation-'));
   try {
-    const options = { ...defaultProjectInitialization(), agent: true, commitRules: true };
+    const group = { enabled: true, basic: false, agent: true, git: false, commitRules: true };
+    const options = { ...defaultProjectInitialization(), create: group };
     for (const content of ['  \n', 'x'.repeat(10001)]) {
       await assert.rejects(create(root, 'invalid', { ...options, commitRuleContent: content }));
       assert.deepEqual(await readdir(root), []);
     }
-    await create(root, 'disabled', { ...options, commitRules: false, commitRuleContent: '' });
+    await create(root, 'disabled', { ...options, create: { ...group, commitRules: false }, commitRuleContent: '' });
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

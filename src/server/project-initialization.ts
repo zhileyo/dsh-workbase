@@ -4,10 +4,10 @@ import { devNull, tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { WorkbaseError } from '../shared/model.js';
-import type { ProjectInitialization, ProjectInitializationResult } from '../shared/project-initialization.js';
+import type { ProjectFileOptions, ProjectInitializationResult } from '../shared/project-initialization.js';
 
 const execute = promisify(execFile);
-function projectFiles(name: string, options: ProjectInitialization): Map<string, Buffer> {
+function projectFiles(name: string, options: ProjectFileOptions): Map<string, Buffer> {
   const title = name.replace(/[#`*<>[\]]/g, '').trim() || '新项目';
   return new Map([
     ['README.md', `# ${title}\n\n## 项目介绍\n\n在此说明项目用途与使用场景。\n\n## 安装与使用\n\n按实际技术栈补充安装、启动与验证命令。\n${options.agent ? '\n## 开发协作\n\n代理协作约定见 [AGENTS.md](AGENTS.md)。\n' : ''}`],
@@ -23,9 +23,9 @@ function projectFiles(name: string, options: ProjectInitialization): Map<string,
 }
 
 /** 新建要求空目录；补齐仅独占创建缺失文件，回滚不递归删除项目。 */
-async function writeInitialization(directory: string, name: string, options: ProjectInitialization, fillMissing: boolean): Promise<ProjectInitializationResult> {
+async function writeInitialization(directory: string, name: string, options: ProjectFileOptions, fillMissing: boolean): Promise<ProjectInitializationResult> {
   const result: ProjectInitializationResult = { created: [], preserved: [] };
-  if (!options.basic && !options.agent && !options.git) return result;
+  if (!options.enabled || (!options.basic && !options.agent && !options.git)) return result;
   if (!fillMissing && (await readdir(directory)).length) throw new WorkbaseError('initialization-failed', '初始化目标不是空目录');
   const rootInfo = await lstat(directory);
   if (!rootInfo.isDirectory()) throw new WorkbaseError('initialization-failed', '初始化目录不可用');
@@ -77,7 +77,9 @@ async function writeInitialization(directory: string, name: string, options: Pro
       stage = await mkdtemp(path.join(tmpdir(), 'wb-git-'));
       // 不继承 GIT_DIR/GIT_WORK_TREE/配置注入；不复制用户 Git 模板中的 hooks。
       const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.toUpperCase().startsWith('GIT_')));
-      env.GIT_CONFIG_NOSYSTEM = '1'; env.GIT_CONFIG_GLOBAL = devNull;
+      env.GIT_CONFIG_NOSYSTEM = '1';
+      // Git 2.50+ 在 Windows 上不接受 os.devNull 的 \\.\nul 写法，改用等价的 NUL。
+      env.GIT_CONFIG_GLOBAL = process.platform === 'win32' ? 'NUL' : devNull;
       try {
         await execute('git', ['init', '--initial-branch=main', '--template=', stage], {
           cwd: stage, env, windowsHide: true, timeout: 15000, maxBuffer: 65536,
@@ -158,10 +160,10 @@ async function writeInitialization(directory: string, name: string, options: Pro
   return result;
 }
 
-export async function initializeProject(directory: string, name: string, options: ProjectInitialization) {
+export async function initializeProject(directory: string, name: string, options: ProjectFileOptions) {
   await writeInitialization(directory, name, options, false);
 }
 
-export async function completeProjectInitialization(directory: string, name: string, options: ProjectInitialization) {
+export async function completeProjectInitialization(directory: string, name: string, options: ProjectFileOptions) {
   return writeInitialization(directory, name, options, true);
 }

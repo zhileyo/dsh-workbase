@@ -153,10 +153,11 @@ test('关闭统计隐藏统计子菜单，设置默认进入通用配置', () =>
   assert.ok(!html.includes('required=""'), '隐藏分类不应被原生必填校验拦截');
 });
 
-test('项目初始化二级菜单包含分组及导入补齐，全局页只保留根目录与权限', () => {
+test('项目初始化二级菜单包含两组开关及导入补齐，全局页只保留根目录与权限', () => {
   for (const enabled of [false, true]) {
     const preferences = initialState().preferences;
-    preferences.projectInitialization = { ...preferences.projectInitialization, basic: enabled, agent: enabled, git: enabled };
+    const group = { enabled, basic: enabled, agent: enabled, git: enabled, commitRules: enabled };
+    preferences.projectInitialization = { ...preferences.projectInitialization, create: group, existing: group };
     const snapshot: Snapshot = { preferences, revision: 0, syncedAt: 0, projects: [], conflicts: [], sessionMarks: {} };
     const html = renderToStaticMarkup(createElement(Settings, {
       snapshot, busy: false, preview: () => {}, save: async () => true, onClose: () => {}, pickDirectory: async () => null,
@@ -166,8 +167,14 @@ test('项目初始化二级菜单包含分组及导入补齐，全局页只保�
     assert.ok(!root.includes('项目基础文件') && !root.includes('添加已有项目时补齐缺失内容'));
     assert.match(html, /id="wb-settings-project-tab-initialization"[^>]*aria-controls="wb-settings-project-panel-initialization"/);
     const global = html.slice(html.indexOf('id="wb-settings-project-panel-initialization"'), html.indexOf('id="wb-settings-project-panel-single"'));
-    assert.match(global, /aria-label="添加已有项目时补齐缺失内容"/);
-    for (const label of ['项目基础文件', 'Agent 协作规范', 'Git 初始化']) {
+    for (const label of ['创建新项目时生成初始化内容', '添加已有项目时补齐缺失内容']) {
+      const master = global.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0];
+      assert.ok(master);
+      assert.equal(master.includes('disabled=""'), false);
+      assert.equal(master.includes('checked=""'), enabled);
+    }
+    for (const label of ['新建项目：项目基础文件', '新建项目：Agent 协作规范', '新建项目：Git 初始化',
+      '已有项目：项目基础文件', '已有项目：Agent 协作规范', '已有项目：Git 初始化']) {
       const checkbox = global.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0];
       assert.ok(checkbox);
       assert.equal(checkbox.includes('disabled=""'), false);
