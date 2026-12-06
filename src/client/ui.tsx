@@ -125,17 +125,26 @@ export function usePopup({ trigger, popup, disabled = false, align = 'left', pre
   };
   return { open: open && !disabled, show, close, toggle: () => open ? close() : show(), onKeyDown };
 }
-export function Menu({ label, items, disabled, icon = 'more', className = '', heading, note }: { label: string; disabled?: boolean; icon?: IconName; className?: string; heading?: string; note?: string; items: { label: string; action(): void; danger?: boolean; separatorBefore?: boolean; checked?: boolean; disabled?: boolean }[] }) {
+export function Menu({ label, items, disabled, icon = 'more', className = '', heading, note }: { label: string; disabled?: boolean; icon?: IconName; className?: string; heading?: string; note?: string; items: { label: string; action?(): void; danger?: boolean; separatorBefore?: boolean; checked?: boolean; disabled?: boolean; children?: { label: string; action(): void; disabled?: boolean }[] }[] }) {
   const trigger = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
   const id = useId();
+  const [opened, setOpened] = useState<string | null>(null);
   const { open, close, toggle, onKeyDown } = usePopup({ trigger, popup, disabled, align: 'right', focusSelected: false });
   // Fragment 保留原型按钮的直接父子关系，避免破坏具名 Grid 列的定位规则。
   return <>
     <button className={`wb-icon ${icon === 'more' ? 'more' : 'field-settings'} ${className}`} type="button" ref={trigger} disabled={disabled} title={label} aria-label={label} aria-haspopup="menu" aria-expanded={open} aria-controls={id} onClick={toggle}><Icon name={icon}/></button>
     {open && <div className={`wb-menu menu ${heading ? 'fields-menu' : ''}`} ref={popup} style={{ position: 'fixed', inset: 'auto', margin: 0 }} id={id} role="menu" onKeyDown={onKeyDown}>{heading && <><h3>{heading}</h3><p className="fields-scope">仅影响当前展示方式</p></>}{items.map((item, index) => <React.Fragment key={item.label}>
       {index > 0 && (item.separatorBefore || item.danger && !items[index - 1]?.danger) && <div className="menu-separator" role="separator"/>}
-      <button type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} disabled={item.disabled} className={item.danger ? 'wb-danger danger' : ''} onClick={() => { if (item.checked === undefined) close(); item.action(); }}><span className="menu-label">{item.label}</span>{item.checked !== undefined && <span className="menu-checkbox" aria-hidden="true">{item.checked ? <Icon name="check"/> : ''}</span>}</button>
+      {item.children ? <>
+        <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={opened === item.label} disabled={item.disabled}
+          onClick={() => setOpened(current => current === item.label ? null : item.label)}><span className="menu-label">{item.label}</span>
+          <span className="menu-caret" aria-hidden="true"><Icon name="chevron"/></span></button>
+        {opened === item.label && <div className="menu-sub" role="group" aria-label={item.label}>
+          {item.children.map(child => <button key={child.label} type="button" role="menuitem" disabled={child.disabled}
+            onClick={() => { close(); child.action(); }}><span className="menu-label">{child.label}</span></button>)}
+        </div>}
+      </> : <button type="button" role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} disabled={item.disabled} className={item.danger ? 'wb-danger danger' : ''} onClick={() => { if (item.checked === undefined) close(); item.action?.(); }}><span className="menu-label">{item.label}</span>{item.checked !== undefined && <span className="menu-checkbox" aria-hidden="true">{item.checked ? <Icon name="check"/> : ''}</span>}</button>}
     </React.Fragment>)}{note && <p className="fields-note">{note}</p>}</div>}
   </>;
 }

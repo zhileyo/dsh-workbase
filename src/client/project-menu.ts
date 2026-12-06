@@ -6,6 +6,7 @@ export interface ProjectMenuItem {
   action(): void;
   danger?: boolean;
   separatorBefore?: boolean;
+  disabled?: boolean;
 }
 
 /**
@@ -42,6 +43,7 @@ export function projectMenuItems(project: Project, actions: ProjectMenuActions):
     { label: '项目迁移', separatorBefore: true, action: () => actions.migration?.(project, false) },
     { label: '迁移记录', action: () => actions.migration?.(project, true) },
     { label: '归档项目', action: () => actions.archive(project, true) },
-    { label: '移除项目', action: () => actions.removeProject(project), danger: true },
+    { label: '移除项目', action: () => actions.removeProject(project), danger: true,
+      disabled: project.sessions.some(session => session.running) },
   ];
 }

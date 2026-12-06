@@ -642,6 +642,8 @@ textarea::placeholder{color:var(--muted);opacity:1}
 :scope .wb-migration-target>.theme-select,:scope .wb-migration-target>select{width:100%}
 :scope .wb-migration-target .theme-select-trigger,:scope .wb-migration-target>select{height:40px;min-height:40px;font-size:13px}
 :scope .wb-migration-current.theme-select-trigger{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:scope .wb-migration-projects .directory-field>.field{display:block;margin:0 0 8px;font-size:12px;color:var(--muted)}
+:scope .wb-migration-projects .directory-picker input{height:40px;min-height:40px;font-size:13px}
 :scope .wb-migration-comparison{border:1px solid var(--line);border-radius:6px;overflow:hidden}
 :scope .wb-migration-comparison table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px}
 :scope .wb-migration-comparison :is(th,td){padding:12px;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
@@ -1332,6 +1334,13 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .menu>button.danger{color:var(--danger-text)}
 :scope .menu>button.danger:not(:disabled):hover,:scope .menu>button.danger:not(:disabled):focus-visible{background:color-mix(in srgb,var(--danger-text) 8%,var(--surface));color:var(--danger-text)}
 :scope .menu .menu-separator{height:1px;margin:5px 8px;background:var(--line)}
+:scope .menu .menu-caret{display:flex;flex:none;align-items:center;color:var(--muted);transition:transform .14s}
+:scope .menu .menu-caret svg{width:14px;height:14px}
+:scope .menu>button[aria-expanded=true] .menu-caret{transform:rotate(90deg)}
+:scope .menu>.menu-sub{display:flex;flex-direction:column;gap:1px;margin:2px 0 4px;padding-left:18px}
+:scope .menu>.menu-sub>button{display:flex;align-items:center;width:100%;min-width:0;height:32px;min-height:32px;padding:0 12px;border-radius:6px;font-size:13px;font-weight:450;line-height:20px;white-space:nowrap;color:var(--text)}
+:scope .menu>.menu-sub>button:not(:disabled):hover,:scope .menu>.menu-sub>button:not(:disabled):focus-visible{background:var(--hover)}
+:scope .menu>.menu-sub>button:focus-visible{outline:1px solid var(--focus-tone);outline-offset:-1px}
 :scope .menu.fields-menu{width:224px;padding:6px}
 :scope .menu.fields-menu>h3{padding:8px 10px 2px}
 :scope .menu.fields-menu>.fields-scope{margin:0;padding:0 10px 12px}

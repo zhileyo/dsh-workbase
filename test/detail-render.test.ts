@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Detail, type DetailProps } from '../src/client/Detail.js';
 import { setLanguage } from '../src/client/i18n.js';
 import { UiMemory, type ClientPort } from '../src/client/api.js';
-import { initialState, emptyMark, type Snapshot, type Project, type Todo } from '../src/shared/model.js';
+import { initialState, emptyMark, defaultDetail, type Snapshot, type Project, type Todo } from '../src/shared/model.js';
 
 function todo(id: string, title: string, createdAt: number, updatedAt: number, done = false, completedAt: number | null = null): Todo {
   return { id, projectId: 'p0', title, note: '', done, creator: 'user', createdAt, updatedAt, completedAt, version: 1, priority: null, images: [], attachments: [] };
@@ -138,6 +138,22 @@ test('待办空态带兜底图标、标题与说明', t => {
   assert.match(html, /class="[^"]*wb-empty[^"]*empty[^"]*"[^>]*><svg[^>]*aria-hidden="true"[^>]*><path/);
   assert.match(html, /<h3>暂无待办<\/h3><p>记录下一步或在对话中让 Agent 创建。<\/p>/);
   assert.doesNotMatch(html, /暂无待办，记录下一步/);
+});
+
+test('会话行可勾选批量归档，运行中与已归档会话不可选', t => {
+  serverWarnings(t);
+  const { snapshot, project } = fixture([]);
+  project.sessions = [
+    { sessionId: 's1', title: '空闲会话', updatedAt: 3000, archived: false, running: false, cwd: project.path },
+    { sessionId: 's2', title: '运行中', updatedAt: 2000, archived: false, running: true, cwd: project.path },
+    { sessionId: 's3', title: '已归档', updatedAt: 1000, archived: true, running: false, cwd: project.path },
+  ];
+  const html = render(snapshot, project);
+  assert.match(html, /<input[^>]*type="checkbox"[^>]*aria-label="选择会话：空闲会话"/);
+  assert.match(html, /<input[^>]*aria-label="选择会话：运行中"[^>]*disabled=""/);
+  assert.doesNotMatch(html, /归档所选/);
+  const archived = { ...snapshot, preferences: { ...snapshot.preferences, detail: { p0: { ...defaultDetail(), sessionFilter: 'archived' as const } } } };
+  assert.match(render(archived, project), /<input[^>]*aria-label="选择会话：已归档"[^>]*disabled=""/);
 });
 
 test('待办工具区共用一个输入框，搜索按钮固定，移除独立筛选行', t => {

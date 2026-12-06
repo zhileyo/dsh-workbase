@@ -29,6 +29,13 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
   const [todoQuery, setTodoQuery] = useState('');
   const [todoPriority, setTodoPriority] = useState<Priority | 'all'>('all');
   const [tab, setTab] = useState(saved.tab);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  useEffect(() => { setPicked(new Set()); }, [p.projectId]);
+  const togglePick = (sessionId: string) => setPicked(current => {
+    const next = new Set(current);
+    if (next.has(sessionId)) next.delete(sessionId); else next.add(sessionId);
+    return next;
+  });
   const [ratioPreview, setRatioPreview] = useState<number | null>(null);
   const [undo, setUndo] = useState<{ todo: Todo; previousDone: boolean } | null>(null);
   useEffect(() => {
@@ -65,6 +72,19 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
     const mark = snapshot.sessionMarks[s.sessionId] ?? emptyMark();
     return prefs.sessionFilter === 'favorite' ? mark.favorite : s.archived === (prefs.sessionFilter === 'archived');
   }).sort((a,b) => Number((snapshot.sessionMarks[b.sessionId] ?? emptyMark()).pinned) - Number((snapshot.sessionMarks[a.sessionId] ?? emptyMark()).pinned) || b.updatedAt - a.updatedAt);
+  // 批量归档只收空闲、未归档的会话；运行中归宿主限制，归档的没有可归档内容。
+  const pickedIds = [...picked].filter(id => p.sessions.some(s => s.sessionId === id && !s.archived && !s.running));
+  // 「移动到」子菜单的目标：其他未归档项目。项目一多也只展开这一层，菜单高度不变。
+  const targets = snapshot.projects.filter(x => x.projectId !== p.projectId && !x.archived);
+  const archivePicked = () => {
+    const ids = pickedIds.slice();
+    void run(async () => {
+      const failed: string[] = [];
+      for (const id of ids) await api.archiveSession(id, true).catch(() => failed.push(id));
+      setPicked(new Set());
+      if (failed.length) throw new Error(`有 ${failed.length} 条会话归档失败，其余已归档`);
+    }, `已归档 ${ids.length} 条会话`);
+  };
   const toggle = async (todo: Todo) => {
     const siblings = p.todos.filter(t => t.done === todo.done);
     const index = siblings.findIndex(t => t.id === todo.id);
@@ -132,11 +152,16 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
       <section className="wb-panel wb-session-panel sessions" data-layout={snapshot.preferences.layout} aria-label="会话">
         <div className="wb-panel-header section-title"><h2>会话</h2><span className="number">{p.sessions.length}</span></div>
         <div className="wb-panel-toolbar session-tools"><Tabs label="会话范围" value={prefs.sessionFilter} options={[{ value: 'active', label: '活跃' }, { value: 'archived', label: '归档' }, { value: 'favorite', label: '收藏' }]} disabled={busy} onChange={sessionFilter => void setPrefs({ sessionFilter })}/>
-          <button type="button" className="wb-new new-session" disabled={busy || !p.available || p.archived} onClick={() => void run(() => api.newSession(p.workspaceId), '')}><Icon name="plus"/>新建会话</button></div>
+          <button type="button" className="wb-new new-session" disabled={busy || !p.available || p.archived} onClick={() => void run(() => api.newSession(p.workspaceId), '')}><Icon name="plus"/>新建会话</button>
+          {picked.size > 0 && <>
+            <button type="button" className="wb-new batch-archive" disabled={busy || !pickedIds.length} onClick={archivePicked}>归档所选（{pickedIds.length}）</button>
+            <button type="button" className="wb-new" disabled={busy} onClick={() => setPicked(new Set())}>取消选择</button>
+          </>}</div>
         <div className="wb-session-results detail-scroll" ref={sessionList} onScroll={e => { saved.sessions = e.currentTarget.scrollTop; }}>
           {sessions.map(s => {
             const mark = snapshot.sessionMarks[s.sessionId] ?? emptyMark();
             return <article className="wb-session-row session-row" key={s.sessionId}>
+              <input type="checkbox" aria-label={`选择会话：${s.title}`} checked={picked.has(s.sessionId)} disabled={busy || s.running || s.archived} onChange={() => togglePick(s.sessionId)}/>
               <div className="session-symbol"><Icon name="message-circle"/></div>
               <div className="session-body"><div className="wb-session-name entity-title"><button type="button" className="wb-session-title session-title wb-ellipsis" title={p.archived ? `${s.title} · 已归档，跳转已禁用` : s.title} disabled={p.archived} onClick={p.archived ? undefined : () => api.openSession(s.sessionId)}>{s.title}</button>
                 <span className="entity-marks"><IconButton name="pin" className="wb-pin entity-mark-button" label={mark.pinned ? '取消置顶会话' : '置顶会话'} active={mark.pinned} disabled={busy} onClick={() => void mutate({ op: 'mark', projectId: p.projectId, sessionId: s.sessionId, field: 'pinned', value: !mark.pinned })}/></span>
@@ -146,6 +171,13 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
                 { label: '会话预览', action: () => showSession(s) },
               ] : [
                 { label: '重命名', action: () => renameSession(s) },
+                ...(s.running || !targets.length ? [] : [{
+                  label: '移动到',
+                  children: targets.map(target => ({
+                    label: target.title,
+                    action: () => void mutate({ op: 'move-session', projectId: p.projectId, sessionId: s.sessionId, targetProjectId: target.projectId }),
+                  })),
+                }]),
                 { label: mark.favorite ? '取消收藏' : '收藏会话', action: () => void mutate({ op: 'mark', projectId: p.projectId, sessionId: s.sessionId, field: 'favorite', value: !mark.favorite }) },
                 { label: '复制 SessionID', action: () => void run(() => navigator.clipboard.writeText(s.sessionId), '会话 ID 已复制') },
                 { label: '会话预览', action: () => showSession(s) },

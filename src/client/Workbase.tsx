@@ -61,6 +61,7 @@ function savedMessage(command: Command): string {
     case 'restore-deleted-todo': return '待办已恢复';
     case 'rename': return '项目名称已更新';
     case 'rename-session': return '会话名称已更新';
+    case 'move-session': return '会话已移到目标项目';
     case 'delete-session': return '会话已永久删除';
     case 'remove-project': return '项目已移除，本地目录与历史数据已保留';
     case 'archive-project': return command.archived ? '项目已归档，恢复后可继续编辑' : '项目已恢复';
