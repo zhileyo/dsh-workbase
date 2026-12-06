@@ -153,6 +153,8 @@ export interface HostWorkspace {
 }
 export interface HostSession {
   sessionId: string; title: string; updatedAt: number; archived: boolean; running: boolean;
+  /** 会话头里记录的工作目录：移除后重新添加项目时按它认领历史会话。 */
+  cwd?: string;
 }
 export interface SessionSearchStatus {
   enabled: boolean;

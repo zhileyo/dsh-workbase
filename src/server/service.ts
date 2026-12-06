@@ -16,11 +16,13 @@ import type { Speech } from './speech.js';
 import { migrationPreview } from './migration.js';
 import { restoredState } from './restore-state.js';
 import { MIGRATION_UNAVAILABLE, MIGRATION_UNDO_MS, type MigrationPreview, type MigrationRecordView, type MigrationRecord } from '../shared/migration.js';
+import type { RebindPreview } from '../shared/rebind.js';
 import { projectWorkspaces, migrationTarget } from './migration-ownership.js';
 import type { DeleteTarget } from './session-maintenance.js';
 import { isDeepStrictEqual } from 'node:util';
-import { stat, realpath } from 'node:fs/promises';
-import { isAbsolute as absolutePath, join as joinPath } from 'node:path';
+import { stat, realpath, mkdir, readdir, rename, cp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { isAbsolute as absolutePath, join as joinPath, dirname, basename, sep } from 'node:path';
 import type { CloneProgress } from './host.js';
 import { cloneUrlIssue } from '../shared/project-clone.js';
 import { projectNameIssue } from '../shared/fs-name.js';
@@ -37,6 +39,14 @@ export interface HostPort {
   rename(workspaceId: string, title: string): Promise<void>;
   remove?(workspaceId: string): Promise<void>;
   register?(path: string, title?: string): Promise<HostWorkspace>;
+  /** 把 cwd 与工作区目录一致的会话挂回工作区；宿主自己会校验会话头。 */
+  attachSession?(workspaceId: string, sessionId: string): Promise<void>;
+  /** 迁移时把会话连文件一起搬到目标工作区；搬不了返回 false，会话留在「未分组」。 */
+  relocateSession?(sessionId: string, workspaceId: string): Promise<boolean>;
+  /** 同 relocateSession，但带回失败原因，供迁移/移动给出可读提示。 */
+  relocateSessionDetailed?(sessionId: string, workspaceId: string): Promise<{ ok: boolean; reason: string; detail?: string }>;
+  /** 目录里存在但宿主工作区没登记的历史会话（新建后没挂上）。 */
+  sessionsInDirectory?(path: string): Promise<string[]>;
   createDirectory?(root: string, name: string, initialization?: ProjectInitialization): Promise<string>;
   completeInitialization?(directory: string, name: string, initialization: ProjectInitialization): Promise<ProjectInitializationResult>;
   cloneRepository?(url: string, target: string, options: { signal: AbortSignal; onProgress(progress: CloneProgress): void }): Promise<string>;
@@ -72,6 +82,24 @@ interface BindingTriple { projectId: string | null; workspaceId: string | null; 
 const isLiveBinding = (binding: Binding, triple: BindingTriple, allowArchived = true) =>
   binding.projectId === triple.projectId && binding.workspaceId === triple.workspaceId
   && binding.path === triple.path && !binding.retired && !binding.removed && (allowArchived || !binding.archived);
+/** 会话搬不动的用户可读原因；未知代码只回通用文案，细节留在宿主日志。 */
+const relocateReasonText = (reason: string) => {
+  const code = reason.split(':')[0] ?? reason;
+  switch (code) {
+    case 'running': return '会话正在运行';
+    case 'no-target': return '目标工作区不可用';
+    case 'no-header': return '读不到会话记录';
+    case 'no-cwd': return '会话没有目录信息';
+    case 'occupied': return '目标目录已有同名会话';
+    case 'read': return '读不到会话文件';
+    case 'rewrite': return '无法改写会话文件';
+    case 'stage': return '会话交接失败';
+    case 'no-registry': return '宿主未提供会话索引';
+    case 'no-path': return '会话路径不可用';
+    case 'origin': return '子代理会话不能迁移';
+    default: return '会话文件不可用';
+  }
+};
 // 写入后读回核验：持久层读回的状态必须与写入值结构化相等，判定口径与其它读回校验统一。
 const assertPersisted = (actual: unknown, expected: unknown, message: string) => {
   if (!isDeepStrictEqual(actual, expected)) throw new Error(message);
@@ -80,6 +108,16 @@ const assertPersisted = (actual: unknown, expected: unknown, message: string) =>
 const assertWritable = (binding: Binding) => {
   if (binding.archived) throw new WorkbaseError('archived', '项目已归档，业务只读；恢复后可继续编辑');
 };
+/** 同盘 rename，跨盘退回复制后删除；搬目录时两种都要能走通。 */
+async function moveEntry(from: string, to: string) {
+  try { await rename(from, to); }
+  catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error;
+    await cp(from, to, { recursive: true, force: true });
+    await rm(from, { recursive: true, force: true });
+  }
+}
+
 export class WorkbaseService {
   private queue: Promise<unknown> = Promise.resolve();
   // 无超时：客户端失联或宿主结果未知时，不能把尚未确认的提交当作结束。
@@ -92,6 +130,7 @@ export class WorkbaseService {
   private readonly creationResults = new Map<string, string>();
   private deletedTodo: { token: string; todo: Todo; expiresAt: number } | null = null;
   private readonly migrationPreviews = new Map<string, MigrationPreview>();
+  private readonly rebindPreviews = new Map<string, RebindPreview & { expiresAt: number }>();
   private readonly migrationWitnesses = new Map<string, string>();
   private migrationStorageUnknown = false;
   constructor(
@@ -115,6 +154,156 @@ export class WorkbaseService {
       if (matches.length !== 1 || !target || target.removed || target.retired)
         throw new WorkbaseError('binding-conflict', '目标项目不存在或关联已失效，请重新选择');
       return this.prepareMigration({ projectId: input.projectId, directory: target.path }, signal, target.projectId);
+    });
+  }
+  /** 只换项目绑定的目录：项目身份、待办与设置不变，历史会话仍留在原工作区。 */
+  previewRebind(input: { projectId: string; directory: string }, signal: AbortSignal) {
+    return this.serial(() => this.prepareRebind(input, signal));
+  }
+  private async prepareRebind(input: { projectId: string; directory: string }, signal: AbortSignal) {
+    signal.throwIfAborted();
+    assertProjectId(input.projectId);
+    if (!absolutePath(input.directory)) throw new WorkbaseError('invalid', '请输入目标目录的绝对路径');
+    let directory: string, create = false;
+    try {
+      directory = await realpath(input.directory);
+      if (!(await stat(directory)).isDirectory()) throw new WorkbaseError('directory-unavailable', '目标路径不是目录');
+    } catch (error) {
+      if (error instanceof WorkbaseError) throw error;
+      // 目录不存在：允许新建，父目录必须先存在，避免一路建出一串空目录。
+      const parent = await realpath(dirname(input.directory)).catch(() => undefined);
+      if (!parent) throw new WorkbaseError('directory-unavailable', '目标目录的上级目录不存在');
+      directory = joinPath(parent, basename(input.directory));
+      create = true;
+    }
+    signal.throwIfAborted();
+    const state = this.persistence.get(), workspaces = await this.workspaces(), sessions = await this.host.sessions(signal);
+    const binding = state.bindings.find(b => b.projectId === input.projectId && !b.retired && !b.removed);
+    if (!binding) throw new WorkbaseError('not-found', '项目不存在或关联已失效');
+    if (migrationTarget(state, binding.projectId)) throw new WorkbaseError('migrated', '项目已迁入其他项目，请在目标项目查看迁移记录');
+    if (binding.archived) throw new WorkbaseError('archived', '项目已归档，请恢复后再更新目录');
+    const own = workspaces.find(w => w.workspaceId === binding.workspaceId);
+    if (!own) throw new WorkbaseError('binding-unavailable', '项目关联的工作区已不存在，请移除后重新添加');
+    const blockers: string[] = [];
+    const ownPath = await realpath(binding.path).catch(() => binding.path);
+    if (directory === ownPath) blockers.push('目标目录与原目录相同');
+    else if (directory.startsWith(ownPath + sep)) blockers.push('目标目录不能位于原目录内');
+    if (!create && await this.rebindTaken(directory, binding)) blockers.push('目标目录已被其他项目使用');
+    if (!create && (await readdir(directory).catch(() => [])).length > 0) blockers.push('目标目录不是空的，不能迁入项目文件');
+    if (sessions.some(s => s.running && own.sessionIds.includes(s.sessionId))) blockers.push('项目存在运行中的会话');
+    const token = this.uuid();
+    for (const [id, value] of this.rebindPreviews) if (value.expiresAt <= this.now()) this.rebindPreviews.delete(id);
+    const preview: RebindPreview = {
+      token, projectId: binding.projectId, from: binding.path, to: directory,
+      sessions: own.sessionIds.length,
+      todos: state.todos.filter(todo => todo.projectId === binding.projectId && !todo.done).length,
+      create,
+      blockers,
+    };
+    this.rebindPreviews.set(token, { ...preview, expiresAt: this.now() + 5 * 60_000 });
+    return preview;
+  }
+  /** 把原目录下的条目搬进空目录；中途失败先把已搬的搬回原处再报错。 */
+  private async moveFiles(from: string, to: string) {
+    const moved: string[] = [];
+    try {
+      for (const name of await readdir(from)) {
+        await moveEntry(joinPath(from, name), joinPath(to, name));
+        moved.push(name);
+      }
+    } catch {
+      await this.restoreFiles(to, from, moved);
+      throw new WorkbaseError('directory-unavailable', '项目文件搬移失败，已还原');
+    }
+    return moved;
+  }
+  private async restoreFiles(from: string, to: string, names: string[]) {
+    for (const name of names.reverse()) await moveEntry(joinPath(from, name), joinPath(to, name)).catch(() => {});
+  }
+  /**
+   * 移除项目只删宿主登记，会话日志仍在磁盘；重新添加同一目录时按会话头里的 cwd 认领回来。
+   * 只在登记后还没有任何会话时尝试，避免把已有项目的会话列表翻新一遍。
+   */
+  private async adoptSessions(workspace: HostWorkspace) {
+    if (!this.host.attachSession || workspace.sessionIds.length > 0) return;
+    let target: string;
+    try { target = await realpath(workspace.path); } catch { return; }
+    const sessions = await this.host.sessions();
+    for (const session of sessions) {
+      if (!session.cwd || session.running) continue;
+      let cwd: string;
+      try { cwd = await realpath(session.cwd); } catch { continue; }
+      if (cwd !== target) continue;
+      // 已属于其他工作区、或会话头不可读时宿主会拒绝；认领失败不影响添加项目。
+      try { await this.host.attachSession(workspace.workspaceId, session.sessionId); } catch { /* 跳过 */ }
+    }
+  }
+  private async rebindTaken(directory: string, binding: Binding) {
+    const state = this.persistence.get();
+    const listed = [...new Set([
+      ...state.bindings.filter(b => !b.retired && b.projectId !== binding.projectId).map(b => b.path),
+      ...state.pendingImports.map(p => p.path),
+      ...(await this.workspaces()).map(w => w.path),
+    ])];
+    for (const path of listed) {
+      if (path === directory) return true;
+      try { if (await realpath(path) === directory) return true; } catch { /* 已不存在的旧登记不占位 */ }
+    }
+    return false;
+  }
+  confirmRebind(token: string) {
+    return this.serial(async () => {
+      const preview = this.rebindPreviews.get(token);
+      if (!preview) throw new WorkbaseError('not-found', '更新目录的预览已失效，请重新选择目录');
+      if (preview.expiresAt <= this.now()) {
+        this.rebindPreviews.delete(token);
+        throw new WorkbaseError('conflict', '预览已过期，请重新选择目录');
+      }
+      if (preview.blockers.length) throw new WorkbaseError('conflict', preview.blockers.join('；'));
+      if (!this.host.register || !this.host.remove) throw new WorkbaseError('unsupported', '宿主未提供工作区登记与移除能力');
+      const before = structuredClone(this.persistence.get());
+      const binding = before.bindings.find(b => b.projectId === preview.projectId && !b.retired && !b.removed);
+      if (!binding || binding.path !== preview.from) throw new WorkbaseError('conflict', '项目关联已变化，请重新预览');
+      if (migrationTarget(before, binding.projectId)) throw new WorkbaseError('migrated', '项目已迁入其他项目，请在目标项目查看迁移记录');
+      const own = (await this.workspaces()).find(w => w.workspaceId === binding.workspaceId);
+      if (!own) throw new WorkbaseError('binding-unavailable', '项目关联的工作区已不存在，请移除后重新添加');
+      if (await this.rebindTaken(preview.to, binding)) throw new WorkbaseError('conflict', '目标目录已被其他项目使用，请重新预览');
+      // 目标目录不存在时新建，再把项目文件整体搬过去；后续任一步失败都要把文件搬回原处。
+      await mkdir(preview.to, { recursive: true }).catch(() => { throw new WorkbaseError('directory-unavailable', '无法创建目标目录'); });
+      const moved = await this.moveFiles(preview.from, preview.to);
+      let workspace: HostWorkspace;
+      try {
+        workspace = await this.host.register(preview.to, own.title);
+        if (workspace.path !== preview.to) {
+          await this.host.remove(workspace.workspaceId).catch(() => {});
+          throw new WorkbaseError('binding-conflict', '目标目录登记结果与所选目录不一致，请重新选择');
+        }
+        await this.adoptSessions(workspace);
+        // 迁移到新目录时连同历史会话一起搬：会话头的 cwd 跟着改写；搬不动的会话仍挂在旧工作区上。
+        let left = own.sessionIds.length;
+        for (const sessionId of own.sessionIds.slice())
+          if (await this.host.relocateSession?.(sessionId, workspace.workspaceId).catch(() => false)) left -= 1;
+        const oldWorkspaceId = binding.workspaceId;
+        binding.path = workspace.path;
+        binding.workspaceId = workspace.workspaceId;
+        before.revision += 1;
+        const parsed = stateSchema.parse(before);
+        try {
+          await this.persistence.set(parsed);
+          assertPersisted(this.persistence.get(), parsed, '更新目录持久化校验失败');
+        } catch (error) {
+          // 新的工作区登记还没有归属，撤掉它比留下一个无主工作区更容易收拾。
+          await this.host.remove(workspace.workspaceId).catch(() => {});
+          throw error;
+        }
+        // 会话搬不动时保留旧工作区登记，否则这些会话会掉进宿主的「未分组」。
+        if (left === 0) await this.host.remove(oldWorkspaceId).catch(() => {});
+      } catch (error) {
+        await this.restoreFiles(preview.to, preview.from, moved);
+        throw error;
+      }
+      this.rebindPreviews.delete(token);
+      return { projectId: binding.projectId, path: binding.path, workspaceId: binding.workspaceId };
     });
   }
   private async prepareMigration(input: { projectId: string; directory: string }, signal: AbortSignal, targetProjectId?: string) {
@@ -159,9 +348,12 @@ export class WorkbaseService {
       const sourceId = fresh.source.projectId!, targetId = fresh.target.projectId!;
       const source = before.bindings.find(b => b.projectId === sourceId)!;
       const target = before.bindings.find(b => b.projectId === targetId)!;
+      // 目录里可能还有宿主没登记的历史会话（新建后没挂上工作区），一起迁，别把它们丢在旧目录。
+      const onDisk = await this.host.sessionsInDirectory?.(source.path).catch(() => []) ?? [];
       const sessionIds = [...new Set([
         ...workspaces.find(w => w.workspaceId === source.workspaceId)!.sessionIds,
         ...before.worktreeSessions.filter(s => s.projectId === sourceId).map(s => s.sessionId),
+        ...onDisk,
       ])];
       const todos = [...new Map(before.todos.filter(todo => todo.projectId === sourceId).map(todo => [todo.id, todo])).values()];
       const completedAt = this.now();
@@ -177,6 +369,16 @@ export class WorkbaseService {
           title: todo.title, done: todo.done })),
       ];
       const sourceWorkspace = workspaces.find(w => w.workspaceId === source.workspaceId)!;
+      // 与单条「移动到」同序：先把会话文件和归属搬进目标工作区，再写迁移回执；任何一条搬不动就整单回滚，不留半迁移。
+      const movedSessions: string[] = [];
+      if (this.host.relocateSession) {
+        for (const sessionId of sessionIds) {
+          const attempt = await this.relocateOne(sessionId, target.workspaceId);
+          if (attempt.ok) { movedSessions.push(sessionId); continue; }
+          for (const moved of movedSessions) await this.host.relocateSession(moved, source.workspaceId).catch(() => false);
+          throw new WorkbaseError('conflict', `有会话搬不进目标工作区（${relocateReasonText(attempt.reason)}），停止这些会话后重新迁移`);
+        }
+      }
       const record: MigrationRecord = {
         id: token, kind: 'merge', source: fresh.source, target: fresh.target,
         status: 'completed', completedAt, undoUntil: completedAt + MIGRATION_UNDO_MS, revertedAt: null,
@@ -215,6 +417,7 @@ export class WorkbaseService {
       const ruleReceipt = await this.transitionMigrationRules(before, next);
       try { await this.commitMigration(before, next); }
       catch (error) {
+        for (const moved of movedSessions) await this.host.relocateSession?.(moved, source.workspaceId).catch(() => false);
         if (!this.migrationStorageUnknown) await ruleReceipt?.rollback();
         throw error;
       }
@@ -240,15 +443,115 @@ export class WorkbaseService {
     if (source.sessionIds.some(id => !migratedIds.has(id) && sessions.some(s => s.sessionId === id)
       && !state.sessionOwnership.some(owner => owner.sessionId === id && owner.projectId !== record.source.projectId)))
       throw new WorkbaseError('conflict', '迁移已完成，但源工作区出现新增会话，请先核对归属再移除登记');
-    const ids = new Set([...source.sessionIds, ...migratedIds]);
-    if (sessions.some(s => ids.has(s.sessionId) && s.running))
-      throw new WorkbaseError('running', '迁移已完成，运行中的会话结束后才能移除源工作区登记');
+    // 会话按头部 cwd 认工作区：能搬的搬到目标工作区，搬不动的留在源工作区；只要还有会话没搬走，就不能移除登记。
+    const relocate = this.host.relocateSession?.bind(this.host);
+    const targetWorkspaceId = state.bindings.find(b => b.projectId === record.target.projectId)?.workspaceId;
+    if (!relocate || !targetWorkspaceId) return;
+    const running = new Set(sessions.filter(session => session.running).map(session => session.sessionId));
+    const stuck: string[] = [];
+    for (const entity of record.entities) {
+      if (entity.kind !== 'session' || !source.sessionIds.some(id => id === entity.id)) continue;
+      if (running.has(entity.id) || !await relocate(entity.id, targetWorkspaceId).catch(() => false)) {
+        console.warn(`[workbase] migrate left ${entity.id} running=${running.has(entity.id)}`);
+        stuck.push(entity.id);
+      }
+    }
+    // 工作台已把归属判给目标项目，宿主侧却没搬走，两边会打架；搬不动的会话改回源项目，
+    // 等下一次启动的 repairSessionPlacements 再试。
+    if (stuck.length) {
+      const sourceProjectId = record.source.projectId!, sourceWorkspaceId = record.source.workspaceId!;
+      const next = structuredClone(this.persistence.get());
+      next.sessionOwnership = next.sessionOwnership.map(owner => stuck.includes(owner.sessionId)
+        ? { sessionId: owner.sessionId, projectId: sourceProjectId, workspaceId: sourceWorkspaceId, path: record.source.path } : owner);
+      for (const item of next.worktreeSessions) if (stuck.includes(item.sessionId)) item.projectId = sourceProjectId;
+      next.revision += 1;
+      const parsed = stateSchema.parse(next);
+      await this.persistence.set(parsed);
+      assertPersisted(this.persistence.get(), parsed, '回退未搬走会话的归属时持久化校验失败');
+    }
+    if (stuck.length) return;
     let failure: unknown;
     try { await this.host.remove(source.workspaceId); } catch (error) { failure = error; }
     // 超时或异常后读回已不存在即可复用结果；仍存在则保持回执供重试，不重做迁移。
     const after = await this.host.workspaces();
     if (after.some(w => w.workspaceId === source.workspaceId))
       throw new WorkbaseError('unavailable', `迁移已完成，但源工作区登记移除失败：${failure instanceof Error ? failure.message : '请刷新重试'}`);
+  }
+  /** 统一走带原因的搬移；宿主没提供详情接口时退回布尔值。 */
+  private async relocateOne(sessionId: string, workspaceId: string): Promise<{ ok: boolean; reason: string }> {
+    const detailed = await this.host.relocateSessionDetailed?.(sessionId, workspaceId).catch(() => undefined);
+    if (detailed) return detailed;
+    if (!this.host.relocateSession) return { ok: false, reason: 'no-registry' };
+    return { ok: await this.host.relocateSession(sessionId, workspaceId).catch(() => false), reason: 'unknown' };
+  }
+  /**
+   * 启动时把宿主侧会话登记对齐到工作台：工作台已判给某个项目、宿主工作区却没挂上的会话，
+   * 按会话文件搬一次；搬不动的记一条日志，仍回退「未分组」。幂等：同目录会话只补登记。
+   */
+  async repairSessionPlacements(): Promise<string[]> {
+    if (!this.host.relocateSession) { console.warn('[workbase] repair: no relocate'); return []; }
+    const state = this.persistence.get();
+    console.warn('[workbase] repair owners', state.sessionOwnership.length);
+    const failures: string[] = [];
+    for (const owner of state.sessionOwnership.slice()) {
+      const binding = state.bindings.find(b => b.projectId === owner.projectId && isLiveBinding(b, owner));
+      if (!binding) continue;
+      try {
+        let targetId = binding.workspaceId;
+        const listed = await this.host.workspaces();
+        if (!listed.some(w => w.workspaceId === targetId) && this.host.register) {
+          // 早期版本「先 attach 后搬文件」失败时会把宿主登记留在半路，目标工作区可能在 list 里消失，按 binding 路径补登记一次。
+          const created = await this.host.register(binding.path, basename(binding.path) || binding.path);
+          const next = structuredClone(this.persistence.get());
+          for (const item of next.bindings) if (item.projectId === binding.projectId && item.path === binding.path) item.workspaceId = created.workspaceId;
+          for (const item of next.sessionOwnership) if (item.sessionId === owner.sessionId) item.workspaceId = created.workspaceId;
+          next.revision += 1;
+          await this.persistence.set(stateSchema.parse(next));
+          targetId = created.workspaceId;
+          console.warn(`[workbase] repair re-registered ${binding.path} as ${created.workspaceId}`);
+        }
+        if (await this.host.relocateSession(owner.sessionId, targetId)) continue;
+      } catch (error) {
+        // 项目目录已被删除时补登记必然失败；这类会话只能留在「未分组」，不必每次启动都报错。
+        if (existsSync(binding.path)) failures.push(`${owner.sessionId}：${error instanceof Error ? error.message : '搬移失败'}`);
+        continue;
+      }
+      failures.push(`${owner.sessionId}：宿主工作区未接收`);
+    }
+    await this.adoptMigratedOrphans(failures);
+    for (const failure of failures) console.warn(`[workbase] repair skipped ${failure}`);
+    return failures;
+  }
+  /** 已完成的迁移里，源目录还留着宿主没登记的历史会话：按目标工作区补搬一次并补归属。 */
+  private async adoptMigratedOrphans(failures: string[]): Promise<void> {
+    if (!this.host.sessionsInDirectory || !this.host.relocateSession) return;
+    const state = this.persistence.get();
+    const listed = await this.host.workspaces();
+    const next = structuredClone(state);
+    let changed = false;
+    for (const record of state.migrations) {
+      if (record.kind !== 'merge' || record.status !== 'completed' || record.revertedAt) continue;
+      // 回执完成、源工作区却已不在宿主：源目录里没搬走的会话都是漏网的历史会话。
+      if (listed.some(workspace => workspace.workspaceId === record.source.workspaceId)) continue;
+      const target = next.bindings.find(b => b.projectId === record.target.projectId && !b.removed && !b.retired);
+      if (!target) continue;
+      const ids = await this.host.sessionsInDirectory(record.source.path).catch(() => []);
+      for (const id of ids) {
+        const owner = next.sessionOwnership.find(item => item.sessionId === id);
+        if (owner && owner.projectId !== record.source.projectId) continue;
+        if (!await this.host.relocateSession(id, target.workspaceId).catch(() => false)) {
+          failures.push(`${id}：宿主工作区未接收`);
+          continue;
+        }
+        if (owner) { owner.projectId = record.target.projectId!; owner.workspaceId = target.workspaceId; owner.path = target.path; }
+        else next.sessionOwnership.push({ sessionId: id, projectId: record.target.projectId!, workspaceId: target.workspaceId, path: target.path });
+        changed = true;
+        console.warn(`[workbase] repair adopted ${id} from ${record.source.path}`);
+      }
+    }
+    if (!changed) return;
+    next.revision += 1;
+    await this.persistence.set(stateSchema.parse(next));
   }
   syncMigratedWorkspaces() {
     return this.serial(async () => {
@@ -1159,8 +1462,16 @@ export class WorkbaseService {
       }
       const workspace = this.boundWorkspace(workspaces, binding);
       const sessions = await this.host.sessions();
-      if (sessions.some(s => workspace.sessionIds.includes(s.sessionId) && s.running))
-        throw new WorkbaseError('running', '项目仍有运行中会话，请先停止运行');
+      // 运行中的会话既可能已登记在工作区里，也可能是同目录下尚未登记的（认领会跳过它们）。
+      let projectPath: string | undefined;
+      try { projectPath = await realpath(binding.path); } catch { /* 目录不可用时只按登记判断 */ }
+      for (const session of sessions) {
+        if (!session.running) continue;
+        if (workspace.sessionIds.includes(session.sessionId)) throw new WorkbaseError('running', '项目仍有运行中会话，请先停止运行');
+        let cwd: string | undefined;
+        try { cwd = session.cwd ? await realpath(session.cwd) : undefined; } catch { cwd = undefined; }
+        if (cwd && cwd === projectPath) throw new WorkbaseError('running', '项目仍有运行中会话，请先停止运行');
+      }
       // 先保存恢复身份；仅读回确证仍存在时撤销标志，未知结果保留方向。
       binding.removed = true;
       const prepared = structuredClone(state);
@@ -1179,7 +1490,7 @@ export class WorkbaseService {
       return { removed: true };
     });
   }
-  async addProject(path: string, name?: string, initialization?: ProjectInitializationInput) {
+  async addProject(path: string, name?: string, initialization?: ProjectInitializationInput, skipInitialization = false) {
     const explicit = initialization === undefined ? undefined : projectInitializationSchema.parse(initialization);
     if (initialization !== undefined) {
       if (name === undefined) throw new WorkbaseError('invalid', '初始化仅适用于创建新项目');
@@ -1211,10 +1522,12 @@ export class WorkbaseService {
       if (existing && !existing.removed && existing.workspaceId !== workspace.workspaceId)
         throw new WorkbaseError('binding-conflict', '该目录重新注册，请选择恢复原项目或作为新项目');
       const duplicate = !!existing && !existing.removed && !pending;
+      await this.adoptSessions(workspace);
       let completed: ProjectInitializationResult | undefined;
       const defaults = projectInitializationSchema.parse(pending?.initialization ?? current.preferences.projectInitialization);
-      if (name === undefined && !duplicate && !existing?.archived && defaults.completeOnImport &&
-          (defaults.basic || defaults.agent || defaults.git)) {
+      const importEntry = defaults.existing;
+      if (!skipInitialization && name === undefined && !duplicate && !existing?.archived && importEntry.enabled &&
+          (importEntry.basic || importEntry.agent || importEntry.git)) {
         const record = { workspaceId: workspace.workspaceId, path: workspace.path, initialization: defaults };
         this.pendingImports.set(workspace.workspaceId, record);
         next.pendingImports = next.pendingImports.filter(item => item.path !== workspace.path);
@@ -1282,7 +1595,8 @@ export class WorkbaseService {
         task.progress = progress.percent; task.message = progress.message;
       } });
       task.phase = 'registering'; task.progress = 100; task.message = '正在登记项目';
-      const result = await this.addProject(task.path);
+      // 克隆拿回的是完整工程，两组初始化配置都不适用于它。
+      const result = await this.addProject(task.path, undefined, undefined, true);
       task.phase = 'done'; task.projectId = result.projectId;
       task.message = result.initialization ? `补齐 ${result.initialization.created.length} 项` : undefined;
     }
@@ -1436,6 +1750,40 @@ export class WorkbaseService {
       this.assertSessionInProject(state, this.boundWorkspace(workspaces, binding), projectId, sessionId);
       await this.host.renameSession!(sessionId, title);
       return { saved: true };
+    });
+  }
+  /** 单条会话换项目：先把会话文件和 cwd 搬到目标工作区，再改写归属；搬不动就报错，不留下「未分组」的会话。 */
+  moveSession(projectId: string, sessionId: string, targetProjectId: string) {
+    return this.serial(async () => {
+      if (!this.host.relocateSession) throw new WorkbaseError('unsupported', '宿主未提供会话搬迁能力');
+      const before = structuredClone(this.persistence.get()), workspaces = await this.workspaces();
+      const source = this.writable(before, workspaces, projectId);
+      assertWritable(source);
+      this.assertSessionInProject(before, this.boundWorkspace(workspaces, source), projectId, sessionId);
+      const target = before.bindings.find(b => b.projectId === targetProjectId && !b.retired && !b.removed);
+      if (!target) throw new WorkbaseError('not-found', '目标项目不存在');
+      if (target.projectId === source.projectId) throw new WorkbaseError('invalid', '目标项目与原项目相同');
+      if (target.archived) throw new WorkbaseError('invalid', '目标项目已归档，请先恢复再移动会话');
+      const session = (await this.host.sessions()).find(s => s.sessionId === sessionId);
+      if (!session) throw new WorkbaseError('not-found', '会话不存在或已被删除');
+      if (session.running) throw new WorkbaseError('running', '运行中的会话不能换项目，请先停止运行');
+      const moved = await this.relocateOne(sessionId, target.workspaceId);
+      if (!moved.ok)
+        throw new WorkbaseError('unsupported', `这条会话搬不动：${relocateReasonText(moved.reason)}`);
+      before.sessionOwnership = before.sessionOwnership.filter(owner => owner.sessionId !== sessionId);
+      before.sessionOwnership.push({ sessionId, projectId: target.projectId, workspaceId: target.workspaceId, path: target.path });
+      for (const item of before.worktreeSessions) if (item.sessionId === sessionId) item.projectId = target.projectId;
+      before.revision += 1;
+      const parsed = stateSchema.parse(before);
+      try {
+        await this.persistence.set(parsed);
+        assertPersisted(this.persistence.get(), parsed, '会话移动持久化校验失败');
+      } catch (error) {
+        // 文件已经搬走，归属没写成时先搬回去，避免会话落在两个项目之间。
+        await this.host.relocateSession(sessionId, source.workspaceId).catch(() => false);
+        throw error;
+      }
+      return { projectId: target.projectId, path: target.path, workspaceId: target.workspaceId };
     });
   }
   async deleteSession(projectId: string, sessionId: string) {

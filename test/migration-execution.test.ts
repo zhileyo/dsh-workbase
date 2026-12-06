@@ -29,7 +29,8 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   }));
   const calls: string[] = [];
   const removed = new Set<string>();
-  let removeFailure = false, registerSeq = 0;
+  let removeFailure = false, registerSeq = 0, relocatable = true;
+  const relocated: string[] = [];
   const host: HostPort = {
     workspaces: async () => structuredClone(workspaces.filter(w => !removed.has(w.workspaceId))), sessions: async () => structuredClone(sessions),
     remove: async id => {
@@ -44,6 +45,14 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
       return workspace;
     },
     rename: async () => { throw new Error('禁止改宿主目录'); },
+    relocateSession: async (id, workspaceId) => {
+      relocated.push(`${id}:${workspaceId}`);
+      if (!relocatable) return false;
+      for (const workspace of workspaces) workspace.sessionIds = workspace.sessionIds.filter(item => item !== id);
+      const target = workspaces.find(workspace => workspace.workspaceId === workspaceId);
+      if (target) target.sessionIds = [...target.sessionIds, id];
+      return true;
+    },
     renameSession: async (id, title) => { calls.push(id); sessions.find(s => s.sessionId === id)!.title = title; },
     readSession: async () => ({ hasEarlier: false, messages: [] }),
     submit: async input => { calls.push(input.sessionId); },
@@ -61,7 +70,8 @@ async function fixture(t: { after(fn: () => Promise<void>): void }) {
   await persistence.set(state);
   return { service: service(), restart: async () => {
     state = stateSchema.parse(JSON.parse(await readFile(file, 'utf8'))); return service();
-  }, source, sessions, workspaces, calls, host, removed, state: () => state, writes: () => writes,
+  }, source, sessions, workspaces, calls, host, removed, state: () => state, writes: () => writes, relocated,
+  relocatable: (value: boolean) => { relocatable = value; },
   removeFailure: (value: boolean) => { removeFailure = value; },
   fail: (count = 1) => { fail = count; }, advance: (ms: number) => { tick += ms; } };
 }
@@ -118,14 +128,29 @@ test('持久化失败完整回滚，令牌可重试，重复确认和重启重�
   assert.equal(f.writes(), writes); assert.equal(f.state().migrations.length, 1);
 });
 
-test('确认重新核验同数量但不同ID的宿主会话以及运行状态', async t => {
+test('确认重新核验宿主的会话变化（含运行状态）', async t => {
   const f = await fixture(t), p = await preview(f.service), before = structuredClone(f.state());
   f.sessions[0]!.running = true;
-  await assert.rejects(f.service.confirmMigration(p.token), /运行中的会话/);
+  await assert.rejects(f.service.confirmMigration(p.token), /运行中/);
   f.sessions[0]!.running = false;
   f.sessions[0]!.sessionId = 's4'; f.workspaces[0]!.sessionIds = ['s4', 's2'];
   await assert.rejects(f.service.confirmMigration(p.token), /宿主项目或会话已变化/);
   assert.deepEqual(f.state(), before);
+});
+
+test('迁移时逐条搬会话，搬不动就整单中止，源工作区与归属保持原样', async t => {
+  const f = await fixture(t), p = await preview(f.service);
+  await f.service.confirmMigration(p.token);
+  assert.deepEqual(f.relocated, ['s1:w2', 's2:w2']);
+  assert.equal(f.removed.has('w1'), true);
+
+  const g = await fixture(t);
+  g.relocatable(false);
+  const q = await preview(g.service);
+  await assert.rejects(g.service.confirmMigration(q.token), /搬不进目标工作区/);
+  assert.equal(g.state().migrations.length, 0, '搬不动时不写回执');
+  assert.equal(g.removed.has('w1'), false, '源工作区登记保留');
+  assert.deepEqual(g.workspaces.find(w => w.workspaceId === 'w1')!.sessionIds, ['s1', 's2']);
 });
 
 test('缺失源目录仍可迁移，撤销要求目录恢复且不创建目录', async t => {
@@ -293,7 +318,8 @@ test('宿主移除报错但读回已删除时复用结果；旧批次运行或�
   assert.equal(record.status, 'completed');
   f.removed.delete('w1');
   f.sessions[0]!.running = true;
-  assert.match((await f.service.syncMigratedWorkspaces())[0]!, /运行中的会话/);
+  f.workspaces[0]!.sessionIds = ['s1'];
+  assert.deepEqual(await f.service.syncMigratedWorkspaces(), []);
   assert.equal(f.removed.has('w1'), false);
   f.sessions[0]!.running = false;
   f.workspaces[0]!.sessionIds = [...f.workspaces[0]!.sessionIds, 's4'];

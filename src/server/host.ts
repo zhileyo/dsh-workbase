@@ -19,9 +19,11 @@ import type { GitBranches } from '../shared/model.js';
 import { createDiagnostics } from './diagnostics.js';
 import { createSessionMaintenance } from './session-maintenance.js';
 import { createSessionSearch } from './session-search.js';
+import { relocateSession, relocateSessionDetailed, sessionsInDirectory } from './session-relocate.js';
+import { relocateDeps } from './host-contract.js';
 import { AttachmentId, type AttachmentStore, type ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import { todoImageSchema, todoAttachmentSchema, MAX_TODO_ATTACHMENT_BYTES } from '../shared/todo.js';
-import { defaultProjectInitialization, projectInitializationSchema, type ProjectInitializationInput } from '../shared/project-initialization.js';
+import { defaultProjectInitialization, groupFileOptions, projectInitializationSchema, type ProjectInitializationInput } from '../shared/project-initialization.js';
 import { initializeProject, completeProjectInitialization } from './project-initialization.js';
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths';
 import { saveRuleFiles } from './project-rules.js';
@@ -124,7 +126,7 @@ export function gitHeadVerdict(head: { code: number; out: string; err: string })
   return { kind: 'failed', message: `git 无法读取当前分支：${detail || `退出码 ${head.code}`}` };
 }
 export async function createProjectDirectory(root: string, name: string, initialization?: ProjectInitializationInput) {
-  const options = projectInitializationSchema.parse(initialization ?? defaultProjectInitialization());
+  const settings = projectInitializationSchema.parse(initialization ?? defaultProjectInitialization());
   if (!root || !path.isAbsolute(root)) throw new WorkbaseError('invalid-root', '请先在设置中配置绝对路径项目根目录');
   const nameIssue = projectNameIssue(name);
   if (nameIssue) throw new WorkbaseError('invalid-name', nameIssue);
@@ -138,7 +140,7 @@ export async function createProjectDirectory(root: string, name: string, initial
     throw error;
   }
   const owned = await lstat(directory);
-  try { await initializeProject(directory, name, options); }
+  try { await initializeProject(directory, name, groupFileOptions(settings.create, settings.commitRuleContent)); }
   catch (error) {
     let cleaned = false;
     try {
@@ -154,11 +156,11 @@ export async function createProjectDirectory(root: string, name: string, initial
 }
 
 export async function completeProjectDirectory(directory: string, name: string, initialization: ProjectInitializationInput) {
-  const options = projectInitializationSchema.parse(initialization);
+  const settings = projectInitializationSchema.parse(initialization);
   if (!path.isAbsolute(directory)) throw new WorkbaseError('invalid-root', '请提供绝对路径项目目录');
   const canonical = await realpath(directory);
   if (!(await lstat(canonical)).isDirectory()) throw new WorkbaseError('invalid-root', '项目目录不是文件夹');
-  try { return await completeProjectInitialization(canonical, name, options); }
+  try { return await completeProjectInitialization(canonical, name, groupFileOptions(settings.existing, settings.commitRuleContent)); }
   catch (error) {
     throw new WorkbaseError('initialization-failed', `项目初始化补齐失败：${error instanceof Error ? error.message : '目录不可用'}。已有内容已保留，请检查目录后重试：${canonical}`);
   }
@@ -247,7 +249,8 @@ export function createHost(ctx: Context, openDirectory = runDirectoryOpener): Ho
         const folded = titleCache.get(s.sessionId)?.title.trim();
         const title = folded || (projected.success && projected.data.title.trim()) || (s.blank ? '新会话' : '未命名会话');
         return { sessionId: s.sessionId, title,
-          updatedAt: s.updatedAt, archived: archived.has(s.sessionId), running: s.running };
+          updatedAt: s.updatedAt, archived: archived.has(s.sessionId), running: s.running,
+          ...(s.cwd ? { cwd: s.cwd } : {}) };
       });
     },
     async rename(workspaceId, title) {
@@ -256,6 +259,25 @@ export function createHost(ctx: Context, openDirectory = runDirectoryOpener): Ho
       await workspace.setTitle(title);
     },
     async remove(id) { await ctx.workspaceRegistry.delete(WorkspaceId(id)); },
+    /**
+     * 迁移把项目身份并到目标后，会话文件仍留在源目录，宿主只能把它们放进「未分组」。
+     * 这里按会话头部 cwd 做物理搬迁；宿主缺私有入口或会话已释放不了时返回 false，退回未分组。
+     */
+    async relocateSession(sessionId: string, workspaceId: string) {
+      return relocateSession(relocateDeps(ctx), sessionId, workspaceId)
+        .catch(error => { ctx.logger?.warn(`workbase: 搬移会话 ${sessionId} 出错：${error instanceof Error ? error.message : String(error)}`); return false; });
+    },
+    async relocateSessionDetailed(sessionId: string, workspaceId: string) {
+      return relocateSessionDetailed(relocateDeps(ctx), sessionId, workspaceId)
+        .catch(error => ({ ok: false, reason: 'error', detail: error instanceof Error ? error.message : String(error) }));
+    },
+    sessionsInDirectory: (path: string) => sessionsInDirectory(relocateDeps(ctx), path),
+    async attachSession(workspaceId, sessionId) {
+      const workspace = ctx.workspaceRegistry.get(WorkspaceId(workspaceId));
+      if (!workspace) throw new Error('项目已从宿主移除');
+      // 实体按会话头里的 cwd 校验归属，不属于这个目录的会话会被它自己拒绝。
+      await workspace.attachSession(sessionId as Parameters<typeof workspace.attachSession>[0]);
+    },
     async register(directory, title) {
       const workspace = await ctx.workspaceRegistry.create(directory, title);
       return { workspaceId: workspace.id, title: workspace.title, path: workspace.path,

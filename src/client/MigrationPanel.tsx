@@ -226,6 +226,7 @@ export function MigrationPanel({ api, project, projects, revision = 0, records =
         {error && <><p className="wb-warning" role="alert">{errorText(error)}</p><button type="button" onClick={() => setReload(value => value + 1)}>重试</button></>}
       </> : <>
         <div className="wb-migration-content">
+        {/* 暂屏蔽「迁移到新目录」：服务端 rebind-* 能力与 RebindDirectory 组件保留，恢复时把 Tabs 与目录分支加回来。 */}
         <div className="wb-migration-projects">
         <div className="wb-migration-target"><span className="field">当前项目</span>
           <div className="wb-migration-current theme-select-trigger" title={project.title}>{project.title}</div></div>

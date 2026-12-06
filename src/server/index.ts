@@ -108,6 +108,7 @@ export async function apply(ctx: Context) {
     get: () => domain.global.get(), set: next => domain.global.set(next),
   }, host, randomUUID, Date.now, backup, restore, personal, speech);
   for (const failure of await service.syncMigratedWorkspaces()) ctx.logger?.warn(`workbase: ${failure}`);
+  for (const failure of await service.repairSessionPlacements()) ctx.logger?.warn(`workbase: 会话归属未对齐 ${failure}`);
   ctx.effect(() => () => speech.dispose());
   ctx.effect(() => ctx.connection.fetch.register({
     path: `${RPC_CHANNEL}/workbase/speech-stream`, methods: ['POST'], requestBody: 'streaming',

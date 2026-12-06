@@ -47,6 +47,8 @@ export async function dispatch(service: WorkbaseService, payload: unknown, owner
       case 'migration-confirm': value = await service.confirmMigration(command.token); break;
       case 'migration-discard': value = service.discardMigration(command.token); break;
       case 'migration-records': value = await service.migrationRecords(command.projectId); break;
+    case 'rebind-preview': value = await service.previewRebind(command, signal); break;
+    case 'rebind-confirm': value = await service.confirmRebind(command.token); break;
       case 'migration-undo': value = await service.undoMigration(command.id); break;
       case 'terminal-catppuccin': value = await downloadCatppuccin(signal); break;
       case 'terminal-palette': value = await service.saveTerminalPalette(command.expected, command.value); break;
@@ -85,6 +87,7 @@ export async function dispatch(service: WorkbaseService, payload: unknown, owner
       case 'configure-session-model': value = await service.configureSessionModel(command, signal); break;
       case 'submit-message': value = await service.submitMessage(command, signal); break;
       case 'rename-session': value = await service.renameSession(command.projectId, command.sessionId, command.title); break;
+      case 'move-session': value = await service.moveSession(command.projectId, command.sessionId, command.targetProjectId); break;
       case 'delete-session': value = await service.deleteSession(command.projectId, command.sessionId); break;
       case 'reveal-directory': value = await service.revealDirectory(command.projectId); break;
       case 'session-preview': value = await service.sessionPreview(command, signal); break;

@@ -81,8 +81,9 @@ export async function migrationPreview(state: State, workspaces: HostWorkspace[]
     ...state.worktreeSessions.filter(s => s.projectId === binding.projectId).map(s => s.sessionId),
   ] : []);
   const sourceIds = ids(source), targetIds = ids(target);
-  if (sessions.some(s => s.running && (sourceIds.has(s.sessionId) || targetIds.has(s.sessionId))))
-    blockers.push('项目存在运行中的会话');
+  // 运行中的会话搬不动（Windows 上文件被占用），整单迁移会回滚；预览先讲清楚。
+  if (sessions.some(s => sourceIds.has(s.sessionId) && s.running))
+    blockers.push('源项目有运行中的会话，停止后再迁移');
   if ([...sourceIds, ...targetIds].some(id => sessions.filter(s => s.sessionId === id).length !== 1))
     blockers.push('会话身份或状态无法核实');
   if ([...sourceIds].some(id => targetIds.has(id))) blockers.push('会话归属存在冲突');

@@ -43,14 +43,14 @@ test('迁移预览统计全部会话和待办，保留身份，不支持事务�
   assert.deepEqual(await f.service.migrationRecords('p1'), []);
 });
 
-test('预览识别已有目标、运行中、归档及符号链接同目录', async t => {
+test('预览识别已有目标、归档及符号链接同目录，源项目运行中时阻断', async t => {
   const f = await fixture(t);
   f.state().bindings.push({ ...f.state().bindings[0]!, projectId: 'p2', workspaceId: 'w2', path: f.target, archived: true });
   f.workspaces.push({ workspaceId: 'w2', title: '目标', path: f.target, available: true, sessionIds: [] });
   f.sessions[0]!.running = true;
   let preview = await f.service.previewMigration({ projectId: 'p1', directory: f.target }, new AbortController().signal);
   assert.equal(preview.kind, 'merge'); assert.equal(preview.target.projectId, 'p2');
-  assert.ok(preview.blockers.includes('项目存在运行中的会话'));
+  assert.equal(preview.blockers.includes('源项目有运行中的会话，停止后再迁移'), true, '运行中的会话搬不动，整单迁移会回滚');
   assert.ok(preview.blockers.includes('目标项目已归档'));
   const alias = join(f.root, 'alias'); await symlink(f.source, alias);
   preview = await f.service.previewMigration({ projectId: 'p1', directory: alias }, new AbortController().signal);
@@ -182,4 +182,14 @@ test('目录核对遇到非 ENOENT 的路径解析失败时阻断迁移，而不
   const preview = await f.service.previewMigration({ projectId: 'p1', directory: f.target }, new AbortController().signal);
   assert.ok(preview.blockers.includes('目录或路径无法核实'));
   assert.equal(preview.executable, false);
+});
+test('目标项目里有运行中的会话不阻止迁入', async t => {
+  const f = await fixture(t);
+  f.state().bindings.push({ ...f.state().bindings[0]!, projectId: 'p2', workspaceId: 'w2', path: f.target });
+  f.workspaces.push({ workspaceId: 'w2', title: '目标', path: f.target, available: true, sessionIds: ['s9'] });
+  f.sessions.push({ sessionId: 's9', title: '目标里的对话', updatedAt: 9, archived: false, running: true });
+  const preview = await f.service.previewMigration({ projectId: 'p1', directory: f.target }, new AbortController().signal);
+  assert.equal(preview.kind, 'merge');
+  assert.equal(preview.blockers.includes('项目存在运行中的会话'), false);
+  assert.equal(preview.blockers.some(b => b.includes('运行中')), false);
 });

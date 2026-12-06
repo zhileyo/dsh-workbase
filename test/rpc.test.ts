@@ -7,32 +7,47 @@ import { commandSchema } from '../src/shared/commands.js';
 import { preferencesSchema } from '../src/shared/model.js';
 import { DEFAULT_COMMIT_RULE_CONTENT, defaultProjectInitialization, projectInitializationSchema } from '../src/shared/project-initialization.js';
 
-test('旧默认提交规则升级为纯Markdown，自定义内容与分组选择保持原样', () => {
+test('旧默认提交规则升级为纯Markdown，旧扁平配置升级为两组开关', () => {
   const plain = DEFAULT_COMMIT_RULE_CONTENT.replace(/^---\nalwaysApply: true\nscene: git_message\n---\n\n/, '');
   const previous = `---\nalwaysApply: true\nscene: git_message\n---\n\n${plain}`;
   const preferences = initialState().preferences;
-  const options = { ...defaultProjectInitialization(), basic: true, agent: true, git: false, completeOnImport: true };
-  const upgraded = preferencesSchema.parse({ ...preferences, projectInitialization: { ...options, commitRuleContent: previous } });
-  assert.deepEqual(upgraded.projectInitialization, { ...options, commitRuleContent: plain });
+  const flat = { basic: true, agent: true, git: false, commitRules: true, commitRuleContent: previous, completeOnImport: true };
+  const upgraded = preferencesSchema.parse({ ...preferences, projectInitialization: flat });
+  assert.deepEqual(upgraded.projectInitialization, {
+    commitRuleContent: plain,
+    create: { enabled: true, basic: true, agent: true, git: false, commitRules: true },
+    existing: { enabled: true, basic: true, agent: true, git: false, commitRules: true },
+  });
   for (const custom of [`${previous}\n`, '# 自定义规范\n\n使用 feat / fix。\n', '']) {
-    const value = { ...options, commitRules: false, commitRuleContent: custom };
-    assert.deepEqual(projectInitializationSchema.parse(value), value);
+    const value = { ...flat, commitRules: false, commitRuleContent: custom };
+    assert.deepEqual(projectInitializationSchema.parse(value), {
+      commitRuleContent: custom,
+      create: { enabled: true, basic: true, agent: true, git: false, commitRules: false },
+      existing: { enabled: true, basic: true, agent: true, git: false, commitRules: false },
+    });
   }
 });
 
 test('旧偏好补齐初始化默认值，RPC严格校验且增量更新不填默认', () => {
-  const { completeOnImport: _flag, ...oldGrouped } = defaultProjectInitialization();
-  assert.equal(projectInitializationSchema.parse(oldGrouped).completeOnImport, false);
-  assert.equal(projectInitializationSchema.parse({ ...oldGrouped, completeOnImport: true }).completeOnImport, true);
+  const current = defaultProjectInitialization();
   const { projectInitialization: _, ...oldPreferences } = initialState().preferences;
-  assert.deepEqual(preferencesSchema.parse(oldPreferences).projectInitialization, defaultProjectInitialization());
+  assert.deepEqual(preferencesSchema.parse(oldPreferences).projectInitialization, current);
+  const flat = { basic: true, agent: false, git: false, commitRules: true, commitRuleContent: current.commitRuleContent };
+  assert.deepEqual(projectInitializationSchema.parse(flat).create, { enabled: true, basic: true, agent: false, git: false, commitRules: true });
+  assert.equal(projectInitializationSchema.parse(flat).existing.enabled, false);
+  assert.equal(projectInitializationSchema.parse({ ...flat, completeOnImport: true }).existing.enabled, true);
+  assert.equal(projectInitializationSchema.parse({ ...flat, completeOnImport: true, basic: false }).existing.enabled, false,
+    '没有可补的文件组时不视为开启');
   for (const template of ['none', 'basic'] as const) {
+    const flags = { basic: template === 'basic', agent: template === 'basic', git: false, commitRules: true };
     assert.deepEqual(preferencesSchema.parse({ ...oldPreferences, projectInitialization: { template, git: false } }).projectInitialization,
-      { ...defaultProjectInitialization(), basic: template === 'basic', agent: template === 'basic' });
+      { commitRuleContent: current.commitRuleContent, create: { enabled: template === 'basic', ...flags }, existing: { enabled: false, ...flags } });
   }
   const patch = commandSchema.parse({ op: 'preferences', patch: { view: 'list' } });
   if (patch.op === 'preferences') assert.deepEqual(patch.patch, { view: 'list' });
-  for (const initialization of [{ template: 'other', git: false }, { template: 'none', git: true }, { template: 'basic', git: true, extra: true }]) {
+  for (const initialization of [{ template: 'other', git: false }, { template: 'none', git: true }, { template: 'basic', git: true, extra: true },
+    { ...current, create: { ...current.create, extra: true } },
+    { commitRuleContent: ' ', create: { enabled: true, basic: false, agent: true, git: false, commitRules: true }, existing: current.existing }]) {
     assert.equal(commandSchema.safeParse({ op: 'preferences', patch: { projectInitialization: initialization } }).success, false);
   }
 });
