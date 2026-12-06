@@ -1,3 +1,31 @@
+# [1.4.0](https://github.com/zhileyo/dsh-workbase/compare/v1.3.7...v1.4.0) (2026-12-06)
+
+
+### 新功能
+
+* 1.4.0 会话行支持批量归档与「移动到其他项目」，菜单支持次级展开 ([2bef6c7](https://github.com/zhileyo/dsh-workbase/commit/2bef6c7716bd8053876e6855dd99ac583df8aba5))
+* 1.4.0 宿主内部服务收成一份契约，新增跨版本矩阵 ([b2adc6c](https://github.com/zhileyo/dsh-workbase/commit/b2adc6c375cb3a5b791dd0291de12db5e8b9288e))
+* 1.4.0 宿主设置弹窗可换工作台抽屉外观 ([0c565c1](https://github.com/zhileyo/dsh-workbase/commit/0c565c1234fc0abd6781c297e1299943a401fd3b))
+
+
+### 问题修复
+
+* 1.4.0 会话目录用例按当前平台取绝对根路径 ([8179499](https://github.com/zhileyo/dsh-workbase/commit/81794990ac9825bcabe3302d1e72d300f6db774e))
+* 1.4.0 会话目录编码与索引读写统一到宿主口径 ([18f4d2d](https://github.com/zhileyo/dsh-workbase/commit/18f4d2d1d98c145dd4c25b1a62ba4089858171dd))
+* 1.4.0 客户端新增文案补词典，批量归档与子菜单收尾 ([aad753c](https://github.com/zhileyo/dsh-workbase/commit/aad753c0a458bf862f94e23d79c5280768760719))
+* 1.4.0 技能、连接器与订阅写入后主动通知首页统计卡 ([cdfd297](https://github.com/zhileyo/dsh-workbase/commit/cdfd2978ea3a825527ec9549f77737c7a79cb439))
+* 1.4.0 换目录后会话归属跟随，撤销把会话搬回源目录 ([bcba3a6](https://github.com/zhileyo/dsh-workbase/commit/bcba3a69311f82b3c4198f7ec431b53388348572))
+* 1.4.0 补 matrix 脚本与 engines 下限，去掉行尾噪音 ([5ca9e92](https://github.com/zhileyo/dsh-workbase/commit/5ca9e92a4ebe166621d7c6cafd320d398090497f))
+* 1.4.0 迁移先搬会话文件再写回执，搬不动的会话留在源工作区 ([4670e7a](https://github.com/zhileyo/dsh-workbase/commit/4670e7adae0e637d793d2578f8044c2a8909bd84))
+* 1.4.0 项目初始化拆成「新建项目」「添加已有项目」两组开关 ([1f43cb4](https://github.com/zhileyo/dsh-workbase/commit/1f43cb4b6467da36334669e98a58f8f3d9149dfb))
+* 1.4.0 首页 404 换成能照着做的提示，发版自动补更新文案并指向 Releases ([9bab61b](https://github.com/zhileyo/dsh-workbase/commit/9bab61b5c21130a7c40dcd2e47f3741d049a7658))
+
+
+### 文档
+
+* 1.4.0 矩阵工作区改到系统临时目录，补上原因 ([b354cc3](https://github.com/zhileyo/dsh-workbase/commit/b354cc31091af0b4a6a4d884d957be178785a868))
+* 1.4.0 记录 32 条复查修复与保留 revision 闸的理由 ([e740d96](https://github.com/zhileyo/dsh-workbase/commit/e740d962ff593e1e38f324e7665a8b8ab3f84d93))
+
 ## [1.3.7](https://github.com/zhileyo/dsh-workbase/compare/v1.3.6...v1.3.7) (2026-12-04)
 
 
