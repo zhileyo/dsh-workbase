@@ -46,3 +46,4 @@ docs/ui/verification/
 # 代理工作树（.agents/worktrees/ 内另有 * 的自忽略规则）
 # 只忽略 worktrees：.agents/notes/ 是随仓库提交的开发日志
 .agents/worktrees/
+

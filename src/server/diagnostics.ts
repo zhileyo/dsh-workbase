@@ -4,6 +4,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { WorkbaseError } from '../shared/model.js';
+import { optionalService } from './host-contract.js';
 import { diagnosticRepairResult, type DiagnosticCandidate, type DiagnosticRepairResult,
   type HostDiagnosis, type HostDiagnosticIssue } from '../shared/diagnostics.js';
 import { createSessionMaintenance, type DeleteTarget } from './session-maintenance.js';
@@ -51,7 +52,7 @@ async function exists(target: string) {
 
 /** 检测只读头部与官方缓存；缓存缺失的冷会话为复核空会话状态按官方冷读折叠完整日志。修复在工作台自己的维护模块中复查候选并持久化。 */
 export function createDiagnostics(ctx: Context, maintenance = createSessionMaintenance(ctx)) {
-  const get = <T>(name: string) => (ctx as unknown as { get(name: string): T | undefined }).get(name);
+  const get = <T>(name: string) => optionalService<T>(ctx, name);
   // 旧 `sessions` 服务是「已加载会话的内存缓存」，含当前打开工作区的全部会话；
   // 只有宿主会话控制器的 `running` 才代表正在使用，空会话判定以它为准。
   const blankIndex = async (signal: AbortSignal): Promise<Map<string, BlankState> | undefined> => {

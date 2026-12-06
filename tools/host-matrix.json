@@ -1,0 +1,4 @@
+{
+  "versions": ["0.2.2-rc.5", "0.2.2-rc.4"],
+  "note": "默认取当前声明版本与它之前最近的一个 rc；升级宿主时同步替换并更新 docs/HOST-COMPATIBILITY.md"
+}

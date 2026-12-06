@@ -105,6 +105,16 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 - 模型菜单改用 CSS 锚点。现有 `NativeComposer.tsx` 的 JavaScript `top/max-height` 覆盖需要适配，不能仅凭方法名存在判为完全兼容。检查报告应持续注明这项边界，直到源码适配并完成对应验证。
 - 本轮此前仅完成源码和应用包核对，未执行用户会话的真实删除、恢复或浏览器视觉验收。
 
+## 版本矩阵（跨宿主版本验证）
+
+```sh
+npm run matrix                 # 按 tools/host-matrix.json 的版本清单跑类型、测试与构建
+npm run matrix -- --version 0.2.2-rc.5
+npm run matrix -- --refresh    # 重新安装该版本的 @deepseek-ai 依赖
+```
+
+清单默认取「当前声明的版本 + 它之前最近的一个 rc」，升级宿主时同步替换，不做自动探测。源码复制到 `.agents/matrix/<版本>/`（git 忽略），按版本安装 `@deepseek-ai/dsh-*` 后执行 `tsc --noEmit`、`tsx --test test/*.test.ts` 与 `build.mjs`。类型和构建计入退出码；测试只作参考，因为 Windows 沙箱缺符号链接、sqlite3 等能力。这个矩阵不进 `npm run check`，`host:check` 仍负责真实安装的契约检查。
+
 ## 当前交付
 
 `check-host.mjs` 与 `host:check` 保留为维护入口，生成 Markdown／JSON 报告和显式接受的对照基线。按用户后续决定，工作树恢复 Forge 原流程，自建模块及其 RPC 已移除，显隐跟随套件启停；删除和诊断的独立实现不受本次回退影响。

@@ -5,53 +5,10 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { WorkbaseError } from '../shared/model.js';
 
-interface Header {
-  id: string; version: number; createdAt: number; isSeeded: boolean;
-  cwd?: string; origin?: string; parentSession?: string;
-}
-interface Row { header: Header; revision?: string }
-interface Persistence {
-  name?: string; root?: string; config?: { root?: string };
-  list(): Promise<Row[]>; stat(id: string): Promise<Row | undefined>;
-  locate(header: Header): { kind: string; path: string } | undefined;
-  open(id: string, mode: 'read'): Promise<{
-    header: Header; inheritedEventCount: number;
-    read(start: number): Promise<{ events: unknown[] }>; close(): Promise<void>;
-  }>;
-  flush?(): Promise<void>;
-}
-interface Sessions {
-  get(id: string): { id: string; header: Header } | undefined;
-  list(): { id: string; header: Header }[];
-  flush?(session: unknown): Promise<void>;
-  liveEntryFor?(session: unknown): unknown;
-  detachEntered?(entry: unknown): void;
-}
-interface RegistryState {
-  workspaceIds: string[]; archivedSessionIds: string[]; pinnedSessionIds?: string[];
-}
-interface WorkspaceRecord { sessionIds: string[]; updatedAt: string }
-interface Registry {
-  enqueueOperation<T>(operation: () => Promise<T>): Promise<T>;
-  headers: Map<string, Header>; sessionPaths: Map<string, string>;
-  invalidSessionPaths?: Map<string, unknown>; missingSessionPaths?: Set<string>;
-  entities: Map<string, { record: WorkspaceRecord }>;
-  requireState(): RegistryState; setState(state: RegistryState): Promise<void>;
-  requireTable(): {
-    get(id: string): WorkspaceRecord | undefined;
-    update(id: string, update: (record: WorkspaceRecord) => WorkspaceRecord): Promise<WorkspaceRecord>;
-  };
-}
-interface Cache {
-  cachedSnapshot(header: Header): { values: object } | undefined;
-  put(id: string, identity: object, rows: unknown): Promise<void>;
-  requireTable(): { delete(id: string): Promise<void> };
-}
-interface Projections {
-  restore(rows: object, events: unknown[], start: number, header: Header, inherited: number): {
-    checkpoint: unknown; snapshot: unknown;
-  };
-}
+import { optionalService,
+  type MaintenancePersistence as Persistence, type MaintenanceRegistry as Registry,
+  type ProjectionCache as Cache, type ProjectionService as Projections,
+  type SessionHeader as Header, type SessionRow as Row, type SessionsStore as Sessions } from './host-contract.js';
 export interface DeleteOptions {
   expectedIdentity?: string;
   coldOnly?: boolean;
@@ -94,7 +51,7 @@ async function safeDirectory(directory: string, levels = 2) {
 
 /** 官方 SDK 尚无公开维护接口；私有适配集中于此，能力不足时拒绝，不调用外部插件。 */
 export function createSessionMaintenance(ctx: Context) {
-  const get = <T>(name: string) => (ctx as unknown as { get?(name: string): T | undefined }).get?.(name);
+  const get = <T>(name: string) => optionalService<T>(ctx, name);
   const registry = () => ctx.workspaceRegistry as unknown as Registry;
   const unsupported = () => new WorkbaseError('unsupported', '宿主缺少会话维护所需的底层能力，请更新宿主');
   const supportsQueue = () => typeof registry()?.enqueueOperation === 'function';
