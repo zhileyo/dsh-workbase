@@ -6,6 +6,7 @@ import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths';
 
 import type { RelocateDeps, SessionHeaderLike, SessionRegistryLike, WorkspaceLike } from './host-contract.js';
+import { SESSION_LOG, sessionDirectory, sessionProjectKey } from './session-paths.js';
 export type { RelocateDeps } from './host-contract.js';
 
 /** 只声明搬移要用的那部分宿主服务；官方类型没有这些私有入口时，能力自然缺席。 */
@@ -145,21 +146,68 @@ function remember(registry: SessionRegistryLike, sessionId: string, cwd: string 
 }
 
 /** 宿主持久化后端没有 locate 时按公开目录布局推会话文件路径；推错也只是孵化出一个不存在的路径，不会破坏现有会话。 */
-function sessionRoot(_deps: RelocateDeps) {
+function sessionRoot() {
   // 后端的 config.root 是运行期安装目录，不是用户主目录；会话按 DSH_HOME（默认 ~/.dsh）落盘。
   return resolveDshHome();
 }
-function artifactPath(deps: RelocateDeps, sessionId: string, cwd: string) {
-  return join(sessionRoot(deps), 'sessions', `--${cwd.replace(/[\\/:]+/g, '-')}--`, sessionId.startsWith('session-') ? sessionId : `session-${sessionId}`, 'session.v4.jsonl.zstd');
+function artifactPath(sessionId: string, cwd: string) {
+  return join(sessionDirectory(sessionRoot(), cwd, sessionId), SESSION_LOG);
 }
 /** 宿主工作区可能没登记目录里的会话（新建但没挂上）；迁移前按目录扫一遍，避免丢下这类会话。 */
-export async function sessionsInDirectory(deps: RelocateDeps, directory: string): Promise<string[]> {
+export async function sessionsInDirectory(_deps: RelocateDeps, directory: string): Promise<string[]> {
   try {
-    const entries = await readdir(join(sessionRoot(deps), 'sessions', `--${directory.replace(/[\\/:]+/g, '-')}--`));
+    const entries = await readdir(join(sessionRoot(), 'sessions', sessionProjectKey(directory)));
     return entries.filter(name => name.startsWith('session-'));
   } catch {
     return [];
   }
+}
+
+/** 搬移中途崩溃留下的备份目录：目标位置有会话就丢弃备份，否则按备份里的会话头搬回原目录。 */
+export async function recoverRelocateBackups(deps: RelocateDeps): Promise<string[]> {
+  const root = join(sessionRoot(), 'sessions');
+  const repaired: string[] = [];
+  let projects: string[];
+  try { projects = await readdir(root); } catch { return repaired; }
+  for (const project of projects) {
+    let entries: string[];
+    try { entries = await readdir(join(root, project)); } catch { continue; }
+    for (const entry of entries) {
+      if (!entry.startsWith('.workbase-relocate-')) continue;
+      // 备份本身就是被整体改名的那层会话目录。
+      const backup = join(root, project, entry);
+      const header = await readFile(join(backup, SESSION_LOG)).then(bytes => headerFromLog(bytes), () => undefined);
+      const cwd = header?.cwd;
+      if (header?.id && cwd) {
+        const destination = sessionDirectory(sessionRoot(), cwd, header.id);
+        if (!await stat(join(destination, SESSION_LOG)).then(() => true, () => false)) {
+          try {
+            await mkdir(dirname(destination), { recursive: true });
+            await rename(backup, destination);
+            repaired.push(header.id);
+            continue;
+          } catch (error) {
+            deps.logger?.warn?.(`恢复中断的会话搬移 ${header.id} 失败：${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+      }
+      await rm(backup, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+  return repaired;
+}
+/** 只读会话头，不改写；用于恢复时判断备份属于哪个目录。 */
+function headerFromLog(bytes: Buffer): SessionHeaderLike | undefined {
+  const zstd = typeof zstdDecompressSync === 'function';
+  const end = zstd ? firstFrameEnd(bytes) : undefined;
+  try {
+    const text = end !== undefined
+      ? zstdDecompressSync(bytes.subarray(0, end)).toString('utf8')
+      : bytes.toString('utf8');
+    const newline = text.indexOf('\n');
+    const value = JSON.parse(newline >= 0 ? text.slice(0, newline) : text) as SessionHeaderLike;
+    return typeof value.id === 'string' ? value : undefined;
+  } catch { return undefined; }
 }
 
 /**
@@ -177,13 +225,8 @@ export async function relocateSession(deps: RelocateDeps, sessionId: string, tar
 }
 export async function relocateSessionDetailed(deps: RelocateDeps, sessionId: string, targetWorkspaceId: string): Promise<RelocateOutcome> {
   const { registry, persistence } = deps;
-  /** 宿主内部的会话索引按裸 uuid 建键，工作台用的是带 session- 前缀的 id。 */
-  const id = sessionId.replace(/^session-/, '');
-  const hasSession = (workspace: WorkspaceLike) => sessionIdsOf(workspace).some(value => value === id || value === `session-${id}`);
-  const skip = (reason: string, detail?: string): RelocateOutcome => {
-    console.warn(`[workbase] relocate ${sessionId} skipped: ${reason}${detail ? ` (${detail})` : ''}`);
-    return { ok: false, reason, detail };
-  };
+  const hasSession = (workspace: WorkspaceLike) => sessionIdsOf(workspace).some(value => value === sessionId);
+  const skip = (reason: string, detail?: string): RelocateOutcome => ({ ok: false, reason, detail });
   if (!registry || typeof registry.list !== 'function' || !persistence) return skip('no-registry');
   try { if (deps.sessions?.get?.(sessionId)?.running) return skip('running'); }
   catch (error) { return skip('session-get', error instanceof Error ? error.message : String(error)); }
@@ -191,22 +234,22 @@ export async function relocateSessionDetailed(deps: RelocateDeps, sessionId: str
   // 实体上的 workspaceId 在真实宿主里可能取不到，按 get 再兜一次；list 里缺登记的工作区就靠它。
   const target = (typeof registry.get === 'function' ? registry.get(targetWorkspaceId) : undefined)
     ?? workspaces.find(w => w.workspaceId === targetWorkspaceId || w.id === targetWorkspaceId);
-  if (!target?.path || typeof target.attachSession !== 'function') return skip('no-target', `want=${targetWorkspaceId} have=${workspaces.map(w => `${String((w as { workspaceId?: string }).workspaceId ?? '?')}@${w.path}`).join('|')}`);
+  if (!target?.path || typeof target.attachSession !== 'function') return skip('no-target', `want=${targetWorkspaceId}`);
   const targetPath = target.path;
   const sources = workspaces.filter(w => w !== target && hasSession(w)
     && typeof w.detachSession === 'function');
   let header = await headerOf(deps, sessionId).catch(() => undefined);
   if (!header) {
     const origin = sources[0]?.path;
-    console.warn(`[workbase] diag ${sessionId} id=${id} sources=${sources.length} ws=${workspaces.map(w => `${w.path}:${sessionIdsOf(w).length}`).join('|')} api=${typeof registry.readSessionHeader}/${typeof persistence.stat}/${typeof persistence.open}/${typeof persistence.locate}`);
     if (!origin) return skip('no-header');
     header = { id: sessionId, cwd: origin };
   }
   if (header.origin === 'subagent' || header.origin === 'side') return skip(`origin:${header.origin}`);
+  // 宿主的会话索引按会话头里的完整 id 建键（带 session- 前缀）；按裸 uuid 读写会删错条目。
   const before = {
-    path: registry.sessionPaths?.get(id),
-    invalid: registry.invalidSessionPaths?.get(id),
-    missing: registry.missingSessionPaths?.has(id) ?? false,
+    path: registry.sessionPaths?.get(sessionId),
+    invalid: registry.invalidSessionPaths?.get(sessionId),
+    missing: registry.missingSessionPaths?.has(sessionId) ?? false,
   };
   const detect = async (): Promise<RelocateOutcome> => {
     // 先改宿主索引里这张会话头，工作区的归属校验读的是索引或内存头。
@@ -218,7 +261,7 @@ export async function relocateSessionDetailed(deps: RelocateDeps, sessionId: str
   };
   if (header.cwd && normalized(header.cwd) === normalized(targetPath)) return detect();
   if (!header.cwd) return skip('no-cwd');
-  const locate = (cwd: string) => persistence.locate?.({ id: sessionId, cwd })?.path ?? artifactPath(deps, sessionId, cwd);
+  const locate = (cwd: string) => persistence.locate?.({ id: sessionId, cwd })?.path ?? artifactPath(sessionId, cwd);
   const sourceLog = locate(header.cwd);
   const targetLog = locate(targetPath);
   if (!sourceLog || !targetLog) return skip('no-path');

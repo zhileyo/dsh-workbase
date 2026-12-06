@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib';
-import { relocateSession, relocateSessionDetailed, rewriteSessionCwd, type RelocateDeps } from '../src/server/session-relocate.js';
+import { relocateSession, relocateSessionDetailed, recoverRelocateBackups, rewriteSessionCwd, type RelocateDeps } from '../src/server/session-relocate.js';
+import { sessionProjectKey, sessionDirectory, SESSION_LOG } from '../src/server/session-paths.js';
 
 const frame = (text: string) => zstdCompressSync(Buffer.from(text, 'utf8'));
 
@@ -30,9 +31,8 @@ test('宿主持久化没有 locate 时按 ~/.dsh/sessions 布局搬移', async t
   process.env.DSH_HOME = root;
   t.after(() => { if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous; });
   const source = join(root, 'work', 'src'), target = join(root, 'work', 'dst');
-  const encode = (cwd: string) => `--${cwd.replace(/[\\/:]+/g, '-')}--`;
   const id = 'session-s1';
-  const log = (cwd: string) => join(root, 'sessions', encode(cwd), id, 'session.v4.jsonl.zstd');
+  const log = (cwd: string) => join(sessionDirectory(root, cwd, id), SESSION_LOG);
   await mkdir(join(source, 'x'), { recursive: true }); await mkdir(dirname(log(source)), { recursive: true });
   await writeFile(log(source), Buffer.concat([frame(`{"id":${JSON.stringify(id)},"cwd":${JSON.stringify(source)}}\n`), frame('{"ev":"a"}\n')]));
   const w1 = { workspaceId: 'w1', path: source, sessionIds: [id], attachSession: async () => {}, detachSession: async () => {} };
@@ -143,4 +143,62 @@ test('跨目录搬迁必须正式落盘：目标实体与域表共享记录时�
   assert.deepEqual(durable.get('w2')!.sessionIds, [id]);
   assert.notEqual(durable.get('w2')!.updatedAt, 't0', '正式落盘必须刷新 updatedAt');
   assert.deepEqual(sourceWorkspace.sessionIds, []);
+});
+test('会话目录名与宿主编码一致：空格/中文转义、去前导短横、超长截断', () => {
+  assert.equal(sessionProjectKey('C:\\Users\\a b'), '--C-Users-a~0020b--');
+  assert.equal(sessionProjectKey('/home/x'), '--home-x--');
+  assert.equal(sessionProjectKey('/x'), '--x--', '前导短横不能连成三个');
+  assert.equal(sessionProjectKey('/' + 'a'.repeat(400) + 'bc').length, 251 + 4);
+  assert.equal(sessionDirectory('C:\\home', 'C:\\Users\\a b', 'session-1'), join('C:\\home', 'sessions', '--C-Users-a~0020b--', 'session-1'));
+});
+
+test('搬迁按完整会话 id 读写宿主索引，回滚不删真实条目', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-relocate-prefix-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = root;
+  t.after(() => { if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous; });
+  const source = join(root, 'src'), target = join(root, 'dst');
+  await mkdir(source); await mkdir(target);
+  const id = 'session-full';
+  const file = join(sessionDirectory(root, source, id), SESSION_LOG);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, Buffer.concat([frame(`{"id":${JSON.stringify(id)},"cwd":${JSON.stringify(source)}}\n`), frame('{"ev":"a"}\n')]));
+  const sourceWorkspace = { workspaceId: 'w1', path: source, sessionIds: [id], detachSession: async () => {} };
+  const failAttach = { workspaceId: 'w2', path: target, sessionIds: [] as string[],
+    attachSession: async () => { throw new Error('attach failed'); } };
+  const sessionPaths = new Map<string, string>([[id, source]]);
+  const registry = { list: () => [sourceWorkspace, failAttach], readSessionHeader: async () => ({ id, cwd: source }), sessionPaths };
+  const deps = { registry, persistence: {} } as unknown as RelocateDeps;
+  const result = await relocateSessionDetailed(deps, id, 'w2');
+  assert.equal(result.ok, false);
+  assert.equal(sessionPaths.get(id), source, '失败后必须把带前缀的索引还原回原处');
+  assert.equal(sessionPaths.has('full'), false, '不能凭空写出裸 id 的键');
+  assert.equal(await readFile(file).then(() => true), true, '会话文件留在原目录');
+});
+
+test('崩溃留下的搬移备份按会话头还原', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'dsh-relocate-recover-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = root;
+  t.after(() => { if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous; });
+  const origin = join(root, 'proj'), other = join(root, 'other');
+  const id = 'session-crash';
+  const backup = join(root, 'sessions', sessionProjectKey(other), '.workbase-relocate-1-2');
+  await mkdir(backup, { recursive: true });
+  await writeFile(join(backup, SESSION_LOG),
+    Buffer.concat([frame(`{"id":${JSON.stringify(id)},"cwd":${JSON.stringify(origin)}}\n`), frame('{"ev":"a"}\n')]));
+  const repaired = await recoverRelocateBackups({} as RelocateDeps);
+  assert.deepEqual(repaired, [id]);
+  const restored = join(sessionDirectory(root, origin, id), SESSION_LOG);
+  assert.equal(await readFile(restored).then(() => true), true, '会话回到头里记的原目录');
+  assert.equal(await readFile(join(backup, SESSION_LOG)).then(() => true, () => false), false, '备份目录已被清掉');
+
+  const done = join(root, 'sessions', sessionProjectKey(other), '.workbase-relocate-3-4');
+  await mkdir(done, { recursive: true });
+  await writeFile(join(done, SESSION_LOG),
+    Buffer.concat([frame(`{"id":${JSON.stringify(id)},"cwd":${JSON.stringify(origin)}}\n`), frame('{"ev":"b"}\n')]));
+  assert.deepEqual(await recoverRelocateBackups({} as RelocateDeps), [], '目标位置已有会话时只清备份');
+  assert.equal(await readFile(join(done, SESSION_LOG)).then(() => true, () => false), false);
 });

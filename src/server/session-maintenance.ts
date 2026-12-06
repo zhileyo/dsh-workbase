@@ -4,6 +4,7 @@ import { lstat, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { WorkbaseError } from '../shared/model.js';
+import { sessionProjectKey, sessionSegment } from './session-paths.js';
 
 import { optionalService,
   type MaintenancePersistence as Persistence, type MaintenanceRegistry as Registry,
@@ -19,9 +20,6 @@ export interface DeleteOptions {
 }
 export interface DeleteTarget { sessionId: string; path?: string; identity: string }
 export const sessionIdentity = (h: Header) => JSON.stringify([h.version, h.createdAt, h.cwd ?? null, h.isSeeded]);
-const encode = (text: string) => text.replace(/[^A-Za-z0-9._-]/g,
-  ch => `~${ch.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0')}`);
-const segment = (id: string) => id === '.' ? '~002E' : id === '..' ? '~002E~002E' : encode(id);
 
 /** 只认官方 JSONL 后端的专属会话目录，不能把任意 locate 路径当成递归删除授权。 */
 export function sessionStorageDirectory(p: Pick<Persistence, 'name' | 'root' | 'config'>,
@@ -31,9 +29,8 @@ export function sessionStorageDirectory(p: Pick<Persistence, 'name' | 'root' | '
       || !path.isAbsolute(root) || !path.isAbsolute(location.path) || !h.id
       || !/^session(?:\.v[1-9][0-9]*)?\.jsonl(?:\.zstd)?$/.test(path.basename(location.path))) return;
   if (h.cwd !== undefined && !h.cwd) return;
-  const project = h.cwd === undefined ? '_no-cwd'
-    : `--${(encode(h.cwd.replace(/[\\/:]+/g, '-')).replace(/^-+/, '') || 'root').slice(0, 251)}--`;
-  const directory = path.join(path.resolve(root), project, segment(h.id));
+  const project = h.cwd === undefined ? '_no-cwd' : sessionProjectKey(h.cwd);
+  const directory = path.join(path.resolve(root), project, sessionSegment(h.id));
   return path.resolve(location.path) === path.join(directory, path.basename(location.path)) ? directory : undefined;
 }
 async function safeDirectory(directory: string, levels = 2) {

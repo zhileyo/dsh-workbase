@@ -18,6 +18,8 @@ import { registerExtensionTools } from './extension-tools.js';
 import { Personalization } from './personalization.js';
 import { Speech, type SpeechVault } from './speech.js';
 import { speechFetch } from './speech-fetch.js';
+import { recoverRelocateBackups } from './session-relocate.js';
+import { relocateDeps } from './host-contract.js';
 import type {} from '@deepseek-ai/dsh-fs';
 import type {} from '@deepseek-ai/dsh-system-prompt';
 
@@ -109,6 +111,8 @@ export async function apply(ctx: Context) {
   }, host, randomUUID, Date.now, backup, restore, personal, speech);
   for (const failure of await service.syncMigratedWorkspaces()) ctx.logger?.warn(`workbase: ${failure}`);
   for (const failure of await service.repairSessionPlacements()) ctx.logger?.warn(`workbase: 会话归属未对齐 ${failure}`);
+  // 搬迁把会话目录改名后崩溃时，目录会留在备份名下：启动时按目录名还原，会话才不会从列表里消失。
+  for (const failure of await recoverRelocateBackups(relocateDeps(ctx))) ctx.logger?.warn(`workbase: 会话目录未还原 ${failure}`);
   ctx.effect(() => () => speech.dispose());
   ctx.effect(() => ctx.connection.fetch.register({
     path: `${RPC_CHANNEL}/workbase/speech-stream`, methods: ['POST'], requestBody: 'streaming',
