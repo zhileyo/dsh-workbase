@@ -152,6 +152,8 @@ CNB 侧不接收 GitHub 推送：`.cnb.yml` 每 10 分钟（`*/10 * * * *`）拉
 
 出包用 `npm run pack`：它依次执行 `npm run build`、`npm pack`，并把产物改名成 `dsh-workbase-<版本>-<tarball SHA-256 前 8 位>.tgz`，末行打印文件名。**在仓库根目录直接执行**，不要再加 `--pack-destination` 另建目录——历史上用过 `out/` 和 `/tmp` 两种临时目录，结果日志记的包名与本地产物对不上，`out/` 还在清理时被删过一次。
 
+预发安装统一在 `preview` profile：装新包用 `dsh plugin --profile preview add file:D:/Projects/dsh-workbase/<tarball>`（不要手改 profile 的依赖），再重启 `dsh --profile preview --no-open --port <端口>` 验证。原 `workbase-pre` 与 `workbase-preview` 已在 2026-12-16 合并为 `preview`，不再使用这两个名字。
+
 改名不是洁癖：profile 用 pnpm `hoisted`，同版本同路径的 tarball 会复用上一次的安装内容，而本地 1.0.4 与 registry 上的 1.0.4 内容并不相同，按版本号安装会装回线上旧包。也不要用改版本号绕开这件事——版本号归 semantic-release。
 
 注意：`prepublishOnly` **只跑构建**，不重跑测试。semantic-release 在 publish 之前已经把 `package.json` 改成新版本，在被改过的树上重跑与版本相关的用例等于换输入再验一遍——1.3.5 就是这么把标签推上去、包却没发出去。测试由 CI 第一关 `npm run check` 在推送的提交上把关，publish 阶段只需要构建出带正确 `__WB_VERSION__` 的产物。

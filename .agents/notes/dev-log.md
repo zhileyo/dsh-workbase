@@ -172,6 +172,13 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 ## 日志
 
+### 2026-12-16 · 宿主升级 0.3.0-rc.3：npm 包零代码差异，插件无需适配
+
+**背景**：宿主自动更新到 0.3.0-rc.3（安装器日志显示 `C:\Apps\DeepSeekRuntime` 目录 MoveFileExW error 5 重试后完成），用户问更新了什么、对插件有无影响。
+**决策**：不改代码。rc.2→rc.3 的全部 `@deepseek-ai/*` npm 包（dsh 主包与 95 个依赖、插件 devDeps 涉及的 8 个）diff 后只有 `package.json` 版本号与 README 哈希，零源码差异；插件依赖的会话层契约不变：`sessionController.page` 仍是 `@Remote('page')` 弃用别名（`dsh-api-session-controller/src/index.ts:340`，rc.3 与 rc.2 同源），`sessions` 的 `liveEntryFor`/`detachEntered` 仍为私有方法（`dsh-session-store/src/index.ts:700,777`，目录服务不列私有成员，不能据此判缺失）。实际变化只有三处：主包文档（rc.2 的三篇 upgrade-guide：聊天预设限 Web 工具、computer-use 技能默认注册会覆盖同名技能、cua 默认开启）、`dsh-web-app/presets/chat.patch.yml` 聊天预设新增 `optional-working-directory-context` 与 `tool-registry-native`（allow web_search/web_fetch）、桌面壳新增 `desktopFiles.hostDesktop()/applications()`（增量，插件只用 canOpen/open 不受影响）。活体验证：`cordis_inspect` 对 rc.3 活体宿主逐项核对插件消费的全部服务签名（storageDomain/workspaceRegistry/sessionController/modelController/desktopFiles/pluginManager/sessionPersistence/sessionProjections/sessionProjectionCache/sessionData/sessionQuery/workingDirectory/agents/worktrees）一致；插件正在 rc.3 上正常运行。另：本机进程读不了 `C:\Apps` 下的 asar（火绒类过滤，非 rc.3 引入），`check-host.mjs` 在此环境仍不可用。
+**证据**：`npm pack` 下载 rc.2/rc.3 成对 tarball 至 `%TEMP%\dsh-rc3-pkgs`，`git diff --no-index` 逐包对比（会话层 8 包 IDENTICAL，其余仅版本号）；目录 spill `C:\Users\yolo\AppData\Local\Temp\dsh-spill-i9uOfU\session-e19f21aa2b53\f405774f6713-cordis_inspect.txt`；安装器日志 `C:\Users\yolo\AppData\Local\@deepseek-aidsh-desktop-updater\installer-logs\directory-failure-20261216-*.log`。
+**遗留**：devDeps 与 SDK 声明已对齐 rc.3（同日完成：15 个 devDeps + `compatibility.dsh` 升 rc.3，干净重装 `node_modules`，typecheck 0 错、907 项测试 887 过／15 失败（既有 Windows 环境基线）／5 跳过、双构建幂等且 `lib/client.js` 哈希与升级前相同 `9B142B47…41`，矩阵版本清单换 `["0.3.0-rc.3","0.3.0-rc.2"]`；注意 rc.3 的包 peer 依赖精确 pin rc.3，增量 `npm install` 会 ERESOLVE，需删 `node_modules` 重装）；`sessionController` 目录不列弃用别名一事记入排查经验，以后活体目录缺方法先查是否 @deprecated 或私有，再判破坏。
+
 ### 2026-12-16 · 语音播报开关同步官方朗读插件并移除逐条重播
 
 **背景**：继续预发反馈：插件更新弹窗仍被宿主 rc.2 Modal 压窄；用户要求语音播报开关对齐官方插件的开关接口，且回复喇叭与自动播报喇叭重复，希望只保留官方的。
@@ -192,6 +199,13 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 **决策**：在服务端探测宿主 `textToSpeech` 服务（官方朗读 `readAloud` 只支持已落库消息的按段朗读，无法承接实时逐句流，故用它底层的 TTS 服务）；`provider=deepseek` 时由官方服务解析音色／鉴权并流式产出 PCM，工作台密钥不再必填，也不再发起自有 HTTP／WS；服务缺席（旧宿主或未启用官方朗读）时退回原工作台密钥直连。自动播报仍由工作台开关控制，过滤 Markdown 在发送前用 `speechPlainText` 处理。设置里官方模式下音色只读显示官方当前音色，隐藏密钥输入。
 **证据**：`tsc --noEmit` 退出码 0；`npx tsx --test test/speech*.test.ts` 49/49；`test/ui-interaction.test.ts` 103/103；`npm run build` 通过，`lib/client.js` 1849680 字符、连跑两次 SHA-256 均为 `1E7F7913E0F9B38C20806C55F6AB7A62A2F37264071432EFF66EC2BC99B13C1B`。全量 `npm test` 907 项 887 通过 15 失败 5 跳过，其中 14 项为既有 Windows 符号链接 EPERM、1 项为此前已知偶发 C09。
 **遗留**：真实宿主内官方 `textToSpeech` 服务与真实音频未验收；desktop/preview profile 仍装旧包，需要重新打包安装；未提交。
+
+### 2026-12-16 · 首页模型选择、骨架屏页头、四项组件兼容与连接详情布局
+
+**背景**：用户报四件事：首页快捷输入框选不了模型；进首页骨架屏时 header 右侧按钮移到左侧；「插件更新／宿主设置弹窗／终端扩展／语音播报」疑与 0.3.0-rc.2 宿主不兼容；连接详情页布局需优化。
+**决策**：① 首页模型选择：工作台原先镜像宿主 `conversation.input.model` 槽位到 `workbase.model-selector`，宿主自己的 entry 已声明其子槽位，二次声明确认不了渲染授权，改为不镜像，`NativeComposer` 直接用宿主 `modelDirectories.directoryFor(sessionId)` 提供 `Picker kind="model"`。② 页头：`.app-header .header-actions` 加 `margin-left:auto`，骨架期不渲染 `.sync` 时也靠右；有 `.sync` 时两者都 auto 会分走空隙，补 `.sync+.header-actions{margin-left:0}`。③ 宿主兼容：设置弹窗被 `data-document-portal` 包了一层，`body>div:has(>[data-shortcut-modal="settings"])` 改 `div:has(>…)`；rc.2 终端 face 不再带 `hooks.theme`，`ColoredTerminal` 只校验 `view`/`keyedHooks` 并自传 palette；插件更新入口包进 `remoteAccess.whenAccess('pluginManager/listBundles', …)`（旧宿主无该服务时直接安装）；语音播报 header 注册包进 `ctx.slots.inject('conversation.session.header.utilities', …)` 等声明。④ 详情布局：官方连接器内容／账号／组件统一进 760px 居中列 `.wb-official-detail`，状态行 `.wb-official-summary` 792px，并删掉与账号行重复的连接状态。
+**证据**：`tsc --noEmit` 通过；定向测试 178/178（mcp-render／settings-render／native-composer／client-entry／plugin-update／ui-interaction），原型 CSS 23/23；`node build.mjs` 连跑两次 `lib/client.js` 同为 1845526 字符、SHA-256 `34C2F83E65436A71208E881E234F1A936AEC5967427E703C9B0553E60AA92DB7`。全量 `npm test` 未跑完，既有 14 项符号链接 EPERM 属环境基线。
+**遗留**：浏览器视觉与真实宿主行为未验证（当前 desktop/preview profile 仍装旧包），四项需重新打包安装后复看；未提交。
 
 ### 2026-12-16 · 官方连接器详情展示官方文档、账号操作与组件
 
@@ -223,6 +237,16 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 **遗留**：只回放了服务端的账号状态与客户端条件分支，未用浏览器实际点开关截图；已连接账号不会弹连接提示（与官方一致），未连接账号在启用回调后由 `McpPanel.tsx:138-147` 打开弹窗。改动未提交。
 
+### 2026-12-16 · 预发 profile 合并为 preview
+
+**背景**：预发环境同时存在 `workbase-pre` 与 `workbase-preview` 两个 profile：主题、默认预设与 AKShare MCP 在 pre，部分官方连接器只在 preview 启用。用户要求合并为一个 `preview` profile，并约定以后打包到预发就装在 `preview` 里。
+
+**决策**：以 `workbase-pre` 为底（保住 `cordis.patch.yml` 的字号 11／light 主题、默认预设 `standard` 与 `mcp-server-AKShare` 行）改名为 `preview`；纳入 preview 启用的连接器 bundle（wecom、dingtalk、notion、tencent-meeting），保留 7 个官方连接器依赖与 `dsh-workbase`；去掉 `dsh-fairy-next`（0.2.0 的 engines 不接受 `0.3.0-rc.2`，宿主启动时只会跳过）。旧 `workbase-pre` 的配置与整个 `workbase-preview` 目录留在 `C:\Users\yolo\.dsh\profile-backups\merge-20261216\`。约定写入 `AGENTS.md` 出包段：以后预发包装在 `preview`。
+
+**证据**：`npm run pack` 生成 `dsh-workbase-1.4.1-108a8029.tgz`（exit 0）；`dsh plugin --profile preview install --no-frozen-lockfile`（需 `CI=true`）exit 0；`dsh --profile preview --no-open --port 34720` 启动成功，RPC `extensions` 的 mcp `snapshot` 显示 AKShare connected、7 个官方连接器 installed（wecom／dingtalk／tencent-meeting／notion enabled）、市场来源存在；`node_modules/dsh-workbase` 的 `dist/index.js` 与 `lib/client.js` SHA-256 均与工作区构建一致。`profiles/` 下现为 `desktop`、`preview`、`web`。
+
+**遗留**：profile 合并属本机环境整理，未提交源码、未发版；旧 profile 目录保留作备份，不再启动。
+
 ### 2026-12-16 · 官方连接器安装按宿主版本回退，构建脚本需弹窗确认
 
 **背景**：用户反馈「我的连接」里点官方连接器的「安装」没有效果。实际点击后服务端报「官方连接器未在当前宿主提供」：rc.2 宿主 `listBundles({names})` 对 7 个官方连接器查不到目录条目，拿不到 `installTarget.spec`；官方客户端自身在拿不到时用 `getDshRuntimeVersion()` 拼 `name@version`。另外部分连接器带构建脚本（如飞书依赖 `@larksuite/cli@1.0.100`、腾讯会议依赖 `@tencentcloud/tmeet@1.1.3`），官方 `installBundle` 拒绝直接安装并返回 `packageResult.kind='build-blocked'` 与 `pendingBuilds`，需要带 `approvedBuilds` 重试。
@@ -243,12 +267,12 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 **证据**：`npx tsc --noEmit` 无输出；`test/mcp.test.ts` 重写为 19 项（旧 UI 契约 + 官方服务替身），全过；还原被新 UI 改写的 `test/extensions.test.ts`、`test/mcp-render.test.ts`、`test/settings-render.test.ts`、`test/ui-interaction.test.ts` 到 HEAD，四文件 127 项全过；`npm test` 897 项 / 878 通过 / 14 失败 / 5 跳过，失败均为既有 Windows 环境基线（符号链接 EPERM、sqlite3、Git 初始化路径分隔符、备份类）。PRD 恢复为旧 UI 需求并在 §10.3 顶部加 2026-12-16 覆盖段。rc.2 官方服务契约依据 `D:\Projects\_dsh030` 下源码核对（`client-ui-connectors` 的 `connectors` 服务、`mcp-manager` 的 `list/restart/startAuthorization/cancelAuthorization/signOut` 状态、`credentials` 的 `set/unset`）。`server/host.ts` 等本仓库宿主能力接线未改。
 **遗留**：未提交、未发版；`npm run host:check` 未重跑，真实宿主与浏览器行为未验证。旧扩展配置 `extensionConfig.mcp` 字段与旧面板的按项目作用域／工具开关入口仍在读但后端拒绝或返回空；官方服务实机保存、授权、冲突只由替身测试覆盖。§10.3 中 2026-11-21 的历史需求与覆盖段有冲突，以覆盖段为准。
 
-### 2026-12-16 · 首页模型选择、骨架屏页头、四项组件兼容与连接详情布局
+### 2026-12-16 · 聊天模式文案、技能统计「—」根因与官方连接器对接方案
 
-**背景**：用户报四件事：首页快捷输入框选不了模型；进首页骨架屏时 header 右侧按钮移到左侧；「插件更新／宿主设置弹窗／终端扩展／语音播报」疑与 0.3.0-rc.2 宿主不兼容；连接详情页布局需优化。
-**决策**：① 首页模型选择：工作台原先镜像宿主 `conversation.input.model` 槽位到 `workbase.model-selector`，宿主自己的 entry 已声明其子槽位，二次声明确认不了渲染授权，改为不镜像，`NativeComposer` 直接用宿主 `modelDirectories.directoryFor(sessionId)` 提供 `Picker kind="model"`。② 页头：`.app-header .header-actions` 加 `margin-left:auto`，骨架期不渲染 `.sync` 时也靠右；有 `.sync` 时两者都 auto 会分走空隙，补 `.sync+.header-actions{margin-left:0}`。③ 宿主兼容：设置弹窗被 `data-document-portal` 包了一层，`body>div:has(>[data-shortcut-modal="settings"])` 改 `div:has(>…)`；rc.2 终端 face 不再带 `hooks.theme`，`ColoredTerminal` 只校验 `view`/`keyedHooks` 并自传 palette；插件更新入口包进 `remoteAccess.whenAccess('pluginManager/listBundles', …)`（旧宿主无该服务时直接安装）；语音播报 header 注册包进 `ctx.slots.inject('conversation.session.header.utilities', …)` 等声明。④ 详情布局：官方连接器内容／账号／组件统一进 760px 居中列 `.wb-official-detail`，状态行 `.wb-official-summary` 792px，并删掉与账号行重复的连接状态。
-**证据**：`tsc --noEmit` 通过；定向测试 178/178（mcp-render／settings-render／native-composer／client-entry／plugin-update／ui-interaction），原型 CSS 23/23；`node build.mjs` 连跑两次 `lib/client.js` 同为 1845526 字符、SHA-256 `34C2F83E65436A71208E881E234F1A936AEC5967427E703C9B0553E60AA92DB7`。全量 `npm test` 未跑完，既有 14 项符号链接 EPERM 属环境基线。
-**遗留**：浏览器视觉与真实宿主行为未验证（当前 desktop/preview profile 仍装旧包），四项需重新打包安装后复看；未提交。
+**背景**：用户在 0.3.0-rc.2 预览里反馈三件事：模式下拉框把内置 `chat` 预设显示成原始 `chat`；总览技能统计卡不显示数量（显示「—」）；连接器要对接官方 `@deepseek-ai/dsh-client-ui-connectors`（添加、导入、官方已有连接器都要），先给方案。
+**决策**：① `src/server/host.ts` 的 `catalog()` 在 `builtInText` 补齐宿主内置键 `chat`（官方 `packages/preset/agent-preset-registry/src/display.ts:17-23` 的 `BUILT_IN_PRESET_KEYS` 含 chat），文案与官方 `packages/client/ui-agent-preset/src/client/locales.ts:115-117` 一致；`src/client/i18n-en.ts` 补两条英文。② 技能统计「—」不是宿主接口变更：`~/.agents/skills/ponytail/README.md`（技能包目录里的附属 Markdown）被 `SkillsManager.discoverSourceNow()` 当作外部技能候选并解析失败，宿主快照因此 `complete=false`，`summaryNow()` 的 `checkedAt` 保持 null、计数为 null。规则收敛为：来源根散装 `.md`（depth ≤ 1）或任意目录下的 `SKILL.md` 才算技能；不放宽 `providerCandidates` 的 complete 语义（试过，破坏宿主契约，`test/skills-registry.test.ts` 4 条失败后回退）。③ 连接器方案（未实施）：rc.2 官方插件在宿主注册 `connectors` 服务（`Context.connectors: Connectors`，方法 `watchServers` 流 / `saveServer` / `removeServer` / `setServerEnabled` / `scanImports` / `importServers`），官方 7 个连接器 bundle（feishu、wecom、dingtalk、tencent-meeting、notion、tencent-docs、linear）的安装/启停/更新走 `pluginManager.listBundles` / `setBundleEnabled` / `installBundle`；工作台服务端在能力探测后桥接为自己的 RPC，客户端 `McpPanel` 增加官方连接器区，并把自定义服务器增删改、开关、导入统一走官方服务（真相源从 `~/.dsh/workbase/mcp.json` 迁到 profile 行）。宿主缺少该能力时保留现有自实现；同一服务器不得两边同时启动（避免工具重复注册）。官方连接器是 profile 级、没有工作台现有的按项目作用域与按会话授权，取舍待用户确认。
+**证据**：`npm run typecheck` 0 错；`npm test` 928 项 / 906 通过 / 15 失败 / 7 跳过，失败集与既有 Windows 环境基线一致（符号链接 EPERM、Git 初始化、sqlite3、市场文件 mode）；`node build.mjs` 连跑两次 `lib/client.js` 均 1828794 字节、SHA-256 `337EB3582C2EA9F91DE3F9AF5079FB5751B0A9D8AD39939E75BEBD187CA2C0E6`，`dist/index.js` 均 2851409 字节、SHA-256 `AA76733CC0E26E5ED35CF6F32686BB6F40AF712BCF2678689ECCEC309BB23767`（幂等）。真实预发：`dsh-workbase-1.4.1-b719d681.tgz` 装进 `workbase-pre`，`dsh --profile workbase-pre --no-open --port 0` 起在 `http://127.0.0.1:54959/?token=62bLBjvS-Ex44CJI5NAI62vIGBqfJFoXkv6_26-hdcI`，headless Edge CDP（`.agents/tmp/cdp2.mjs`）打开概览：技能卡 140（原为「—」）、技能面板无 README 异常行；模式菜单显示 聊天模式／标准模式／PTC 模式／极简模式／创造模式，无 `chat`（截图 `.agents/tmp/fixed.png`、`.agents/tmp/mode.png`）。
+**遗留**：未提交、未发版；desktop profile 仍装 registry 1.4.1，正式桌面要生效需重装新包并重启；连接器对接只出方案未写代码；`discoverSourceNow()` 不排除来源根目录下散装的 README.md（仍然可能被当候选）。
 
 ### 2026-12-16 · 宿主 0.3.0-rc.2 兼容：模型目录改到 modelController，缓存维护接口收窄
 
@@ -257,12 +281,12 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 **证据**：`npm run typecheck` 0 错；`npm test` 927 项 / 905 通过 / 15 失败 / 7 跳过，失败集与既有 Windows 环境基线一致（符号链接 `EPERM`、Git 初始化、sqlite3），其中诊断与维护定向测试全过；`node build.mjs` 连跑两次 `lib/client.js` 均 1828372 字节、SHA-256 `5EE61484CC8F59C2B1119A17CCC60F9B53C3A64A129A4428A4F6EB460B937099`（幂等），`dist/index.js` 2851061 字节、SHA-256 `21976D7D457E8A79C43798C8A97CCE99D51A31D4289843E0A74446C51AC5A512`；rc.2 源码核对依据 npm 包（`@deepseek-ai/dsh-client-api-session-controller@0.3.0-rc.2`、`@deepseek-ai/dsh-client-api-workspace@...`）与 `docs/upgrade-guide/v0.2.3-alpha.*` 指南，未从已安装桌面包提取。
 **遗留**：未打包安装、未重启真实宿主。`npm run host:check` 已试跑但本机是 Windows、脚本按 macOS 应用包布局读取应用包（阻断项为 `/Applications/DeepSeekRuntime.app/Contents/Resources/app.asar` ENOENT，报告写 `docs/ui/verification/host/report.md`），未得到有效结论；`check-host.mjs` 的必查方法清单已同步为 rc.2 公开入口（`getProjections/getProjectionsFromCache/summaryKeys`、`checkpointRowsFor/checkpointRowsForHeader/write`、`sessionData.open`、`modelController.catalog`、`desktopFiles.canOpen/open`），`test/host-check.test.ts` 4／4 通过；`npm run matrix` 未跑。真实界面（模型菜单、项目右栏、MCP 工具）与删除/恢复流程未验收。缓存修复入口在新宿主上主动不可用（`capabilities().cache=false`），诊断面板的缓存修复文案保留但不再可达。诊断测试里的两个旧用例（缓存重建、缓存删除钩子）随能力移除删除，Windows 符号链接用例仍为环境失败。
 
-### 2026-12-16 · 宿主升级 0.3.0-rc.3：npm 包零代码差异，插件无需适配
+### 2026-12-06 · 旧安装读不了新存储：首页 404 的根因与本地重装
 
-**背景**：宿主自动更新到 0.3.0-rc.3（安装器日志显示 `C:\Apps\DeepSeekRuntime` 目录 MoveFileExW error 5 重试后完成），用户问更新了什么、对插件有无影响。
-**决策**：不改代码。rc.2→rc.3 的全部 `@deepseek-ai/*` npm 包（dsh 主包与 95 个依赖、插件 devDeps 涉及的 8 个）diff 后只有 `package.json` 版本号与 README 哈希，零源码差异；插件依赖的会话层契约不变：`sessionController.page` 仍是 `@Remote('page')` 弃用别名（`dsh-api-session-controller/src/index.ts:340`，rc.3 与 rc.2 同源），`sessions` 的 `liveEntryFor`/`detachEntered` 仍为私有方法（`dsh-session-store/src/index.ts:700,777`，目录服务不列私有成员，不能据此判缺失）。实际变化只有三处：主包文档（rc.2 的三篇 upgrade-guide：聊天预设限 Web 工具、computer-use 技能默认注册会覆盖同名技能、cua 默认开启）、`dsh-web-app/presets/chat.patch.yml` 聊天预设新增 `optional-working-directory-context` 与 `tool-registry-native`（allow web_search/web_fetch）、桌面壳新增 `desktopFiles.hostDesktop()/applications()`（增量，插件只用 canOpen/open 不受影响）。活体验证：`cordis_inspect` 对 rc.3 活体宿主逐项核对插件消费的全部服务签名（storageDomain/workspaceRegistry/sessionController/modelController/desktopFiles/pluginManager/sessionPersistence/sessionProjections/sessionProjectionCache/sessionData/sessionQuery/workingDirectory/agents/worktrees）一致；插件正在 rc.3 上正常运行。另：本机进程读不了 `C:\Apps` 下的 asar（火绒类过滤，非 rc.3 引入），`check-host.mjs` 在此环境仍不可用。
-**证据**：`npm pack` 下载 rc.2/rc.3 成对 tarball 至 `%TEMP%\dsh-rc3-pkgs`，`git diff --no-index` 逐包对比（会话层 8 包 IDENTICAL，其余仅版本号）；目录 spill `C:\Users\yolo\AppData\Local\Temp\dsh-spill-i9uOfU\session-e19f21aa2b53\f405774f6713-cordis_inspect.txt`；安装器日志 `C:\Users\yolo\AppData\Local\@deepseek-aidsh-desktop-updater\installer-logs\directory-failure-20261216-*.log`。
-**遗留**：devDeps 与 SDK 声明已对齐 rc.3（同日完成：15 个 devDeps + `compatibility.dsh` 升 rc.3，干净重装 `node_modules`，typecheck 0 错、907 项测试 887 过／15 失败（既有 Windows 环境基线）／5 跳过、双构建幂等且 `lib/client.js` 哈希与升级前相同 `9B142B47…41`，矩阵版本清单换 `["0.3.0-rc.3","0.3.0-rc.2"]`；注意 rc.3 的包 peer 依赖精确 pin rc.3，增量 `npm install` 会 ERESOLVE，需删 `node_modules` 重装）；`sessionController` 目录不列弃用别名一事记入排查经验，以后活体目录缺方法先查是否 @deprecated 或私有，再判破坏。
+**背景**：本地进入工作台首页报 `transport failure for /api/workbase/dispatch: HTTP 404`；客户端只有 1.4.0+ 才把这一种 404 翻成「工作台服务端未加载」，桌面 profile 装的是 registry 1.3.7（12/4 构建），所以显示原始英文。
+**决策**：判定为本地安装落后，不是本仓库缺陷——`dsh_workbase.json` 的 `global` 已被 12/5 之后的构建写成新形状（`projectInitialization.create/existing` 分组），HEAD 的 `projectInitializationSchema` 是 current／flat／legacy 的 union，能读旧数据；反向（旧代码读新数据）无法在旧代码里修，只能重装。未手改存储（删字段能让旧包启动，但会丢新格式信息），也未改源码。
+**证据**：隔离 HOME 用 desktop 的 22 bundle 列表启动 web 宿主，旧 1.3.7（12/4）报 `dsh-workbase (dsh-workbase): DomainError: domain 'dsh_workbase': stored global does not match its schema`（ZodError `invalid_union`，paths `basic`／`agent`／`git`／`commitRules`），`ctx.storageDomain.open` 在 `dist/index.js` 的 `apply` 里抛出，后面的 `connection.fetch.register('/api/workbase/dispatch')` 从未执行；同一份数据换 `dsh-workbase-1.3.7-f87a5662.tgz` 与 `dsh-workbase-1.4.1-9859c37e.tgz` 启动后 dispatch 均返回 200。桌面 app 的 `plugin-operations/operations.jsonl` 在 2026-12-06T03:16:14Z 记录 `application:"failed"`／`operation-error`，与此一致。修复：`pnpm add file:D:/Projects/dsh-workbase/dsh-workbase-1.4.1-9859c37e.tgz` 到 desktop profile，`node_modules/dsh-workbase` 已是 1.4.1、profile 依赖改为该 file 规格、客户端含 404 翻译，`dist/index.js` SHA-256 与验证用 tarball 一致。
+**遗留**：需重启桌面应用才生效，重启后 `host:check` 与首页 snapshot 未复验（重启会结束当前会话）；旧安装遇到新存储时表现为「整个插件不激活、客户端仍加载」，只能以 404 出现，建议向 DSH 反馈在 boot 阶段以可读错误替代静默未激活。降到 1.3.7 及更早构建会再次 404。
 
 ### 2026-12-06 · 菜单子菜单改浮层卡片，发版日期修正为 ISO
 
