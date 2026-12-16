@@ -72,10 +72,16 @@ jobs:
           NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_TRUSTED_PUBLISHING: ${{ vars.NPM_TRUSTED_PUBLISHING }}
         run: |
+          # 按 release.config.mjs 的 releaseRules：release=false 的 type 不发版，
+          # 直接跳过 semantic-release，避免只推样式／杂项时白跑凭据校验。
           title="$(git log -1 --pretty=%s)"
           case "$title" in
             "文档修改："*"同步版本标记与变更记录")
               echo "当前提交是发版提交，跳过"
+              exit 0
+              ;;
+            "样式修改："*|"其他提交："*)
+              echo "当前 type 不发版（releaseRules release=false），跳过"
               exit 0
               ;;
           esac
