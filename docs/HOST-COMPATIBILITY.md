@@ -70,7 +70,7 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 
 ## 当前能力对照
 
-语音输出（2026-11-22）：rc.5宿主及内置插件暂无公开TTS输出服务，但DeepSeek已提供[官方HTTP TTS API](https://api-docs.deepseek.com/zh-cn/guides/tts)。工作台新配置默认由宿主服务端请求`/v1/tools/tts`，采用`text/voice_id/format/filter_markdown`及Bearer认证，输出WAV；不套用OpenAI的`input/model/voice/speed`协议。配置与密钥仍走官方credentials事务，会话触发仍走官方事件源。既存兼容服务不自动改写；官方请求失败不切第三方。
+语音输出（2026-12-17）：宿主提供官方`textToSpeech`流式合成与官方语音朗读插件（`@deepseek-ai/dsh-read-aloud-bundle`）。工作台服务端合成改走官方`textToSpeech`（`speech-official.ts`），音色只读跟随官方当前音色，官方服务就绪时不再要求工作台密钥；回复逐条重播移交官方朗读插件（`SpeechReply.tsx`已删除，不再向官方回复操作插槽注册按钮，顶部保留自动播报入口）。语音开关经官方`pluginManager.setBundleEnabled`同步启停朗读插件，首次快照只记基线不触发启停。既有OpenAI兼容服务配置保留原协议；配置与密钥仍走官方credentials事务，会话触发仍走官方事件源。官方请求失败不切第三方。
 
 | 能力 | 官方接点／当前实现 | 更新时核对 |
 | --- | --- | --- |
@@ -79,6 +79,8 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 | 原生输入、引用、模型与附件 | `conversation`、`sessions`、官方 slots | 草稿所有权、上传失败锁定、菜单定位和 SessionProvider |
 | 项目详情右栏 | 只复用已有会话，无可用会话时隐藏按钮与分隔符；不调用`connectWorkspace`或会话创建接口。读取官方`sessions.list.ids/byId/projectionsBySession`、workspace成员及`archivedSessionIds`，按最近活动筛选未归档、非子代理且header.cwd与有效目录匹配的会话。未知目录通过官方`refreshProjections`只读检查，不持有或迁移；迁移必需、失败或仍未知时不可用。点击后才`sessions.retain`，本次插件生命周期内优先上次成功目标，否则最近候选，`SessionProvider`提供工具作用域。新增、删除、归档与目录变化实时重算；失效目标撤下，其他候选等待点击。保留官方Root注册、子插槽授权与共享Store，只可逆适配公开component及mounted读接口，退出恢复原源；全部写动作交官方Controller，后台Tab资源沿官方生命周期保留 | 优先检查新增项目目标注册能力并替换兼容桥。核对官方候选列表、归档集合及只读投影状态字段，Root的views/mountView、可写component、唯一children及授权、corner/seat同一Store及语言空间、mounted可写读方法。能力或目录未知时不显示可操作入口，不创建替代会话，不调用内部openTabIn。列表成员、项目归属、header.cwd、workingDirectory必须同时成立；目标失效立即收起，迟到引用释放。覆盖有正文会话复用、上次／最近选择、无候选、投影检查合并、动态新增与失效、等待取消、后台Tab及卸载；本机回归不代表真实宿主界面已验收 |
 | 语音输入 | 官方`conversation.input.activity`中`voice-input`语言命名空间的组件；镜像注入与子插槽，适配`InputActions.captureInsertion/insertText` | `locked/onActiveChange`、草稿revision、剪贴板与原子节点坐标、热挂载／卸载及取消；录音与转写阶段是组件内部状态，不按展开状态推断 |
+| 语音播报（回复朗读） | 官方`textToSpeech`流式合成（`speech-official.ts`）；回复重播由官方朗读插件承担，语音开关经`pluginManager.setBundleEnabled`同步启停`@deepseek-ai/dsh-read-aloud-bundle` | `textToSpeech`参数与音色读取契约、credentials链路、`setBundleEnabled`返回与失败语义、朗读插件启停边界及首次快照基线 |
+| 连接器 | 官方`mcpManager`／`connectors`／`credentials`；面板沿用官方字段与`scanImports/importServers`，新增官方连接器详情视图，官方bundle安装支持`pendingBuilds`确认；市场来源与目录缓存保留，不读写`workbase/mcp.json`与自有凭据 | 官方字段契约、导入返回、bundle安装确认流程、详情视图数据源及官方状态映射（含`waiting-authorization`） |
 | 工作目录切换 | `workingDirectory.get/set` | 原始目录回退、`working-directory/access` 与刷盘 |
 | 工作树创建 | 官方 `forgePanel.requestWorktree(sessionId, from)`；启用时显示、禁用时隐藏，不自建降级 | 套件异步挂载与卸载、请求登记、首消息阻塞、失败重试和归档清理 |
 | 会话永久删除、空会话／孤儿清理 | 当前没有已确认的公开等价 API；`session-maintenance.ts` 适配官方 JSONL、工作区队列与日志归属 | 新增公开维护 API、活动及 revision 复查、级联与文件归属；0.3.0-rc.2 起 `sessionProjectionCache` 不再公开 `cachedSnapshot/put/requireTable/restore`，缓存行只由宿主 live 会话写路径维护，工作台不再删除或重建缓存行，`capabilities().cache` 恒为 false |
