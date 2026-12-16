@@ -9,10 +9,10 @@ DeepSeek Harness（DSH）的工作台插件：管理项目、会话与待办，�
 | 项 | 值 |
 | --- | --- |
 | 包名 / 版本 | `dsh-workbase`，版本以 `package.json` 为准（版本号即发布单元） |
-| 技术栈 | TypeScript + React 18、esbuild、Cordis 插件、zod |
+| 技术栈 | TypeScript + React 18／19 类型兼容、esbuild、Cordis 插件、zod |
 | 模块形态 | `type: "module"`；tsconfig 为 `strict` + `noUncheckedIndexedAccess` |
-| 运行要求 | Node 22+（`build.mjs` 服务端／客户端 target `node22`／`es2022`）；`package.json` 声明 `engines.node >=22` |
-| 宿主兼容 | `@deepseek-ai/cordis ~4.1.0`，DSH SDK 声明 `0.2.2-rc.5`；适配与检查范围见 `README.md` |
+| 运行要求 | 本仓库构建与测试 Node 22+（`build.mjs` 服务端／客户端 target `node22`／`es2022`）；`package.json` 声明 `engines.node >=22.15`；`0.3.0-rc.3` 宿主自身要求 `^24.22.3 || >=26.13.1` |
+| 宿主兼容 | `@deepseek-ai/cordis ~4.2.0`，DSH SDK 声明 `0.3.0-rc.3`；适配与检查范围见 `README.md` 与 `docs/HOST-COMPATIBILITY.md` |
 
 ## 常用命令
 

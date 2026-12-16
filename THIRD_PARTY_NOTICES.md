@@ -26,7 +26,7 @@ limitations under the License.
 
 ---
 
-## @noble/ciphers@2.4.0
+## @noble/ciphers@2.5.0
 
 声明许可：MIT
 来源：node_modules/@noble/ciphers
@@ -89,7 +89,7 @@ THE SOFTWARE.
 
 ---
 
-## @noble/curves@2.4.0
+## @noble/curves@2.5.0
 
 声明许可：MIT
 来源：node_modules/@noble/curves
@@ -151,7 +151,7 @@ THE SOFTWARE.
 
 ---
 
-## @noble/hashes@2.4.0
+## @noble/hashes@2.5.0
 
 声明许可：MIT
 来源：node_modules/@noble/hashes
@@ -213,7 +213,7 @@ THE SOFTWARE.
 
 ---
 
-## @scure/base@2.4.0
+## @scure/base@2.5.1
 
 声明许可：MIT
 来源：node_modules/@scure/base
@@ -391,7 +391,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## css-what@8.0.0
+## css-what@8.1.0
 
 声明许可：BSD-2-Clause
 来源：node_modules/css-what
@@ -648,7 +648,7 @@ THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ---
 
-## dom-serializer@3.1.1
+## dom-serializer@3.2.0
 
 声明许可：MIT
 来源：node_modules/dom-serializer
@@ -776,7 +776,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## domutils@4.0.2
+## domutils@4.1.2
 
 声明许可：BSD-2-Clause
 来源：node_modules/domutils
@@ -842,7 +842,7 @@ EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## entities@8.1.0
+## entities@9.0.0
 
 声明许可：BSD-2-Clause
 来源：node_modules/entities

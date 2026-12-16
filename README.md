@@ -50,9 +50,9 @@ CNB 侧的分支与标签由 `.cnb.yml` 定时拉取后强推对齐，并清理 
 
 | 项目 | 要求 |
 | --- | --- |
-| DeepSeek Harness | SDK 声明与适配目标 `0.2.2-rc.5`（已静态复核，模型菜单定位待适配）；详见[兼容维护说明](docs/HOST-COMPATIBILITY.md) |
-| Cordis | `~4.1.0` |
-| Node.js | 运行与本地开发要求 22 或以上版本（包声明 `engines.node >=22`） |
+| DeepSeek Harness | SDK 声明与适配目标 `0.3.0-rc.3`（npm 包与 rc.2 同源零差异，2026-12-16 核对，真实宿主界面与删除恢复流程未验收）；详见[兼容维护说明](docs/HOST-COMPATIBILITY.md) |
+| Cordis | `~4.2.0` |
+| Node.js | 包声明 `engines.node >=22.15`，本机构建与测试可在 Node 22 运行；`0.3.0-rc.3` 宿主自身要求 `^24.22.3 \|\| >=26.13.1` |
 | 运行环境 | Web 与桌面 `desktop` profile；已有 macOS、Windows 安装记录，当前修改的验收范围见[开发日志](.agents/notes/dev-log.md) |
 
 ## 安装

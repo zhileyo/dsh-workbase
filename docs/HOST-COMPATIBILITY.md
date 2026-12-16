@@ -33,7 +33,7 @@ node check-host.mjs --accept-baseline
 
 ## 每次更新的步骤
 
-1. 记录实际安装的版本、构建提交和运行时版本，用应用包元数据确认，不依赖页面或文件名。当前已调查版本为 `0.2.2-rc.5`，构建提交 `3f85d888b1297107937d9bd5b853f7e733e179a4`（2026-11-19）。此前曾接受 `0.2.2-rc.2`／`a6b1b85f44891ee1484bed6a9fc08acaae777d90`；当前工作区副本没有 `baseline.json`，不能使用此前基线作本机指纹对照。
+1. 记录实际安装的版本、构建提交和运行时版本，用应用包元数据确认，不依赖页面或文件名。当前已调查版本为 `0.3.0-rc.3`（2026-12-16，npm 包成对 diff 核对：全部 `@deepseek-ai/*` 包与 rc.2 零源码差异，只有版本号与 README 哈希；活体 `cordis_inspect` 已核对插件消费的服务签名；未从已安装桌面应用包读取构建提交，`host:check` 未重跑）。rc.2 适配记录见下文；此前已调查并静态复核 `0.2.2-rc.5`，构建提交 `3f85d888b1297107937d9bd5b853f7e733e179a4`（2026-11-19）；再此前曾接受 `0.2.2-rc.2`／`a6b1b85f44891ee1484bed6a9fc08acaae777d90`；当前工作区副本没有 `baseline.json`，不能使用此前基线作本机指纹对照。
 2. 对照上一份已接受基线、项目 SDK 与实际宿主包中的源码。方法存在仅是第一层检查，还要看参数、返回值、事件、持久化时机、错误代码和销毁行为。
 3. 阅读该版本官方 Release 与升级指南。GitHub 信息通过 `gh` 获取，固定到实际版本标签。发行说明有时汇总多个开发版本，不把每一项都视为上次安装之后新增；实际源码差异优先。
 4. 检查客户端插槽、原生输入、模型／项目菜单和宿主主题。新版 CSS 锚点、portal、滚动或视口变化不能只靠 TypeScript 判断。
@@ -81,9 +81,9 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 | 语音输入 | 官方`conversation.input.activity`中`voice-input`语言命名空间的组件；镜像注入与子插槽，适配`InputActions.captureInsertion/insertText` | `locked/onActiveChange`、草稿revision、剪贴板与原子节点坐标、热挂载／卸载及取消；录音与转写阶段是组件内部状态，不按展开状态推断 |
 | 工作目录切换 | `workingDirectory.get/set` | 原始目录回退、`working-directory/access` 与刷盘 |
 | 工作树创建 | 官方 `forgePanel.requestWorktree(sessionId, from)`；启用时显示、禁用时隐藏，不自建降级 | 套件异步挂载与卸载、请求登记、首消息阻塞、失败重试和归档清理 |
-| 会话永久删除、空会话／孤儿清理 | 当前没有已确认的公开等价 API；`session-maintenance.ts` 适配官方 JSONL、工作区队列和缓存 | 新增公开维护 API、活动及 revision 复查、级联与文件归属 |
-| 空会话状态复核（缓存缺失时） | 官方 `sessionProjectionCache.coldSnapshot`（折叠完整日志并回写缓存行）+ `sessionPersistence.open` | checkpoint 与 snapshot 契约、回写时机、日志读取布局 |
-| 列表缓存健康检查 | 官方 `sessionProjectionCache.cachedSnapshot`（只读，缺失不算异常） | lifecycle identity 匹配、viewRecord 版本过滤 |
+| 会话永久删除、空会话／孤儿清理 | 当前没有已确认的公开等价 API；`session-maintenance.ts` 适配官方 JSONL、工作区队列与日志归属 | 新增公开维护 API、活动及 revision 复查、级联与文件归属；0.3.0-rc.2 起 `sessionProjectionCache` 不再公开 `cachedSnapshot/put/requireTable/restore`，缓存行只由宿主 live 会话写路径维护，工作台不再删除或重建缓存行，`capabilities().cache` 恒为 false |
+| 空会话状态复核（缓存缺失时） | 官方 `sessionData.open(id, {mode:'read'})` 只读打开日志 + `sessionProjections.getProjections(data, ['sessionListMetadata'])` 折叠；不写缓存行 | 只读打开与折叠的 state 语义、注册投影 `sessionListMetadata` 的 `blank/lastPromptAt`、能力缺失时跳过而不是判空 |
+| 列表缓存健康检查 | 官方 `sessionProjections.getProjectionsFromCache(header, ['sessionListMetadata'])`（只读，缺失不算异常） | lifecycle identity 匹配、缓存缺失时的保守非空语义、投影版本过滤 |
 | 终端显示与默认Shell | 公开侧栏显示插槽、官方`TerminalView.mount/connect`和`webTerminals.selectShell`；跟随／停用渲染原官方组件，已结束终端重新挂载时补取完整快照；Shell保存后只读核对官方浏览器偏好键`dsh.terminal.shell` | `attach`首帧完整screen与已结束终端保留、挂载／卸载、不可用反馈、官方偏好键及读写失败语义；官方`selectShell`返回void、`launchShells`可兜底首项，二者都不能单独证明持久化成功 |
 | 备份与事务恢复 | 工作台自实现归档；替换业务状态仍经官方存储 | 新增官方快照／事务接口是否满足校验、加密回滚和并发保护 |
 | 技能安装、编辑与恢复 | 官方FileSystem仍无目录提交API。受限同宿主映射通过已加载的官方`sandbox.confine(argv, policy)`约束目录变更；每次限定父目录，缺失目录逐级临时授权现有父目录，完整约束才执行，数据经stdin传递。既有事务保留摘要、独占日志、反向回滚及初始化恢复，状态通过官方`fs.writeText`提交；写后抛错读回完整新旧状态确认，未知结果保留文件和日志 | `processPathFromHostPath`必须映射同宿主路径；`confine`的argv及full enforcement、workspaceRoot必须存在、Node／Electron子进程、目录移动和二进制保留、状态写后检查抛错和读取失败。拒绝、只读、partial、不可映射和回滚失败无无约束降级；不把单文件moveFile当成目录事务 |
@@ -93,6 +93,12 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 
 ## 当前版本需要注意
 
+- `0.3.0-rc.2` 本机源码核对（2026-12-16）：`ctx.sessionController.modelCatalog` 已删除，模型目录改由 `ctx.get('modelController').catalog()` 提供（`dsh-api-settings-controller` 的 `ModelController`，`inject: ['llm','agentDefaultModel']`）；旧调用会直接抛 `modelCatalog is not a function`，是本次用户看到的界面报错根因。`host.ts` 的 `catalog` 与 `test/host-features.test.ts` 已按新入口改。
+- `0.3.0-rc.2` 目录打开改挂 `desktopFiles`（`dsh-api-workspace-files`）：`canOpen()` + `open({path, action?:'reveal', application?:string}, signal)`，旧 `sessionController.canOpenWorkspacePath/openWorkspacePath` 已删除，保留旧入口作为兼容兜底。
+- `0.3.0-rc.2` 会话与投影接口收窄：`sessionProjectionCache` 只公开 `checkpointRowsFor/checkpointRowsForHeader/write`；`sessionProjections` 只公开 `getProjections/getProjectionsFromCache/summaryKeys` 等读取入口，没有 `restore`；`sessionPersistence.SessionHandle` 只给 `read/append/close`。因此工作台的“重建缓存”能力（`capabilities().cache`）在新宿主上恒为 false，诊断不再能修缓存，只做只读清单检查；空会话复核改用 `sessionData.open` 只读折叠。旧 `cachedSnapshot/coldSnapshot/put/requireTable().delete` 适配全部删除。
+- `0.3.0-rc.2` 服务端/客户端 API 类型变化：`MessageId` 品牌类型由 `@deepseek-ai/dsh-llm/brand` 迁到 `@deepseek-ai/dsh-llm/types`；`conversation.chat.assistant-actions` 插槽搬到 `@deepseek-ai/dsh-client-ui-chat`（运行时仍在原 owner 下，入口仍本地声明）；React 类型升级到 19 后 `useRef<T>()` 必须给初值、JSX `inert` 改为布尔，8 个客户端文件做了最小修正。
+- `0.3.0-rc.2` MCP 服务端：`ToolRegistrationOptions`/`when` 不再接受，注册走 `AgentToolRegistry.set(agent, names)` 与 agent 级注册；`connectionStatusOf` 换成 `connectionStatusIn`/`McpClientHost` 的 `validate/mount/probe/authorization`。连接器自身改接官方服务：`mcp-host.ts`、`mcp-market.ts`、`mcp-market-cache.ts`、`mcp-oauth.ts` 已删除，`mcp.ts` 保留旧 `McpState` 契约，把官方 `mcpManager` 状态（含 `waiting-authorization`）映射进旧状态值，并使用官方 `connectors` 的保存/启停/移除接口；`test/mcp.test.ts` 用官方服务替身覆盖。
+- `0.3.0-rc.2` 宿主 `engines.node` 为 `^24.22.3 || >=26.13.1`（升级指南 `docs/upgrade-guide/v0.2.3-alpha.1/node-24-22-3`）；本仓库包声明仍是 `>=22.15`，构建/测试与 CI 仍用 Node 22，升级本机 DSH 前需先满足宿主 Node 要求。
 - `rc.5` 本机检查（2026-11-19）为 0 阻断、1 待复核，退出 2；21 个扫描模块无缺少方法，插件更新的 `BundleInfo.update` 契约匹配，4 项安装文件与工作区构建逐字节哈希一致。唯一待复核是本副本没有已接受基线；模型菜单风险另列在验证边界，不能用“零阻断”解释为完全兼容。
 - 官方 `rc.3 → rc.5` 完整差异有 447 个文件，比较 API 的 JSON 文件列表只给前 300 项，因此另用完整 diff 核对。会话／工作区 API、存储与投影、客户端插槽／输入／模型菜单、Forge、正文搜索套件、语音与终端相关源码未见变更；主要行为调整为模型异常响应、LiveShare 和网页搜索提供方路由。工作台没有直接调用网页搜索服务，其正文搜索是独立的会话索引。
 - 实际应用包构建提交与公开 `dsh-v0.2.2-rc.5` 标签提交不同，公开仓库比较该构建提交返回 404。因此官方标签差异只作发行版本层面的证据，不能宣称实际应用包与标签源码完全相同；实际包已单独扫描并读取模型菜单源码。没有重建或自动接受基线，也没有执行真实界面、删除或恢复验收。
@@ -109,7 +115,7 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 
 ```sh
 npm run matrix                 # 按 tools/host-matrix.json 的版本清单跑类型、测试与构建
-npm run matrix -- --version 0.2.2-rc.5
+npm run matrix -- --version 0.3.0-rc.2
 npm run matrix -- --refresh    # 重新安装该版本的 @deepseek-ai 依赖（源码副本每次都覆盖）
 ```
 
@@ -119,6 +125,6 @@ npm run matrix -- --refresh    # 重新安装该版本的 @deepseek-ai 依赖（
 
 `check-host.mjs` 与 `host:check` 保留为维护入口，生成 Markdown／JSON 报告和显式接受的对照基线。按用户后续决定，工作树恢复 Forge 原流程，自建模块及其 RPC 已移除，显隐跟随套件启停；删除和诊断的独立实现不受本次回退影响。
 
-rc.2 宿主源码曾评估并接受基线；rc.3 静态复核时安装产物不一致，没有自动接受。rc.5 本次静态检查安装一致，但当前副本缺少基线、实际构建提交无法通过公开仓库完整对照，仍未接受新基线。实际验证及安装状态以开发日志最新记录为准；模型菜单待适配仍记录在报告的验证边界中，接受基线不代表该问题已修复。
+rc.2 宿主源码曾评估并接受基线；rc.3 静态复核时安装产物不一致，没有自动接受。rc.5 本次静态检查安装一致，但当前副本缺少基线、实际构建提交无法通过公开仓库完整对照，仍未接受新基线。2026-12-16 按 `0.3.0-rc.2` 的 npm 包源码完成本机类型/测试适配，`check-host.mjs` 的必查方法已同步为 rc.2 公开入口（投影读取 `getProjections/getProjectionsFromCache/summaryKeys`、缓存 `checkpointRowsFor/checkpointRowsForHeader/write`、`sessionData.open`、`modelController.catalog`、`desktopFiles.canOpen/open`），但本机是 Windows、`check-host.mjs` 仍按 macOS 应用包布局读取，`--app` 也读不了本机应用目录，因此 `host:check` 本轮未跑出有效结论（报告阻断项为 macOS 路径 ENOENT），新基线未接受。2026-12-16 宿主升级 `0.3.0-rc.3`：成对下载 npm 包 diff 确认全部 `@deepseek-ai/*` 包与 rc.2 零源码差异（仅版本号与 README 哈希），实际变化只有主包文档、聊天预设（`tool-registry-native` 限 Web 工具）与桌面壳 `desktopFiles` 增量方法，插件契约不变，SDK 声明与 devDeps 已对齐 rc.3。实际验证及安装状态以开发日志最新记录为准；模型菜单等界面行为未验收。
 
-官方参考：[本次 Release](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.5)、[rc.3 → rc.5 源码变化](https://github.com/deepseek-ai/deepseek-harness/compare/dsh-v0.2.2-rc.3...dsh-v0.2.2-rc.5)、[升级指南目录](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.2.2-rc.5/docs/upgrade-guide)、[工作树服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/experimental/worktree/README.zh.md)。
+官方参考：[本次 Release](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.3.0-rc.2)、[rc.1 → rc.2 源码变化](https://github.com/deepseek-ai/deepseek-harness/compare/dsh-v0.3.0-rc.1...dsh-v0.3.0-rc.2)、[升级指南目录](https://github.com/deepseek-ai/deepseek-harness/tree/dsh-v0.3.0-rc.2/docs/upgrade-guide)、[工作树服务](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.3.0-rc.2/packages/experimental/worktree/README.zh.md)。

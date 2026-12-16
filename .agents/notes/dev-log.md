@@ -172,6 +172,13 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 
 ## 日志
 
+### 2026-12-16 · 宿主升级 0.3.0-rc.3：npm 包零代码差异，插件无需适配
+
+**背景**：宿主自动更新到 0.3.0-rc.3（安装器日志显示 `C:\Apps\DeepSeekRuntime` 目录 MoveFileExW error 5 重试后完成），用户问更新了什么、对插件有无影响。
+**决策**：不改代码。rc.2→rc.3 的全部 `@deepseek-ai/*` npm 包（dsh 主包与 95 个依赖、插件 devDeps 涉及的 8 个）diff 后只有 `package.json` 版本号与 README 哈希，零源码差异；插件依赖的会话层契约不变：`sessionController.page` 仍是 `@Remote('page')` 弃用别名（`dsh-api-session-controller/src/index.ts:340`，rc.3 与 rc.2 同源），`sessions` 的 `liveEntryFor`/`detachEntered` 仍为私有方法（`dsh-session-store/src/index.ts:700,777`，目录服务不列私有成员，不能据此判缺失）。实际变化只有三处：主包文档（rc.2 的三篇 upgrade-guide：聊天预设限 Web 工具、computer-use 技能默认注册会覆盖同名技能、cua 默认开启）、`dsh-web-app/presets/chat.patch.yml` 聊天预设新增 `optional-working-directory-context` 与 `tool-registry-native`（allow web_search/web_fetch）、桌面壳新增 `desktopFiles.hostDesktop()/applications()`（增量，插件只用 canOpen/open 不受影响）。活体验证：`cordis_inspect` 对 rc.3 活体宿主逐项核对插件消费的全部服务签名（storageDomain/workspaceRegistry/sessionController/modelController/desktopFiles/pluginManager/sessionPersistence/sessionProjections/sessionProjectionCache/sessionData/sessionQuery/workingDirectory/agents/worktrees）一致；插件正在 rc.3 上正常运行。另：本机进程读不了 `C:\Apps` 下的 asar（火绒类过滤，非 rc.3 引入），`check-host.mjs` 在此环境仍不可用。
+**证据**：`npm pack` 下载 rc.2/rc.3 成对 tarball 至 `%TEMP%\dsh-rc3-pkgs`，`git diff --no-index` 逐包对比（会话层 8 包 IDENTICAL，其余仅版本号）；目录 spill `C:\Users\yolo\AppData\Local\Temp\dsh-spill-i9uOfU\session-e19f21aa2b53\f405774f6713-cordis_inspect.txt`；安装器日志 `C:\Users\yolo\AppData\Local\@deepseek-aidsh-desktop-updater\installer-logs\directory-failure-20261216-*.log`。
+**遗留**：devDeps 与 SDK 声明已对齐 rc.3（同日完成：15 个 devDeps + `compatibility.dsh` 升 rc.3，干净重装 `node_modules`，typecheck 0 错、907 项测试 887 过／15 失败（既有 Windows 环境基线）／5 跳过、双构建幂等且 `lib/client.js` 哈希与升级前相同 `9B142B47…41`，矩阵版本清单换 `["0.3.0-rc.3","0.3.0-rc.2"]`；注意 rc.3 的包 peer 依赖精确 pin rc.3，增量 `npm install` 会 ERESOLVE，需删 `node_modules` 重装）；`sessionController` 目录不列弃用别名一事记入排查经验，以后活体目录缺方法先查是否 @deprecated 或私有，再判破坏。
+
 ### 2026-12-06 · 菜单子菜单改浮层卡片，发版日期修正为 ISO
 
 **背景**：菜单里的二级项原来是缩进列表，展开会把父菜单撑长、也看不出层级；发版脚本写更新弹窗日期时用 `String(committerDate).slice(0, 10)`，而 semantic-release 传进来的是 Date 对象，1.4.0 的 `release-notes.json` 因此落成「Sun Dec 06」，本地格式断言直接失败；CI 对「文档修改：…同步版本标记」的提交跳过检查，没法拦住。
