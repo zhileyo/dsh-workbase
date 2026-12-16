@@ -55,6 +55,17 @@ export const defaultSpeech = (): SpeechConfig => ({
   enabled: false, provider: 'deepseek', endpoint: DEEPSEEK_TTS_ENDPOINT,
   model: 'tts-1', voice: 'stella', speed: 1, filterMarkdown: true,
 });
+/** 去除 Markdown 标记的朗读正文；整段重播使用，流式分块过滤在 speech-stream-turns.ts。 */
+export function speechPlainText(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/`[^`]*`/g, '')
+    .replace(/https?:\/\/\S+/g, '')
+    .replace(/[*_#>`~]/g, '')
+    .trim();
+}
 export function speechTextError(config: SpeechConfig, text: string): string | undefined {
   if (!text.trim()) return '回复没有可朗读内容';
   if (text.length > SPEECH_TEXT_CHARACTERS) return '回复过长，未自动播报';
@@ -64,10 +75,18 @@ export function speechTextError(config: SpeechConfig, text: string): string | un
   }
   return undefined;
 }
+export type SpeechOfficialState = 'ready' | 'sign-in-required' | 'unavailable';
+export interface SpeechOfficialStatus {
+  state: SpeechOfficialState;
+  voice: string;
+  voices: string[];
+}
 export interface SpeechStatus {
   config: SpeechConfig;
   version: string | null;
   hasKey: boolean;
   available: boolean;
+  /** 宿主官方语音朗读可用时的状态；缺省表示未安装或未启用。 */
+  official?: SpeechOfficialStatus;
 }
 export interface SpeechAudio { mime: string; data: string; }

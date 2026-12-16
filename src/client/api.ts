@@ -108,6 +108,7 @@ const ENDPOINT_BY_OP: Partial<Record<Command['op'], string>> = {
   extensions: EXTENSIONS_ENDPOINT,
   'personal-save': ASSISTANT_ENDPOINT,
   'speech-save': ASSISTANT_ENDPOINT,
+  'speech-official-voice': ASSISTANT_ENDPOINT,
   'speech-synthesize': ASSISTANT_ENDPOINT,
   'speech-stream-text': ASSISTANT_ENDPOINT,
   'speech-stream-cancel': ASSISTANT_ENDPOINT,

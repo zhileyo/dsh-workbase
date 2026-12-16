@@ -18,6 +18,7 @@ import { registerExtensionTools } from './extension-tools.js';
 import { Personalization } from './personalization.js';
 import { Speech, type SpeechVault } from './speech.js';
 import { speechFetch } from './speech-fetch.js';
+import type { OfficialTextToSpeech } from './speech-official.js';
 import { recoverRelocateBackups } from './session-relocate.js';
 import { relocateDeps } from './host-contract.js';
 import type {} from '@deepseek-ai/dsh-fs';
@@ -72,6 +73,11 @@ export async function apply(ctx: Context) {
   const speech = new Speech(() => {
     const service = ctx.get('credentials') as SpeechVault | undefined;
     return service && typeof service.readRecord === 'function' && typeof service.modifyRecord === 'function' ? service : undefined;
+  }, fetch, undefined, () => {
+    // 官方语音朗读/TTS 为可选宿主服务：缺省时继续使用工作台原有播报链路。
+    const service = ctx.get('textToSpeech') as OfficialTextToSpeech | undefined;
+    return service && typeof service.snapshot === 'function' && typeof service.resolve === 'function'
+      && typeof service.synthesize === 'function' ? service : undefined;
   });
   const personal = new Personalization(resolveDshHome(), () => ctx.get('fs'), () => ctx.emit('system-prompt/change'));
   // 可选官方服务热插拔；不占用宿主persona自身的section名称。

@@ -46,7 +46,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 项目初始化 | `shared/project-initialization`及服务端初始化流程；「新建项目」「添加已有项目」两组配置各自带开关、共用一份提交规则正文，克隆不补齐。已有关闭时整组不写盘，已有条目不覆盖；失败保存待重试记录，复用已登记工作区并支持原路径重试。 |
 | 全局与项目规则 | `server/project-rules`、`rules-save`及`ProjectRulesSettings/ProjectRuleDetail/RulesEditor`；官方AGENTS发现、全局及多项目命名规则、开关、多选范围、Markdown编辑与预览。规则详情共用设置外层，650ms防抖串行自动保存；其他设置统一点击保存。 |
 | 私人订制 | `server/personalization`、`personal-save`及设置四个子菜单；实际DSH主目录下的IDENTITY／USER／SOUL／MEMORY文件，官方fs优先、版本写入及限定目录授权，缺失时本机普通文件实现。官方systemPrompt独立section禁止插值，作用于后续提示词组装；部分成功逐文件推进，关闭不提交未保存档案。 |
-| 语音播报 | `server/speech-stream/speech-fetch/speech`、`client/speech-stream-turns/speech-stream/speech-pcm/speech-playback/speech-session/SpeechControl/SpeechReply/SpeechSettings`；默认关闭，官方逐句WebSocket／PCM、兼容完整回合后MP3。顶部喇叭通过版本事务切换全局自动开关，关闭／启用使用不同图形；回复下方官方assistant-actions插槽按会话与messageId重播，当前会话播放时顶部与正在重播的回复声波动画，点击回复图标停止。关闭自动仍可显式manual播放，配置与owner校验不变。历史只更新正文索引，离会话释放索引、取消音频与该会话待播队列；手动期间遇到的实时attempt保持静音，防止抢占或从后缀续读。 |
+| 语音播报 | `server/speech-stream/speech-fetch/speech/speech-official`、`client/speech-stream-turns/speech-stream/speech-pcm/speech-playback/speech-session/SpeechControl/SpeechReply/SpeechSettings`；默认关闭，兼容完整回合后MP3。DeepSeek 官方播报优先走宿主官方 `textToSpeech` 服务（账号／API Key 鉴权与音色跟随官方语音朗读，自动播报与过滤 Markdown 开关仍由工作台控制）；宿主服务缺席时退回工作台密钥直连的逐句 WebSocket／PCM。顶部喇叭通过版本事务切换全局自动开关，关闭／启用使用不同图形；回复下方官方assistant-actions插槽按会话与messageId重播，当前会话播放时顶部与正在重播的回复声波动画，点击回复图标停止。关闭自动仍可显式manual播放，配置与owner校验不变。历史只更新正文索引，离会话释放索引、取消音频与该会话待播队列；手动期间遇到的实时attempt保持静音，防止抢占或从后缀续读。 |
 | 会话与快捷输入 | 导航、新建、改名、归档／恢复、永久删除；独立SessionProvider复用官方输入、项目／模式、模型／推理强度、附件及语音入口。跨项目／模式保留正文和引用，上传失败可重试，提交失败保留草稿。 |
 | 项目详情右栏 | `entry.tsx`、`ProjectSidebarController/ProjectSidebarHeader`；有可用会话才显示入口，只复用上次成功目标或最近候选，点击后才持有引用及展开。失效目标撤下，其他候选等待再次点击；服务契约不匹配不注册入口。 |
 | 待办与Agent | CRUD、快速／完整创建、添加与搜索共用输入、优先级筛选排序、描述Markdown、文件／旧图片兼容、会话草稿交接及5秒删除撤销。Agent工具保留当前会话／项目身份、归档及全局管理权限限制；RSS工具只读且不扩大待办授权。 |
@@ -171,6 +171,27 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-16 · 语音播报开关同步官方朗读插件并移除逐条重播
+
+**背景**：继续预发反馈：插件更新弹窗仍被宿主 rc.2 Modal 压窄；用户要求语音播报开关对齐官方插件的开关接口，且回复喇叭与自动播报喇叭重复，希望只保留官方的。
+**决策**：① 弹窗宽度：宿主 `.dialog{width:min(380px,100%)}` 单类选择器按加载顺序覆盖工作台宽度，改为 `.wb-plugin-update-dialog.wb-plugin-update-dialog` 双类提特异度，不引入 `!important`。② 开关对齐：`acceptSnapshot` 记录 `speechComponentEnabled` 基线，开关值变化时经 `ctx.remote.pluginManager.setBundleEnabled('@deepseek-ai/dsh-read-aloud-bundle', enabled)` 同步启停官方朗读插件（`PluginManagerPort` 增可选 `setBundleEnabled`）；首次快照只记基线不反向覆盖官方插件页的手动启停，调用失败（无 `pluginManager` 权限、旧宿主）静默保留现状。③ 删 `src/client/SpeechReply.tsx` 及 entry 的 `conversation.chat.assistant-actions` 注册与槽位声明，回复重播交给官方朗读插件（bundle 启用即有官方喇叭），header `SpeechControl` 自动播报保留；`styles.css` 清掉 `.wb-speech-reply` 规则（声波动画只留 auto 选择器），i18n 删「停止播报／重播回复」并更新语音播报开关说明。文档同步：PRD 第13节、UI-DESIGN 语音段。
+**证据**：`tsc --noEmit` 0；受影响五文件（client-entry／ui-interaction／settings-render／speech-playback／prototype-css）160/160 全过，原 speech-reply 插槽测试替换为「开关变化经官方接口同步、基线与失败不误触发」；`node build.mjs` 连跑两次 `lib/client.js` 均 1849311 字符、SHA-256 `9B142B47870007D598B7952D2F6039A209CD40CB7B06A5D7E3969B9890241B41`（幂等）。
+**遗留**：真实宿主内验证（弹窗宽度、开关同步、官方喇叭替换）需在 preview 界面人工复看；全量 `npm test` 中 14 项符号链接 EPERM 为既有环境基线；未提交。已打包 `dsh-workbase-1.4.1-225b84ed.tgz`（1076253 字节）装进 preview profile 并重启 34720。
+
+### 2026-12-16 · 预发反馈：官方音色选项与一键更新参数
+
+**背景**：预览中用户反馈官方模式音色变成只读文字、看不到可选项，以及插件一键更新报 `client api: pluginManager/listBundles expected 1 argument(s), got 0`。
+**决策**：官方模式音色恢复为 Picker，选项取宿主 `snapshot` 的 `provider.voices`，显示名对齐官方（海星（女声）／暗潮（男声）），选择后调宿主 `textToSpeech.configure({voice})` 直接写官方配置（新增 RPC `speech-official-voice`），不改工作台草稿；`listBundles` 按 rc.2 契约传 `{}`。
+**证据**：`tsc --noEmit` 0；`test/speech-official.test.ts` 等 11/11；`test/ui-interaction.test.ts` 等 119/119；`npm run build` 两次 `lib/client.js` SHA-256 一致（`CB5ADEDDA341…`）；`dsh-workbase-1.4.1-1424e36f.tgz` 已装 preview 并重启 34720。
+**遗留**：真实宿主内点验音色切换与一键更新未由本机自动化覆盖；未提交。
+
+### 2026-12-16 · 语音播报接入官方语音朗读服务
+
+**背景**：用户要求 DeepSeek 官方播报对接官方语音朗读插件：音色与官方一致、授权用官方；官方没有的自动播报与过滤 Markdown 开关沿用工作台自己的。
+**决策**：在服务端探测宿主 `textToSpeech` 服务（官方朗读 `readAloud` 只支持已落库消息的按段朗读，无法承接实时逐句流，故用它底层的 TTS 服务）；`provider=deepseek` 时由官方服务解析音色／鉴权并流式产出 PCM，工作台密钥不再必填，也不再发起自有 HTTP／WS；服务缺席（旧宿主或未启用官方朗读）时退回原工作台密钥直连。自动播报仍由工作台开关控制，过滤 Markdown 在发送前用 `speechPlainText` 处理。设置里官方模式下音色只读显示官方当前音色，隐藏密钥输入。
+**证据**：`tsc --noEmit` 退出码 0；`npx tsx --test test/speech*.test.ts` 49/49；`test/ui-interaction.test.ts` 103/103；`npm run build` 通过，`lib/client.js` 1849680 字符、连跑两次 SHA-256 均为 `1E7F7913E0F9B38C20806C55F6AB7A62A2F37264071432EFF66EC2BC99B13C1B`。全量 `npm test` 907 项 887 通过 15 失败 5 跳过，其中 14 项为既有 Windows 符号链接 EPERM、1 项为此前已知偶发 C09。
+**遗留**：真实宿主内官方 `textToSpeech` 服务与真实音频未验收；desktop/preview profile 仍装旧包，需要重新打包安装；未提交。
 
 ### 2026-12-16 · 官方连接器详情展示官方文档、账号操作与组件
 

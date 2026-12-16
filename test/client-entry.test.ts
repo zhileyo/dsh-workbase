@@ -24,38 +24,49 @@ const entryExternal = ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/
 // 未提供的可选宿主服务保持不可用；终端显示层由独立组件测试负责。
 const optionalServices = { inject() {} };
 
-test('逐条重播只注册官方会话消息插槽，按会话及消息ID绑定，声明卸载时可清理', async () => {
+test('语音播报开关变化时经官方插件接口同步朗读插件，基线与失败不误触发', async () => {
   const result = await build({ entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
     jsx: 'automatic', write: false, external: entryExternal, loader: { '.css': 'text' } });
   const module = { exports: {} as { apply(context: unknown): void } };
   runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
   const entries = new Map<string, any>();
-  let ready!: () => (() => void);
-  let spec: { kind: string; scope: string } | undefined;
+  let preferences = initialState().preferences, revision = 1;
+  let failing = false;
+  const toggles: boolean[] = [];
   module.exports.apply({
-    ...optionalServices, connection: { rpc: {} }, effect() {},
-    slots: {
-      spec() { return spec; },
-      inject(name: string, callback: typeof ready) {
-        if (name === 'conversation.chat.assistant-actions') ready = callback;
+    ...optionalServices,
+    connection: { rpc: { async call(_channel: string, _endpoint: string, command: any) {
+      if (command.op === 'settings') { preferences = { ...preferences, ...command.options }; revision++; }
+      return { ok: true, value: command.op === 'snapshot' ? { revision, preferences } : { saved: true } };
+    } } },
+    remote: { pluginManager: {
+      async listBundles() { return { ok: true, value: [] }; },
+      async setBundleEnabled(_name: string, enabled: boolean) {
+        if (failing) throw new Error('access denied');
+        toggles.push(enabled); return { ok: true, value: { application: 'applied' } };
       },
+    }, $on() { return () => {}; } },
+    effect() {}, on() {},
+    slots: {
+      inject(_name: string, register: () => () => void) { register(); },
       register(options: any, component: any) {
-        entries.set(options.name, { options, component }); return () => entries.delete(options.name);
+        entries.set(options.name, { ...options, component }); return () => entries.delete(options.name);
       },
     },
+    layout: {}, uiWorkspace: {},
   });
-  ready(); assert.equal(entries.has('conversation.chat.assistant-actions'), false);
-  spec = { kind: 'single', scope: 'session' };
-  ready(); assert.equal(entries.has('conversation.chat.assistant-actions'), false);
-  spec = { kind: 'list', scope: 'session' };
-  const remove = ready();
-  const action = entries.get('conversation.chat.assistant-actions');
-  assert.equal(action.options.id, 'workbase.speech-reply');
-  const props = action.component({ sessionId: 's', messageId: 'm' }).props;
-  assert.equal(props.sessionId, 's'); assert.equal(props.messageId, 'm');
-  assert.equal(props.component.getSnapshot(), false, '未启用组件时默认隐藏语音操作');
-  assert.equal(action.component({ sessionId: 's', messageId: 'next' }).props.playback, props.playback);
-  remove(); assert.equal(entries.has('conversation.chat.assistant-actions'), false);
+  const api = entries.get('main').component().props.api as ClientPort;
+  const save = (speechComponentEnabled: boolean) => api.call({ op: 'settings', theme: preferences.theme, permissions: {},
+    options: { home: preferences.home, root: '', speechComponentEnabled } });
+  await api.call({ op: 'snapshot' });
+  assert.deepEqual(toggles, [], '首次快照只记录基线，不覆盖官方插件页的手动启停');
+  await save(true);
+  assert.deepEqual(toggles, [true], '开启时经 pluginManager 启用官方朗读插件');
+  await save(true);
+  assert.deepEqual(toggles, [true], '开关值未变化不重复调用官方接口');
+  failing = true;
+  await save(false);
+  assert.deepEqual(toggles, [true], '官方接口失败时静默保留现状，不阻塞设置保存');
 });
 
 test('正式main入口声明项目右栏Session席位，可选服务缺失不阻塞工作台且退出详情释放引用', async () => {

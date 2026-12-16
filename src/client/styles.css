@@ -1,15 +1,10 @@
 /* 仅处理宿主容器和 React 接线。视觉规则来自自动同步的 prototype.css。 */
 /* 官方插件页和 body-portal 弹窗在 .wb 之外，使用宿主组件及其原生令牌适配。 */
-/* 官方Chat回复操作：与同排复制／反馈一致，随宿主字体增量缩放。 */
-.wb-speech-reply{display:inline-flex;align-items:center;justify-content:center;width:calc(28px + var(--dsh-content-font-delta, 0px));height:calc(28px + var(--dsh-content-font-delta, 0px));padding:6px;border:none;border-radius:var(--dsw-radius-sm);background:transparent;color:var(--dsw-alias-label-tertiary);cursor:pointer}
-.wb-speech-reply svg{width:calc(17px + var(--dsh-content-font-delta, 0px));height:calc(17px + var(--dsh-content-font-delta, 0px))}
-.wb-speech-reply:focus-visible{outline:2px solid var(--dsw-alias-label-primary);outline-offset:2px}
-.wb-speech-reply[data-unavailable]{cursor:default;opacity:.4}
-[data-workbase-speech-auto][data-playing] .wb-speech-wave,.wb-speech-reply[aria-pressed=true] .wb-speech-wave{animation:wb-speech-wave 1s ease-in-out infinite}
-[data-workbase-speech-auto][data-playing] .wb-speech-wave:last-child,.wb-speech-reply[aria-pressed=true] .wb-speech-wave:last-child{animation-delay:.18s}
+/* 会话顶部自动播报按钮的声波动画；回复重播由官方语音朗读插件提供。 */
+[data-workbase-speech-auto][data-playing] .wb-speech-wave{animation:wb-speech-wave 1s ease-in-out infinite}
+[data-workbase-speech-auto][data-playing] .wb-speech-wave:last-child{animation-delay:.18s}
 @keyframes wb-speech-wave{0%,100%{opacity:.25}50%{opacity:1}}
-@media (prefers-reduced-motion:reduce){[data-workbase-speech-auto][data-playing] .wb-speech-wave,.wb-speech-reply[aria-pressed=true] .wb-speech-wave{animation:none}}
-@media (hover:hover){.wb-speech-reply:hover:not([data-unavailable]){background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}}
+@media (prefers-reduced-motion:reduce){[data-workbase-speech-auto][data-playing] .wb-speech-wave{animation:none}}
 .wb-plugin-update-anchor{display:inline-flex;flex:none;align-items:center}
 .wb-plugin-update-trigger{gap:6px!important;white-space:nowrap}
 .wb-plugin-update-dialog.wb-plugin-update-dialog{width:min(860px,100%);height:min(620px,100%);max-height:100%;overflow:hidden;container:plugin-update/inline-size;color:var(--dsw-alias-label-primary)}

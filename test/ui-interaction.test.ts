@@ -2685,51 +2685,16 @@ function speechPlaybackStub(overrides: Record<string, unknown> = {}) {
   const playback = {
     subscribe: () => () => {}, getSnapshot: () => ({}), status: { config: { enabled: true }, version: 1 },
     saving: false, get error() { return error; }, get unavailableReason() { return reason; },
-    isSessionPlaying: () => playing, isReplyPlaying: () => playing, releaseSession: () => { calls.push('release'); },
-    reply: () => replyMode,
+    isSessionPlaying: () => playing, releaseSession: () => { calls.push('release'); },
     toggleAutomatic: async () => { calls.push('toggle'); },
     stop: () => { calls.push('stop'); },
-    replayReply: (session: string, message: string) => { calls.push(`replay:${session}:${message}`); },
     ...overrides,
   };
-  let replyMode: { id: string } | undefined = { id: 'm1' };
   return { playback, calls, set(reply?: { id: string }, playing2 = false, why?: string, err?: string) {
-    replyMode = reply; playing = playing2; reason = why; error = err; } };
+    void reply; playing = playing2; reason = why; error = err; } };
 }
 
 const speechPrimitives = () => ({ ...terminalPrimitives(), Tooltip: (props: any) => createElement('div', { 'data-tooltip': props.label }, props.children) });
-
-test('语音回复按钮按可用性与播放状态切换标签、拦截不可用点击', async () => {
-  const h = await harness('src/client/SpeechReply.tsx', 'SpeechReply', { sessionId: 's1', messageId: 'm1' }, {
-    modules: { '@deepseek-ai/dsh-client-ui-primitives': speechPrimitives() },
-  });
-  const stub = speechPlaybackStub();
-  h.props.playback = stub.playback;
-  h.props.component = { subscribe: () => () => {}, getSnapshot: () => true };
-  stub.set({ id: 'm1' }, false);
-  const button = () => h.render().find(n => n.props && n.props.className === 'wb-speech-reply');
-  assert.equal(button().props['aria-label'], '重播回复');
-  assert.equal(button().props['aria-pressed'], false);
-  button().props.onClick();
-  assert.deepEqual(stub.calls, ['replay:s1:m1']);
-
-  stub.set({ id: 'm1' }, true);
-  assert.equal(button().props['aria-label'], '停止播报');
-  button().props.onClick();
-  assert.deepEqual(stub.calls, ['replay:s1:m1', 'stop']);
-
-  stub.set({ id: 'm1' }, false, '宿主不支持语音组件');
-  assert.equal(button().props['aria-disabled'], true);
-  assert.equal(button().props['data-unavailable'], true);
-  button().props.onClick();
-  assert.deepEqual(stub.calls, ['replay:s1:m1', 'stop']);
-
-  stub.set(undefined, false);
-  assert.equal(h.render().find(n => n.props && n.props.className === 'wb-speech-reply'), undefined);
-  h.props.component = { subscribe: () => () => {}, getSnapshot: () => false };
-  stub.set({ id: 'm1' }, false);
-  assert.equal(h.render().find(n => n.props && n.props.className === 'wb-speech-reply'), undefined);
-});
 
 test('自动播报按钮跟随组件开关与播放状态，点击即切换', async () => {
   const stub = speechPlaybackStub();
@@ -2762,6 +2727,7 @@ test('播报设置按可用性与服务商切换字段，草稿改动即时落�
     config: { enabled: false, provider: 'deepseek', endpoint: 'x', voice: 'stella', model: 'tts-1', speed: 1, filterMarkdown: true },
     changed() { changes.push('changed'); },
     load: async () => { changes.push('load'); },
+    async setOfficialVoice(voice: string) { changes.push(`voice:${voice}`); },
   };
   const h = await harness('src/client/SpeechSettings.tsx', 'SpeechSettings', { draft, disabled: false }, {
     modules: { '@deepseek-ai/dsh-client-ui-primitives': { ...terminalPrimitives(),
@@ -2786,6 +2752,12 @@ test('播报设置按可用性与服务商切换字段，草稿改动即时落�
   assert.equal(draft.config.endpoint, DEEPSEEK_TTS_ENDPOINT);
   assert.equal(draft.config.voice, 'stella');
   assert.equal(h.render().filter(n => n.type === 'input' && n.props.type === 'text').length, 0);
+
+  draft.status = { available: true, official: { state: 'ready', voice: 'tide', voices: ['stella', 'tide'] } };
+  const officialVoice = picker('音色');
+  assert.equal(officialVoice.props.value, 'tide');
+  officialVoice.props.onChange('stella');
+  assert.deepEqual(changes.slice(-1), ['voice:stella']);
 
   draft.status = { available: false };
   const warning = h.render().find(n => n.props && n.props.className === 'wb-warning');

@@ -19,9 +19,10 @@ interface UpdateResult { from: string; to: string; step: 'check' | 'remove' | 'i
 export type UpdateStep = 'checking' | 'removing' | 'installing' | 'restoring';
 export interface UpdateProgress { requestId: string; step: UpdateStep }
 export interface PluginManagerPort {
-  listBundles(): Promise<Answer<Bundle[]>>;
+  listBundles(options: Record<string, never>): Promise<Answer<Bundle[]>>;
   listVersions(name: string, options: object): Promise<Answer<Versions>>;
   updateBundle(name: string, version: string, options: { registry: string | null; requestId: string }): Promise<Answer<UpdateResult>>;
+  setBundleEnabled?(name: string, enabled: boolean): Promise<Answer<unknown>>;
 }
 export interface UpdateItem extends Bundle {
   status: 'waiting' | 'checking' | 'available' | 'current' | 'skipped' | 'updating' | 'updated' | 'restart' | 'failed' | 'unknown';
@@ -112,7 +113,7 @@ export class PluginUpdateController {
     if (this.busy || this.disposed) return;
     this.publish({ phase: 'checking', items: [], error: '' });
     try {
-      const bundles = await this.host.listBundles();
+      const bundles = await this.host.listBundles({});
       if (!bundles.ok) throw new Error(bundles.error.message);
       if (this.disposed) return;
       // 官方库存同时包含宿主自带与未安装目录项，批量操作仅面向用户profile安装。

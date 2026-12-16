@@ -35,8 +35,6 @@ import { Icon } from './ui.js';
 import { caller, UiMemory, type ClientPort } from './api.js';
 import { defaultNavigation, type Snapshot, type LaunchCatalog } from '../shared/model.js';
 import { SpeechControl } from './SpeechControl.js';
-import { SpeechReply } from './SpeechReply.js';
-import type { MessageId } from '@deepseek-ai/dsh-llm/brand';
 import { SpeechPlayback } from './speech-playback.js';
 import { SpeechComponent } from './speech-component.js';
 import type { SpeechStatus } from '../shared/speech.js';
@@ -48,7 +46,6 @@ import { connectLocale, setLanguage, t, onWorkbaseLocaleChange, type HostLocale 
 // 按 rc.2 公开契约补充旧 SDK 未声明的扩展；运行时仍等官方插槽就绪。
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
-    'conversation.chat.assistant-actions': { kind: 'list'; scope: 'session'; owner: { messageId: MessageId } };
     'plugins.item': { kind: 'list'; scope: 'root'; owner: {
       readonly view: 'summary' | 'page'; readonly form?: unknown;
     } };
@@ -58,6 +55,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     } };
   }
 }
+/** 官方语音朗读插件的包名；工作台语音播报开关经 pluginManager 同步启停它。 */
+const SPEECH_READ_ALOUD_BUNDLE = '@deepseek-ai/dsh-read-aloud-bundle';
 export const inject = ['slots', 'layout', 'uiWorkspace', 'workspaces', 'connection', 'remote', 'remote.pluginManager', 'sessions', 'conversation'];
 export function apply(ctx: Context) {
   // 语言服务按能力探测，兼容不提供 locale 的宿主；缺失时中文兜底。
@@ -114,19 +113,24 @@ export function apply(ctx: Context) {
     const disconnect = speechComponent.connect(window);
     return () => { disconnect(); speechComponent.dispose(); };
   });
-  ctx.effect(() => ctx.slots.register({
-    name: 'conversation.session.header.utilities', id: 'workbase.speech', order: 30,
-    inject: (sessionId: SessionId) => ({ speechSessionId: sessionId }),
-  }, props => <SpeechControl sessionId={props.speechSessionId} sessions={ctx.sessions} playback={speechPlayback} component={speechComponent}/>));
-  // 已核对官方Chat公开插槽；等待声明，不修改宿主消息DOM或覆盖内置操作。
-  ctx.slots.inject('conversation.chat.assistant-actions', () => {
-    const spec = ctx.slots.spec?.('conversation.chat.assistant-actions');
+  ctx.slots.inject('conversation.session.header.utilities', () => {
+    const spec = ctx.slots.spec?.('conversation.session.header.utilities');
     if (spec?.kind !== 'list' || spec.scope !== 'session') return () => {};
     return ctx.slots.register({
-      name: 'conversation.chat.assistant-actions', id: 'workbase.speech-reply', order: 30,
-    }, props => <SpeechReply sessionId={props.sessionId} messageId={props.messageId} playback={speechPlayback} component={speechComponent}/>);
+      name: 'conversation.session.header.utilities', id: 'workbase.speech', order: 30,
+      inject: (sessionId: SessionId) => ({ speechSessionId: sessionId }),
+    }, props => <SpeechControl sessionId={props.speechSessionId} sessions={ctx.sessions} playback={speechPlayback} component={speechComponent}/>);
   });
   let navigation = defaultNavigation(), revision = -1, stopped = false;
+  // 语音播报开关变化时同步官方朗读插件；首次快照只记录基线，不反向覆盖官方插件页的手动启停。
+  let lastSpeechPreference: boolean | undefined;
+  const syncReadAloudBundle = (desired: boolean) => {
+    const manager = (ctx.remote as unknown as { pluginManager?: PluginManagerPort }).pluginManager;
+    if (!manager?.setBundleEnabled) return;
+    void Promise.resolve(manager.setBundleEnabled(SPEECH_READ_ALOUD_BUNDLE, desired)).catch(() => {
+      // 无插件管理权限或宿主拒绝时保留现状；官方朗读仍可在官方插件页启停。
+    });
+  };
   let pluginUpdateVisible = true;
   const updateSession = pluginUpdateSession(typeof window === 'undefined' ? undefined : window);
   let updateController: PluginUpdateController | undefined, automaticChoice: boolean | undefined;
@@ -259,7 +263,10 @@ export function apply(ctx: Context) {
   const acceptSnapshot = (snapshot: Snapshot) => {
     if (stopped || snapshot.revision < revision) return false;
     revision = snapshot.revision;
-    speechComponent.setEnabled(snapshot.preferences.speechComponentEnabled === true);
+    const speechEnabled = snapshot.preferences.speechComponentEnabled === true;
+    speechComponent.setEnabled(speechEnabled);
+    if (lastSpeechPreference !== undefined && lastSpeechPreference !== speechEnabled) syncReadAloudBundle(speechEnabled);
+    lastSpeechPreference = speechEnabled;
     // 宿主设置外壳的开关只由样式消费：属性挂在 <html> 上，弹窗 portal 到 body 时才拿得到。
     // 服务端渲染与部分宿主测试没有 document，这里必须容忍缺失。
     const hostShell = snapshot.preferences.hostSettingsShell === true;
@@ -471,7 +478,8 @@ export function apply(ctx: Context) {
     async call(command, signal) {
       const value = await rawCall(command, signal);
       if (command.op === 'snapshot') acceptSnapshot(value as Snapshot);
-      else if (command.op === 'speech-save' || command.op === 'speech-status') speechPlayback.configure(value as SpeechStatus);
+      else if (command.op === 'speech-save' || command.op === 'speech-status' || command.op === 'speech-official-voice')
+        speechPlayback.configure(value as SpeechStatus);
       else if (command.op === 'launch-catalog') {
         const forms = ctx.get('configForms') as { developerTools?: { enabled: { getSnapshot(): boolean } } } | undefined;
         if (forms?.developerTools?.enabled.getSnapshot() === false) {

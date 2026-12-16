@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { speechConfigSchema, defaultSpeech, speechTextError, speechCredentialScope, type SpeechConfig, type SpeechStatus, type SpeechAudio } from '../shared/speech.js';
 import { WorkbaseError } from '../shared/model.js';
 import { SpeechStream, type SpeechSocketFactory } from './speech-stream.js';
+import { OfficialSpeechStream, officialSpeechError, readOfficial, type OfficialTextToSpeech } from './speech-official.js';
 
 const KEY = 'dsh-workbase/speech';
 const MAX_AUDIO = 8 * 1024 * 1024;
@@ -45,12 +46,13 @@ const strategies: Record<SpeechConfig['provider'], SpeechStrategy> = {
 /** 官方凭据记录事务保存配置及密钥；密钥不进入工作台快照或导出。 */
 export class Speech {
   private pending = false;
-  private stream?: SpeechStream;
+  private stream?: SpeechStream | OfficialSpeechStream;
   private disposed = false;
   private configEpoch = 0;
   private synthesis?: AbortController;
   constructor(private readonly vault: () => SpeechVault | undefined, private readonly request: typeof fetch = fetch,
-    private readonly socketFactory?: SpeechSocketFactory) {}
+    private readonly socketFactory?: SpeechSocketFactory,
+    private readonly official?: () => OfficialTextToSpeech | undefined) {}
   async openStream(version: string | null, signal: AbortSignal, manual = false): Promise<Response> {
     if (this.disposed || this.pending || this.stream) throw new WorkbaseError('conflict', '正在合成语音，请稍后重试');
     this.pending = true;
@@ -66,9 +68,17 @@ export class Speech {
       if (!record || !config || !strategy || (!config.enabled && !manual) || !strategy.stream)
         throw new WorkbaseError('unavailable', '官方流式播报未启用');
       const key = this.boundKey(record);
-      if (strategy.requiresKey && !key.trim()) throw new WorkbaseError('invalid', '请配置 DeepSeek API Key 后启用官方播报');
-      const stream = new SpeechStream(config.voice, config.filterMarkdown, key, signal, this.socketFactory,
-        () => { if (this.stream === stream) this.stream = undefined; });
+      const official = config.provider === 'deepseek' ? readOfficial(this.official?.()) : undefined;
+      if (official?.status.state === 'sign-in-required')
+        throw new WorkbaseError('invalid', '请登录 DeepSeek 账号或配置 DeepSeek API Key 后启用官方语音朗读');
+      if (official && official.status.state !== 'ready')
+        throw new WorkbaseError('unavailable', '官方语音朗读当前不可用');
+      if (!official && strategy.requiresKey && !key.trim())
+        throw new WorkbaseError('invalid', '请配置 DeepSeek API Key 后启用官方播报');
+      const stream = official
+        ? new OfficialSpeechStream(official.service, signal, () => { if (this.stream === stream) this.stream = undefined; })
+        : new SpeechStream(config.voice, config.filterMarkdown, key, signal, this.socketFactory,
+          () => { if (this.stream === stream) this.stream = undefined; });
       this.stream = stream;
       return new Response(stream.body, { headers: { 'Content-Type': 'application/x-ndjson',
         'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
@@ -87,8 +97,9 @@ export class Speech {
   }
   private view(record: unknown, available: boolean): SpeechStatus {
     const stored = record == null ? undefined : storedSchema.parse(record);
+    const official = this.official ? readOfficial(this.official())?.status : undefined;
     return { config: stored?.payload.config ?? defaultSpeech(), hasKey: !!stored && !!this.boundKey(stored),
-      version: versionOf(record), available };
+      version: versionOf(record), available, ...(official ? { official } : {}) };
   }
   async status(): Promise<SpeechStatus> {
     const vault = this.vault();
@@ -99,6 +110,7 @@ export class Speech {
     if (!vault) throw new WorkbaseError('unavailable', '官方凭据存储不可用，暂不能保存播报配置');
     const checked = speechConfigSchema.parse(config);
     if (key !== undefined) z.string().max(4000).refine(value => !/[\r\n]/.test(value)).parse(key);
+    const officialChoice = checked.provider === 'deepseek' && this.official ? readOfficial(this.official()) : undefined;
     let saved: unknown;
     await vault.modifyRecord(KEY, async current => {
       if (versionOf(current) !== expected) throw new WorkbaseError('conflict', '播报配置已在外部修改，请重新读取后保存');
@@ -106,13 +118,28 @@ export class Speech {
       const credentialScope = speechCredentialScope(checked);
       const retained = before && speechCredentialScope(before.payload.config) === credentialScope ? this.boundKey(before) : '';
       const next = { kind: 'grant', payload: { config: checked, credentialScope, key: clearKey ? '' : key || retained } };
-      if (checked.enabled && strategies[checked.provider].requiresKey && !next.payload.key.trim())
-        throw new WorkbaseError('invalid', '请配置 DeepSeek API Key 后启用官方播报');
+      if (checked.enabled && strategies[checked.provider].requiresKey && !next.payload.key.trim()
+        && officialChoice?.status.state !== 'ready')
+        throw new WorkbaseError('invalid', officialChoice
+          ? officialChoice.status.state === 'sign-in-required'
+            ? '请登录 DeepSeek 账号或配置 DeepSeek API Key 后启用官方语音朗读' : '官方语音朗读当前不可用'
+          : '请配置 DeepSeek API Key 后启用官方播报');
       saved = next;
       return saved;
     });
     this.configEpoch++; this.synthesis?.abort(); this.stream?.cancel();
     return this.view(saved, true);
+  }
+  /** 官方音色与官方语音朗读共用一份配置；直接写入宿主服务，不进工作台草稿。 */
+  async setOfficialVoice(voice: string): Promise<SpeechStatus> {
+    z.string().trim().min(1).max(200).parse(voice);
+    const choice = this.official ? readOfficial(this.official()) : undefined;
+    if (!choice?.provider) throw new WorkbaseError('unavailable', '官方语音朗读当前不可用');
+    if (!choice.provider.voices.includes(voice)) throw new WorkbaseError('invalid', '官方语音朗读不支持该音色');
+    if (!choice.service.configure) throw new WorkbaseError('unavailable', '官方语音朗读当前不可用');
+    try { await choice.service.configure({ voice }); }
+    catch (error) { throw new WorkbaseError('unavailable', officialSpeechError(error)); }
+    return this.status();
   }
   async synthesize(text: string, signal: AbortSignal, manual = false): Promise<SpeechAudio> {
     z.string().min(1).max(12000).parse(text);

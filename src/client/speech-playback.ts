@@ -1,5 +1,5 @@
 import type { Command } from '../shared/commands.js';
-import { assistantMessageText, defaultSpeech, speechTextError, type SpeechReplyEntry,
+import { assistantMessageText, defaultSpeech, speechPlainText, speechTextError, type SpeechReplyEntry,
   type SpeechStatus, type SpeechAudio } from '../shared/speech.js';
 import { errorText } from './i18n.js';
 import { ClientSpeechStream } from './speech-stream.js';
@@ -104,7 +104,11 @@ export class SpeechPlayback {
   get unavailableReason() {
     return !this.status.available ? '官方凭据存储不可用，暂不能保存播报配置'
       : !this.status.config.endpoint ? '请填写播报服务地址'
-      : this.status.config.provider === 'deepseek' && !this.status.hasKey ? '请配置 DeepSeek API Key 后启用官方播报' : '';
+      : this.status.config.provider === 'deepseek'
+        ? this.status.official?.state === 'sign-in-required' ? '请登录 DeepSeek 账号或配置 DeepSeek API Key 后启用官方语音朗读'
+          : this.status.official?.state === 'unavailable' ? '官方语音朗读当前不可用'
+          : !this.status.official && !this.status.hasKey ? '请配置 DeepSeek API Key 后启用官方播报' : ''
+        : '';
   }
   async toggleAutomatic() {
     if (this.saving) return;
@@ -187,7 +191,11 @@ export class SpeechPlayback {
     if (invalidText) { this.error = errorText(invalidText); this.changed(); return; }
     this.manual = true; this.session = session; this.manualReply = id; this.last = text;
     if (this.status.config.provider === 'deepseek') {
-      this.beginStream(true); this.stream?.push(text, true);
+      // 官方语音朗读只收纯文本（没有 filter_markdown 参数），手动重播在这里沿用工作台的过滤开关。
+      const spoken = this.status.official && this.status.config.filterMarkdown ? speechPlainText(text) : text;
+      if (!spoken) { this.manual = false; this.session = undefined; this.manualReply = undefined; this.playing = false;
+        this.error = '回复没有可朗读内容'; this.changed(); return; }
+      this.beginStream(true); this.stream?.push(spoken, true);
     } else { this.queue.push({ text, session }); void this.drain(); }
   }
   stop(clearLast = false) {

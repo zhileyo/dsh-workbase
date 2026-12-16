@@ -136,8 +136,7 @@ export const english: Record<string, string> = Object.fromEntries(`
 通用组件|General components
 其他组件分类|Other component categories
 保存后启用会话播报；关闭时停止播放，保留配置与密钥。|Save to enable conversation speech. Disabling stops playback and keeps settings and credentials.
-停止播报|Stop speech
-重播回复|Replay reply
+保存后启用会话播报并同步启停官方语音朗读插件；关闭时停止播放，保留配置与密钥。|Saving enables session speech and toggles the official read-aloud plugin; turning it off stops playback and keeps the configuration and key.
 启用自动播报|Enable automatic speech
 关闭自动播报|Disable automatic speech
 自动播报回复|Read replies aloud
@@ -188,6 +187,24 @@ DeepSeek TTS|DeepSeek TTS
 请配置 DeepSeek API Key 后启用官方播报|Set a DeepSeek API Key before enabling DeepSeek speech.
 官方语音服务地址必须为 DeepSeek TTS 接口|DeepSeek speech requires the official DeepSeek TTS endpoint.
 官方音色仅支持 stella 或 tide|DeepSeek voices are limited to stella and tide.
+与官方语音朗读共用同一音色，选择后即保存。|Shares the voice with official read-aloud; the choice saves immediately.
+海星（女声）|Stella (female)
+暗潮（男声）|Tide (male)
+官方音色保存失败|Could not save the official voice.
+官方语音朗读不支持该音色|Official read-aloud does not support this voice.
+未选择|Not selected
+官方语音朗读需要登录 DeepSeek 账号或配置 DeepSeek API Key；在工作台中的授权与官方语音朗读共用。|Official read-aloud needs a DeepSeek account sign-in or API key; authentication is shared with the official read-aloud plugin.
+官方语音朗读当前不可用，请在官方语音朗读设置中检查配置。|Official read-aloud is currently unavailable. Check its settings.
+请登录 DeepSeek 账号或配置 DeepSeek API Key 后启用官方语音朗读|Sign in with a DeepSeek account or set a DeepSeek API Key before enabling official read-aloud.
+官方语音朗读当前不可用|Official read-aloud is currently unavailable.
+请登录 DeepSeek 账号或配置 DeepSeek API Key 后重试|Sign in with a DeepSeek account or set a DeepSeek API Key, then try again.
+DeepSeek API Key 无效，请重新配置官方语音朗读|The DeepSeek API key is invalid. Reconfigure official read-aloud.
+语音合成请求过于频繁，请稍后重试|Speech synthesis is rate-limited. Try again later.
+DeepSeek 语音额度或余额不足|DeepSeek speech quota or balance is insufficient.
+语音合成服务暂不可用，请稍后重试|Speech synthesis is temporarily unavailable. Try again later.
+官方语音朗读拒绝了这段文字|Official read-aloud rejected this text.
+语音合成超时，请稍后重试|Speech synthesis timed out. Try again later.
+语音合成失败，请稍后重试|Speech synthesis failed. Try again later.
 回复没有可朗读内容|The reply has no readable text.
 回复超过官方 10000 计费字符限制，未自动播报|The reply exceeds the 10000 billable character limit and was skipped.
 官方播报请求超过 64KiB 限制|The DeepSeek speech request exceeds the 64KiB limit.
