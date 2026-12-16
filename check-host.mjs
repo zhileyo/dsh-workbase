@@ -25,6 +25,9 @@ for (let i = 0; i < args.length; i++) {
   } else throw new Error(`未知参数：${key}`);
 }
 const output = path.join(root, 'docs/ui/verification/host');
+// macOS 应用包与 Windows 安装目录的应用包位置不同，按实际可打开选择（部分环境 stat 受限，不探测存在性）。
+const appAsarCandidates = ['Contents/Resources/app.asar', 'resources/app.asar']
+  .map(rel => path.join(options.app, rel));
 // 对照的是实际宿主包；不执行包内代码，不读取 profile 配置或认证数据。
 async function archive(filename) {
   const file = await open(filename, 'r');
@@ -69,9 +72,12 @@ const specs = [
   ['client-ui-plugin-manager', []],
   ['working-directory', ['get', 'set']],
   ['session', ['get', 'list', 'flush', 'liveEntryFor', 'detachEntered']],
-  ['session-persistence-jsonl', ['list', 'stat', 'locate', 'open', 'flush']],
-  ['session-projection', ['restore']],
-  ['session-projection-cache', ['put', 'cachedSnapshot', 'requireTable']],
+  ['session-persistence-jsonl', ['list', 'stat', 'open', 'flush']],
+  ['session-projection', ['getProjections', 'getProjectionsFromCache', 'summaryKeys']],
+  ['session-projection-cache', ['checkpointRowsFor', 'checkpointRowsForHeader', 'write']],
+  ['session-data', ['open']],
+  ['api-settings-controller', ['catalog']],
+  ['api-workspace-files', ['canOpen', 'open']],
   ['session-query', []],
   ['agent', ['get', 'turnBoundaryOf']],
   ['storage-domain', []],
@@ -92,14 +98,19 @@ const report = { scannedAt: new Date().toISOString(), errors: [], review: [],
     '客户端 slots 随 renderer 合并打包；只能比较渲染器指纹，插槽注册行为需源码复核。',
     '新增同名维护方法仅为线索，确认公开契约前不自动调用。',
   ], modules: [], installation: [] };
+let app, appAsar;
+for (const candidate of appAsarCandidates) {
+  try { app = await archive(candidate); appAsar = candidate; break; }
+  catch (error) { if (error.code !== 'ENOENT') throw error; }
+}
+if (!app) throw new Error(`未找到应用包：${appAsarCandidates.join('、')}`);
 try {
-  const app = await archive(path.join(options.app, 'Contents/Resources/app.asar'));
   try {
     const desktop = JSON.parse(await app.text('package.json'));
     report.host = { version: desktop.version, commit: desktop.dshBuildCommit ?? null,
       channel: desktop.dshDesktopUpdateChannel ?? null };
     report.sdk = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).dsh.compatibility.dsh;
-    const runtime = path.join(options.app, 'Contents/Resources/runtime');
+    const runtime = path.join(path.dirname(appAsar), 'runtime');
     const versions = JSON.parse(await readFile(path.join(runtime, 'versions.json'), 'utf8'));
     report.runtime = { node: versions.node, pnpm: versions.pnpm, source: 'runtime/versions.json' };
     for (const [short, required, optional] of specs) {

@@ -71,9 +71,9 @@ export function preventImeSubmit(e: React.KeyboardEvent) {
 }
 /** 自有菜单统一定位、关闭、禁用和焦点；异步列表刷新不抢走已有选项焦点。 */
 export function usePopup({ trigger, popup, disabled = false, align = 'left', preferredWidth, heightLimit, focusTarget, focusSelected = true }: {
-  trigger: React.RefObject<HTMLElement>; popup: React.RefObject<HTMLElement>; disabled?: boolean;
+  trigger: React.RefObject<HTMLElement | null>; popup: React.RefObject<HTMLElement | null>; disabled?: boolean;
   align?: 'left' | 'right'; preferredWidth?(): number; heightLimit?: number;
-  focusTarget?: React.RefObject<HTMLElement>; focusSelected?: boolean;
+  focusTarget?: React.RefObject<HTMLElement | null>; focusSelected?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const latest = useRef({ preferredWidth, focusSelected });

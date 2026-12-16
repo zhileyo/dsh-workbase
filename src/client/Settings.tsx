@@ -425,7 +425,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
           <label className="wb-setting-row setting-row"><div><strong>宿主设置弹窗</strong><small>{hostShellSupported ? '换成与工作台一致的底部抽屉；宿主设置的内容与保存方式不变。' : '当前宿主不支持该布局，无法启用。'}</small></div>
             <input type="checkbox" aria-label="宿主设置弹窗" checked={hostSettingsShell} disabled={busy || !hostShellSupported} onChange={e => setHostSettingsShell(e.target.checked)}/></label>
           {pluginUpdateBusy && <p className="settings-inline-note" role="status">插件正在检查或更新，完成后可调整入口显示。</p>}
-          <label className="wb-setting-row setting-row"><div><strong>语音播报</strong><small>保存后启用会话播报；关闭时停止播放，保留配置与密钥。</small></div>
+          <label className="wb-setting-row setting-row"><div><strong>语音播报</strong><small>保存后启用会话播报并同步启停官方语音朗读插件；关闭时停止播放，保留配置与密钥。</small></div>
             <input type="checkbox" aria-label="语音播报" checked={speechComponentEnabled} disabled={busy || restoreBusy || speechSave.busy}
               onChange={e => { setSpeechComponentEnabled(e.target.checked); if (!e.target.checked) setToolsTab('general'); }}/></label>
           </div>

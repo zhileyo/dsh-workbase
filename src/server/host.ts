@@ -20,7 +20,7 @@ import { createDiagnostics } from './diagnostics.js';
 import { createSessionMaintenance } from './session-maintenance.js';
 import { createSessionSearch } from './session-search.js';
 import { relocateSession, relocateSessionDetailed, sessionsInDirectory } from './session-relocate.js';
-import { relocateDeps } from './host-contract.js';
+import { optionalService, relocateDeps, type DesktopFilesLike, type LegacyDirectoryOpener, type ModelCatalogLike, type ModelControllerLike } from './host-contract.js';
 import { AttachmentId, type AttachmentStore, type ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import { todoImageSchema, todoAttachmentSchema, MAX_TODO_ATTACHMENT_BYTES } from '../shared/todo.js';
 import { defaultProjectInitialization, groupFileOptions, projectInitializationSchema, type ProjectInitializationInput } from '../shared/project-initialization.js';
@@ -35,6 +35,17 @@ const CODING_TOOL_PRESETS = new Set(['ptc', 'minimal']);
  * 而分支读取在串行队列里，一次挂起会连带堵住后续待办与快照。
  */
 const GIT_TIMEOUT_MS = 15_000;
+/**
+ * 模型目录：0.3.0-rc.2 起搬到独立的 modelController 服务；旧宿主仍挂在 sessionController.modelCatalog 上。
+ * 两处都探测不到就明确报 unsupported，不按版本号猜。
+ */
+async function modelCatalog(ctx: Context): Promise<ModelCatalogLike> {
+  const controller = optionalService<ModelControllerLike>(ctx, 'modelController');
+  if (typeof controller?.catalog === 'function') return controller.catalog();
+  const legacy = ctx.sessionController as unknown as { modelCatalog?: () => Promise<ModelCatalogLike> } | undefined;
+  if (typeof legacy?.modelCatalog === 'function') return legacy.modelCatalog();
+  throw new WorkbaseError('unsupported', '当前宿主不提供模型目录');
+}
 const runGit = (cwd: string, args: string[], signal?: AbortSignal) => new Promise<{ code: number; out: string; err: string }>(resolve => {
   if (signal?.aborted) { resolve({ code: -1, out: '', err: '已取消' }); return; }
   const child = spawn('git', args, { cwd, windowsHide: true });
@@ -289,13 +300,14 @@ export function createHost(ctx: Context, openDirectory = runDirectoryOpener): Ho
     search: searchSessions,
     searchStatus: searchSessions.status,
     async catalog() {
-      const [roster, catalog] = await Promise.all([ctx.agentPresets.remoteExportList(), ctx.sessionController.modelCatalog()]);
+      const [roster, catalog] = await Promise.all([ctx.agentPresets.remoteExportList(), modelCatalog(ctx)]);
       return {
         presets: roster.presets.map(p => {
           // 宿主对内置预设不返回 name；这个标记决定内置文案与编码工具要求，先落成局部变量，避免逐处重复判断。
           const builtInPreset = p.name === undefined;
           const builtInText = builtInPreset ? ({
             standard: ['标准模式', '处理代码、文件和资料，适合大多数任务。Agent 会按需使用检索、编辑和终端等工具。'],
+            chat: ['聊天模式', '接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。'],
             ptc: ['PTC 模式', '包含标准模式的所有能力，更适合批量调用工具，并对结果进行筛选、整理、去重、统计或汇总的任务。'],
             minimal: ['极简模式', 'Agent 使用终端和图片读取工具，并支持上下文压缩，适合测试和对比其基础表现。'],
             cordis: ['创造模式', '用对话定制 DSH：让 Agent 编写插件，添加新功能或界面；也能组合工具和提示词，创建自己的模式。'],
@@ -340,7 +352,14 @@ export function createHost(ctx: Context, openDirectory = runDirectoryOpener): Ho
     },
     async reveal(path) {
       // 已核验公开接口：省略 action 打开目录本身，reveal 在父目录中选中它。
-      const controller = ctx.sessionController;
+      const files = optionalService<DesktopFilesLike>(ctx, 'desktopFiles');
+      if (typeof files?.canOpen === 'function' && typeof files.open === 'function' && files.canOpen()) {
+        const result = await files.open({ path }, new AbortController().signal);
+        if (result?.opened !== true) throw new WorkbaseError('reveal-unconfirmed', '宿主未确认目录打开成功');
+        return;
+      }
+      // 旧宿主（0.2.x）把目录打开挂在会话控制器上；新宿主删去后只保留上面的探测与本地兜底。
+      const controller = ctx.sessionController as unknown as LegacyDirectoryOpener | undefined;
       if (typeof controller?.canOpenWorkspacePath === 'function'
           && typeof controller.openWorkspacePath === 'function' && controller.canOpenWorkspacePath()) {
         const result = await controller.openWorkspacePath({ path }, new AbortController().signal);

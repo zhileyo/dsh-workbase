@@ -2541,13 +2541,19 @@ test('终端着色替换随槽位增删保持对称，候选人缺能力时退�
   const stop = h.invoke(slots, readable(undefined), readable(true), (ready: boolean) => calls.push(ready));
   assert.deepEqual(calls, [false]);
 
+  const model = { state: readable(undefined), mount: () => () => {}, connect() {}, refresh() {}, write() {}, resize() {}, acknowledge() {} };
+  // 0.3.0-rc.2 的 TerminalInjected 只有 view/keyedHooks，主题改走标准 useTheme 属性。
+  const terminalFace = () => ({ view: () => model, keyedHooks: { terminal: () => model.state } });
   entries = [{ component: () => null, options: { key: '@deepseek-ai/dsh-client-ui-sidebar-terminal', priority: 0 },
-    locale: 'sidebarTerminal', inject: () => ({}) }];
+    locale: 'sidebarTerminal', inject: terminalFace }];
   notify();
   assert.deepEqual(calls, [false, true]);
   assert.equal(registered.length, 1);
   assert.equal(registered[0]!.options.priority, -1);
   assert.equal(registered[0]!.options.locale, 'sidebarTerminal');
+  const overlay = registered[0]!.options.inject('session-1');
+  assert.equal(typeof overlay.view, 'function');
+  assert.equal(typeof overlay.hooks.palette.getSnapshot, 'function');
 
   entries = [];
   notify();

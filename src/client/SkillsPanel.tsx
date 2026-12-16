@@ -67,7 +67,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
   const nameInvalid = !marketReading && !!draft.name && !skillContentSchema.shape.name.safeParse(draft.name).success;
   const fileInput = useRef<HTMLInputElement>(null);
   const requestRevision = useRef(0);
-  const marketDetailRequest = useRef<AbortController>();
+  const marketDetailRequest = useRef<AbortController | undefined>(undefined);
   const mounted = useRef(true);
   const lock = useRef(false);
   const renameComposing = useRef(false);
@@ -76,7 +76,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
   const savedScroll = useRef(remembered?.scroll ?? 0);
   const [marketAppending, setMarketAppending] = useState(false);
   const [marketAppendFailed, setMarketAppendFailed] = useState(false);
-  const marketPageRequest = useRef<AbortController>();
+  const marketPageRequest = useRef<AbortController | undefined>(undefined);
   const marketPageLock = useRef(false);
   const [sourceDefault, setSourceDefault] = useState<{ api: ClientPort; id: string }>();
   const [sourceError, setSourceError] = useState('');

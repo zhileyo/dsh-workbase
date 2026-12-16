@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { errorText, useWorkbaseLocale } from './i18n.js';
 import type { Context } from '@deepseek-ai/cordis';
@@ -9,14 +9,11 @@ import type { PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-
 import type { DraftSnapshot, SessionInput, ArbitrateKey, DraftAttachmentId, ComposerBarInjected, InputActions, TokenSpan } from '@deepseek-ai/dsh-client-ui-conversation/client';
 import type { ConversationController } from '@deepseek-ai/dsh-client-ui-conversation/client';
 import type { ComposerBridge, ComposerMenuProps, ComposerProjectProps, UiMemory } from './api.js';
-import { Icon, positionPopup } from './ui.js';
+import { Icon, Picker, positionPopup } from './ui.js';
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     'workbase.command-menu': { kind: 'single'; scope: 'session'; };
-    'workbase.model-selector': { kind: 'single'; scope: 'session'; owner: {
-      locked: boolean; onState(state: { ready: boolean; busy: boolean }): void;
-    }; };
     'workbase.input-activity': { kind: 'single'; scope: 'session'; owner: {
       locked: boolean; onActiveChange(active: boolean): void;
       editor: HTMLTextAreaElement | null; readDraft(): DraftSnapshot;
@@ -100,6 +97,18 @@ interface ModelDirectoryState {
   current: { provider: string; model: string; reasoningEffort?: string } | null;
   routable: boolean | null;
   pending: unknown | null;
+  status?: 'idle' | 'loading' | 'ready' | 'selecting' | 'error';
+  error?: string | null;
+  groups?: readonly ComposerModelGroup[];
+}
+export interface ComposerModelGroup {
+  id: string; name: string;
+  models: readonly { id: string; name: string; reasoning?: { defaultEffort?: string } }[];
+}
+interface ModelDirectoryPort {
+  store: { getSnapshot(): ModelDirectoryState; subscribe(listener: () => void): () => void };
+  load(): Promise<unknown>;
+  select(selection: { provider: string; model: string; reasoningEffort?: string }): Promise<unknown>;
 }
 export function composerDropdownBounds(anchor: { bottom: number }, frame: { top: number; bottom: number }) {
   const top = Math.max(frame.top, anchor.bottom) + 8;
@@ -164,16 +173,41 @@ function useComposerDropdown(menuClass?: string) {
 export function composerModelStatus(state: ModelDirectoryState) {
   return { ready: state.current !== null && state.routable === true, busy: state.pending !== null };
 }
-/** 共享官方目录状态：等待选择提交完成后才能发送，不复制模型和推理强度。 */
-export function ComposerModelState({ directory, onState, children }: {
-  directory: { getSnapshot(): ModelDirectoryState; subscribe(listener: () => void): () => void };
-  onState(state: { ready: boolean; busy: boolean }): void; children: ReactNode;
+export function composerModelOptions(groups: readonly ComposerModelGroup[] | undefined) {
+  return groups?.flatMap(group => group.models.map(model => ({
+    value: JSON.stringify([group.id, model.id]), label: model.name, description: group.name }))) ?? [];
+}
+const EMPTY_MODEL_STATE: ModelDirectoryState = { current: null, routable: null, pending: null };
+/** 直接用宿主模型目录服务取状态并提交选择；镜像宿主选择器拿不到它自己的子槽授权。 */
+function ComposerModelPicker({ ctx, sessionId, locked, onState }: {
+  ctx: Context; sessionId: SessionId; locked: boolean; onState(state: { ready: boolean; busy: boolean }): void;
 }) {
-  const state = useSyncExternalStore(listener => directory.subscribe(listener), () => directory.getSnapshot());
+  useWorkbaseLocale();
+  const directory = useMemo(() => {
+    const service = ctx.get('modelDirectories') as { directoryFor(id: SessionId): ModelDirectoryPort } | undefined;
+    return service?.directoryFor(sessionId);
+  }, [ctx, sessionId]);
+  const subscribe = useCallback((listener: () => void) => directory?.store.subscribe(listener) ?? (() => {}), [directory]);
+  const snapshot = useCallback(() => directory?.store.getSnapshot() ?? EMPTY_MODEL_STATE, [directory]);
+  const state = useSyncExternalStore(subscribe, snapshot);
+  useEffect(() => { if (directory) void directory.load().catch(() => {}); }, [directory]);
   const { ready, busy } = composerModelStatus(state);
-  const root = useComposerDropdown();
   useEffect(() => { onState({ ready, busy }); return () => onState({ ready: false, busy: false }); }, [onState, ready, busy]);
-  return <div ref={root} className="wb-model-selector">{children}</div>;
+  const options = composerModelOptions(state.groups);
+  const value = state.current ? JSON.stringify([state.current.provider, state.current.model]) : '';
+  return <span className="wb-model-picker" title={state.error ?? undefined}>
+    <Picker kind="model" label="会话模型" value={value} disabled={locked || !directory || !options.length}
+      onChange={next => {
+        const [provider, model] = JSON.parse(next) as [string, string];
+        const chosen = state.groups?.flatMap(group => group.models.map(item => ({ group, item })))
+          .find(({ group, item }) => group.id === provider && item.id === model);
+        if (directory && chosen) void directory.select({
+          provider, model,
+          ...(chosen.item.reasoning?.defaultEffort === undefined ? {} : { reasoningEffort: chosen.item.reasoning.defaultEffort }),
+        }).catch(() => {});
+      }}
+      options={options.length ? options : [{ value: '', label: state.status === 'error' ? '模型读取失败' : '读取模型…', disabled: true }]}/>
+  </span>;
 }
 /** 项目列表用宿主同一 Menu，保留工作台归档与目录可用性限制。 */
 export function ComposerProjectPicker({ projects, value, disabled, onChange }: ComposerProjectProps) {
@@ -363,7 +397,7 @@ export async function prepareNativeComposer(ctx: Context, memory: UiMemory, work
   finally { signal.removeEventListener('abort', release); }
 }
 
-type MenuRender = PropsRenderSlots<'workbase.command-menu' | 'workbase.model-selector' | 'workbase.input-activity'>;
+type MenuRender = PropsRenderSlots<'workbase.command-menu' | 'workbase.input-activity'>;
 /** 只挂菜单及输入服务桥接，不渲染官方输入栏或会话布局。 */
 export function ComposerMenu({ ctx, memory, workspaceId, preset, disabled, modelTarget, activityTarget, activityLocked, access, activationDraft,
   onActivityChange, onModelState, onReady, onState, SessionProvider, renderSlot }:
@@ -381,7 +415,7 @@ export function ComposerMenu({ ctx, memory, workspaceId, preset, disabled, model
   const callbacks = useRef({ onReady, onState, disabled });
   callbacks.current = { onReady, onState, disabled };
   const bridge = useRef<ComposerBridge | null>(null);
-  const active = useRef<SessionReference | undefined>();
+  const active = useRef<SessionReference | undefined>(undefined);
   useEffect(() => () => { active.current?.release(); active.current = undefined; }, []);
   useLayoutEffect(() => { setContainer(button.current?.closest('.composer-body') ?? null); }, []);
   useLayoutEffect(() => {
@@ -570,7 +604,7 @@ export function ComposerMenu({ ctx, memory, workspaceId, preset, disabled, model
         if (e.key === 'Escape') { bridge.current?.key('Escape', false); button.current?.focus(); }
       }}>{reference && <SessionProvider session={reference}>{renderSlot('workbase.command-menu', {})}</SessionProvider>}</div>, container)}
       {modelTarget && reference && onModelState && createPortal(
-        <SessionProvider session={reference}>{renderSlot('workbase.model-selector', { locked: disabled, onState: onModelState })}</SessionProvider>, modelTarget)}
+        <ComposerModelPicker ctx={ctx} sessionId={reference.sessionId} locked={disabled} onState={onModelState}/>, modelTarget)}
       {activityTarget && reference && onActivityChange && memory.composer.nativeWorkspaceId === workspaceId
         && memory.composer.nativePreset === preset && createPortal(
         <SessionProvider key={reference.sessionId} session={reference}>{renderSlot('workbase.input-activity', {

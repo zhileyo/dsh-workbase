@@ -5,7 +5,7 @@ import { t } from './i18n.js';
 
 export interface TodoToolbarProps {
   draft: string; query: string; priority: Priority | 'all'; busy: boolean; archived: boolean;
-  inputRef: RefObject<HTMLInputElement>;
+  inputRef: RefObject<HTMLInputElement | null>;
   onDraftChange(value: string): void;
   onQueryChange(value: string): void;
   onPriorityChange(value: Priority | 'all'): void;

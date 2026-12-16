@@ -126,7 +126,7 @@ export function installProjectSidebar(slots: ProjectSidebarSlots, controller: Pr
           disposers.push(slots.register({ name: 'rightbar', priority: (root.options.priority ?? 0) + 1 }, () => null));
           disposers.push(slots.register({ name: 'workbase.sidebar-expand', locale: corner.locale, store: corner.store,
             children: corner.children, inject: corner.inject }, props => {
-            const initialized = useRef<string>();
+            const initialized = useRef<string | undefined>(undefined);
             // 首次点击完成连接后直接展开；同一会话的后续重进详情保持收起。
             useLayoutEffect(() => {
               if (initialized.current === props.sessionId) return;

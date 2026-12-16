@@ -312,54 +312,7 @@ test('A19：提交保护请求保留取消后的令牌回执，释放使用独�
   assert.equal(commands.length, 2);
 });
 
-test('快捷模型插槽复用官方注入、语言和标签子插槽，热替换及卸载不残留', async () => {
-  const result = await build({
-    entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
-    jsx: 'automatic', write: false, external: entryExternal,
-    loader: { '.css': 'text' },
-  });
-  const module = { exports: {} as { apply(context: unknown): void } };
-  runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
-  const entries = new Map<string, any>(), cleanups: (() => void)[] = [];
-  let changed = () => {};
-  const directory = { getSnapshot: () => ({ current: { provider: 'p', model: 'm', reasoningEffort: 'high' }, routable: true, pending: null }),
-    subscribe: () => () => {} };
-  const select = () => {};
-  let official = { options: {}, locale: 'model', children: { 'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true } },
-    inject: (id: string) => { assert.equal(id, 's'); return { directory, select }; },
-    component: () => createElement('button', { 'aria-label': '官方模型选择器' }) };
-  module.exports.apply({
-    ...optionalServices,
-    connection: { rpc: {} }, effect() {}, layout: {}, uiWorkspace: {},
-    on(name: string, listener: () => void) { if (name === 'slots/changed') changed = listener; return () => { changed = () => {}; }; },
-    slots: {
-      entriesOfSlot(name: string) { return name === 'conversation.input.model' ? [official] : []; },
-      inject(_name: string, register: () => () => void) { cleanups.push(register()); },
-      register(options: any, component: any) {
-        entries.set(options.name, { options, component });
-        return () => { if (entries.get(options.name)?.component === component) entries.delete(options.name); };
-      },
-    },
-  });
-  const model = entries.get('workbase.model-selector');
-  assert.ok(model);
-  assert.equal(model.options.locale, 'model');
-  assert.deepEqual(model.options.children, official.children);
-  const injected = model.options.inject('s');
-  assert.equal(injected.directory, directory);
-  assert.equal(injected.select, select, '完整选择含推理强度应直接交给官方 select');
-  const owner = { locked: true, onState() {} };
-  const wrapper = model.component({ ...injected, ...owner });
-  assert.equal(wrapper.props.children.type, official.component);
-  assert.equal(wrapper.props.children.props.locked, true);
-  official = { ...official, component: () => createElement('button', { 'aria-label': '新模型选择器' }) };
-  changed();
-  assert.notEqual(entries.get('workbase.model-selector').component, model.component);
-  cleanups.reverse().forEach(cleanup => cleanup());
-  assert.equal(entries.has('workbase.model-selector'), false);
-});
-
-test('宿主已声明同名子插槽时只镜像空位子插槽，不因重复声明中断插件激活', async () => {
+test('快捷输入框不再镜像宿主模型选择器：宿主声明了子插槽也能正常激活', async () => {
   const result = await build({
     entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
     jsx: 'automatic', write: false, external: entryExternal,
@@ -368,8 +321,6 @@ test('宿主已声明同名子插槽时只镜像空位子插槽，不因重复�
   const module = { exports: {} as { apply(context: unknown): void } };
   runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
   const entries = new Map<string, any>();
-  // web 壳把 label 子插槽声明在 conversation.input.model 上；镜像条目不能再声明一次。
-  const declared = new Set(['conversation.input.model.label']);
   const official = {
     options: {}, locale: 'model',
     children: {
@@ -384,7 +335,6 @@ test('宿主已声明同名子插槽时只镜像空位子插槽，不因重复�
     on() { return () => {}; },
     slots: {
       entriesOfSlot(name: string) { return name === 'conversation.input.model' ? [official] : []; },
-      spec(name: string) { return declared.has(name) ? { kind: 'single', scope: 'session' } : undefined; },
       inject(_name: string, register: () => () => void) { register(); },
       register(options: any, component: any) {
         entries.set(options.name, { options, component });
@@ -392,10 +342,10 @@ test('宿主已声明同名子插槽时只镜像空位子插槽，不因重复�
       },
     },
   });
-  const model = entries.get('workbase.model-selector');
-  assert.ok(model, '已声明的同名子插槽不能阻断镜像注册');
-  assert.deepEqual(Object.keys(model.options.children ?? {}), ['conversation.input.model.hint'],
-    '只镜像仍是空位的子插槽');
+  assert.equal(entries.has('workbase.model-selector'), false, '模型选择由 ComposerMenu 直接走 modelDirectories');
+  const main = entries.get('main');
+  assert.ok(main);
+  assert.equal('workbase.model-selector' in main.options.children, false);
 });
 
 test('启动自动更新等待配置与控制器，后台忙状态可订阅，重连和保存不重复触发', async () => {
@@ -587,6 +537,60 @@ test('更新入口声明远程子服务注入，检查可穿过宿主权限边�
   assert.equal(controller.getSnapshot().items[0].status, 'skipped');
   cleanups.reverse().forEach(cleanup => cleanup());
   assert.equal(unsubscribed, true);
+});
+
+test('更新入口在宿主远程权限授予后才注册，权限收回即卸载', async () => {
+  const result = await build({
+    entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
+    jsx: 'automatic', write: false, external: entryExternal,
+    loader: { '.css': 'text' },
+  });
+  const module = { exports: {} as { apply(context: unknown): void } };
+  runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
+  const entries = new Map<string, any>();
+  const cleanups: (() => void)[] = [];
+  const effects: (() => unknown)[] = [];
+  let action = '', allowed = false, callback: (() => () => void) | undefined, active: (() => void) | undefined;
+  const setAllowed = (on: boolean) => {
+    if (on === allowed) return;
+    allowed = on;
+    active?.(); active = undefined;
+    if (on) active = callback?.();
+  };
+  module.exports.apply({
+    ...optionalServices,
+    remote: { pluginManager: { async listBundles() { return { ok: true, value: [] }; } }, $on() { return () => () => {}; } },
+    connection: { rpc: {} }, layout: { panelInfo: { getSnapshot: () => ({ activePanelId: 'other' }) } },
+    uiWorkspace: {}, effect(fn: () => unknown) { effects.push(fn); },
+    get(name: string) {
+      if (name !== 'remoteAccess') return undefined;
+      return {
+        whenAccess(key: string, install: () => () => void) {
+          action = key; callback = install;
+          if (allowed) active = install();
+          return () => { active?.(); active = undefined; };
+        },
+      };
+    },
+    slots: {
+      inject(_name: string, register: () => () => void) {
+        const dispose = register();
+        cleanups.push(dispose ?? (() => {}));
+        return () => dispose?.();
+      },
+      register(options: any, component: any) {
+        entries.set(options.name, { component });
+        return () => entries.delete(options.name);
+      },
+    },
+  });
+  effects.at(-2)!();
+  assert.equal(action, 'pluginManager/listBundles');
+  assert.equal(entries.has('shell.overlay'), false, '权限未授予时不注册更新入口');
+  setAllowed(true);
+  assert.equal(entries.has('shell.overlay'), true);
+  setAllowed(false);
+  assert.equal(entries.has('shell.overlay'), false, '权限收回后卸载更新入口');
 });
 
 test('工作台导航为带说明的纯图标，网格同时处理无会话与带 contents 包装的会话标题行', async () => {

@@ -36,6 +36,46 @@ test('C07 本机子进程等待退出，捕获启动错误、非零退出和信�
     ['-e', 'process.kill(process.pid, "SIGTERM")']), /目录打开失败/);
 });
 
+test('模型目录优先读 modelController，旧宿主回退到会话控制器，都没有时报不可用', async () => {
+  const catalog = { groups: [{ id: 'p', name: 'P', models: [{ id: 'm', name: 'M' }] }],
+    default: { provider: 'p', model: 'm' }, failures: [{ name: 'x', message: '坏了' }] };
+  const presets = { remoteExportList: async () => ({ presets: [] }) };
+  const host = hostFeatures.createHost({ get: (name: string) => name === 'modelController' ? { catalog: async () => catalog } : undefined,
+    agentPresets: presets, sessionController: { modelCatalog: async () => { throw new Error('不应走旧入口'); } } } as unknown as Context,
+    async () => { throw new Error('不该打开目录'); });
+  const result = await host.catalog!();
+  assert.deepEqual(result.models, [{ provider: 'p', id: 'm', name: 'M', providerName: 'P' }]);
+  assert.deepEqual(result.defaultModel, { provider: 'p', model: 'm' });
+  assert.deepEqual(result.failures, [{ name: 'x', message: '坏了' }]);
+  const legacy = hostFeatures.createHost({ get: () => undefined, agentPresets: presets,
+    sessionController: { modelCatalog: async () => catalog } } as unknown as Context, async () => { throw new Error('不该打开目录'); });
+  assert.deepEqual((await legacy.catalog!()).models, result.models);
+  const missing = hostFeatures.createHost({ get: () => undefined, agentPresets: presets,
+    sessionController: {} } as unknown as Context, async () => { throw new Error('不该打开目录'); });
+  await assert.rejects(missing.catalog!(), /模型目录/);
+});
+
+test('0.3.0 目录打开优先用 desktopFiles，未确认成功不降级', async () => {
+  const calls: unknown[] = [];
+  let opened: unknown = { opened: true };
+  const ctx = { get: (name: string) => name === 'desktopFiles' ? {
+    canOpen: () => true,
+    open: async (request: unknown) => {
+      calls.push(request);
+      if (opened instanceof Error) throw opened;
+      return opened;
+    },
+  } : undefined, sessionController: { canOpenWorkspacePath: () => { throw new Error('不应走旧入口'); } } } as unknown as Context;
+  const host = hostFeatures.createHost(ctx, async () => { throw new Error('不应降级'); });
+  await host.reveal!('/fake/directory');
+  assert.deepEqual(calls, [{ path: '/fake/directory' }]);
+  opened = { opened: false };
+  await assert.rejects(host.reveal!('/fake/directory'), /确认/);
+  opened = new Error('permission denied');
+  await assert.rejects(host.reveal!('/fake/directory'), /permission denied/);
+  assert.equal(calls.length, 3);
+});
+
 test('C07 本机打开失败沿真实Host适配传播为RPC失败', async () => {
   let state = initialState();
   let opened = 0;

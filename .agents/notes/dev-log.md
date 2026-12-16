@@ -24,7 +24,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 最近安装尝试 | 本轮以`file:D:\Projects\dsh-workbase\dsh-workbase-1.0.4-2238b2cd.tgz`重装到profile `desktop`（resolved 110／reused 4／downloaded 0／added 1，Done in 729ms，退出码1来自本机`osuply-loadtime.cmd`包装器、pnpm已成功），`dsh plugin list` 仍报 `dsh-workbase@1.0.4`，安装目录 `dist/index.js`（`6625f40a…fc0f`）与 `lib/client.js`（`8748f4c6…d292`）摘要与本机构建一致；宿主重启后才加载新代码。 |
 | 当前宿主 | profile `desktop`的`dsh-workbase`依赖现为`file:D:\Projects\dsh-workbase\dsh-workbase-1.0.4-2238b2cd.tgz`；宿主进程未重启时仍运行安装前代码。registry的1.0.4是较早提交构建（devDeps `0.2.2-rc.1`、无`THIRD_PARTY_NOTICES.md`），与本地产物内容不同，不能按版本号判断是否已装新代码。 |
 | 安装恢复证据 | 日志`/tmp/dsh-migration-native-install.log`，安装前备份`/tmp/dsh-icon-install.g7w0of/before-install.tgz`；权限600保存原插件与profile manifest。此前备份和失败日志保留。 |
-| 宿主与发布 | DSH SDK与包兼容声明为`0.2.2-rc.5`，Cordis `~4.1.0`、Node22+。此前host:check为0阻断／1缺基线待复核、退出2，本轮未重跑或接受基线。仓库Git元数据完整（分支`main`，此前HEAD `50b6cb4`）；此前37个文件的改动已按主题拆为7个提交（fake-ip放行、诊断判据、概览页头、快捷会话、待办对齐、迁移记录、语音标签与状态刷新），未推送或发布；2026-11-23两轮共13文件改动（迁移页脚＋提示通道）尚未提交。 |
+| 宿主与发布 | DSH SDK与包兼容声明为`0.3.0-rc.3`，Cordis `~4.2.0`（实测 4.2.1）；devDeps 已从 rc.2 对齐到 rc.3（2026-12-16，npm 包与 rc.2 零源码差异，`node_modules` 干净重装）；本仓库构建与测试仍按 Node 22（`engines.node >=22.15`），`0.3.0-rc.2` 宿主自身要求 `^24.22.3 \|\| >=26.13.1`。2026-12-16完成 rc.2 适配（模型目录→`modelController.catalog()`、目录打开→`desktopFiles`、诊断/维护改用 `sessionProjections` 只读与 `sessionData.open` 折叠、删除缓存重建与缓存行删除、MCP 工具注册与连接状态、React 19 类型与 `MessageId` 导入），未提交；真实宿主、`host:check` 与 `npm run matrix` 未重跑，宿主基线未接受。仓库Git元数据完整（分支`main`，此前HEAD `50b6cb4`）；此前37个文件的改动已按主题拆为7个提交（fake-ip放行、诊断判据、概览页头、快捷会话、待办对齐、迁移记录、语音标签与状态刷新），未推送或发布；2026-11-23两轮共13文件改动（迁移页脚＋提示通道）尚未提交。 |
 
 以上是功能修改和安装尝试的既有证据。后续维护不得把旧包、旧安装或历史测试数继续追加为“当前状态”；构建标识和安装标识分别更新，过程细节只保留在下半日志。
 
@@ -124,7 +124,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 真实宿主与外部服务 | 真实模型发送、附件上传／引用切换、目录选择、会话物理删除、项目规则的模型读取、技能上下文撤回、正文搜索套件启停及真实命中、外部OAuth、在线自更新未完成全链路验收。 |
 | 完整视觉与设备 | 最新模拟宿主定向检查不等于真实profile或完整设计矩阵；英文360px一级设置导航仍有名称挤压。低高度、软键盘、缩放、字体权限、触屏及跨平台快速操作需实际复验。 |
 | 数据与规模 | 迁入已有项目及72小时撤销已接工作台持久事务与原生源登记生命周期；未关联目录的绑定修改和跨目录会话执行切换未实现。归档为插件状态，宿主原生归档视图不感知。诊断跨进程竞争、大会话库性能及全量恢复原位激活未验证；日志大小不含附件和完整目录。 |
-| 宿主基线及远端门禁 | rc.5静态安装核对一致，但基线尚未接受；当前副本无Git，原索引不能恢复证明。真实fork PR、远端分支保护、Secret Scanning／Push Protection及OIDC设置未由本次验收确认，模型菜单兼容边界见HOST-COMPATIBILITY。 |
+| 宿主基线及远端门禁 | 2026-12-16 按 `0.3.0-rc.2` 的 npm 包源码完成适配，未从已安装桌面包读取构建提交、未接受基线、`host:check` 未重跑；当前副本无Git，原索引不能恢复证明。真实fork PR、远端分支保护、Secret Scanning／Push Protection及OIDC设置未由本次验收确认，模型菜单等兼容边界见HOST-COMPATIBILITY。 |
 
 原型模拟、本机测试、模拟宿主浏览器、安装一致性和真实宿主行为是不同证据层次。旧证据仅覆盖其当时构建，不据此宣称全部PRD完成。
 
@@ -171,6 +171,20 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-16 · 首页模型选择、骨架屏页头、四项组件兼容与连接详情布局
+
+**背景**：用户报四件事：首页快捷输入框选不了模型；进首页骨架屏时 header 右侧按钮移到左侧；「插件更新／宿主设置弹窗／终端扩展／语音播报」疑与 0.3.0-rc.2 宿主不兼容；连接详情页布局需优化。
+**决策**：① 首页模型选择：工作台原先镜像宿主 `conversation.input.model` 槽位到 `workbase.model-selector`，宿主自己的 entry 已声明其子槽位，二次声明确认不了渲染授权，改为不镜像，`NativeComposer` 直接用宿主 `modelDirectories.directoryFor(sessionId)` 提供 `Picker kind="model"`。② 页头：`.app-header .header-actions` 加 `margin-left:auto`，骨架期不渲染 `.sync` 时也靠右；有 `.sync` 时两者都 auto 会分走空隙，补 `.sync+.header-actions{margin-left:0}`。③ 宿主兼容：设置弹窗被 `data-document-portal` 包了一层，`body>div:has(>[data-shortcut-modal="settings"])` 改 `div:has(>…)`；rc.2 终端 face 不再带 `hooks.theme`，`ColoredTerminal` 只校验 `view`/`keyedHooks` 并自传 palette；插件更新入口包进 `remoteAccess.whenAccess('pluginManager/listBundles', …)`（旧宿主无该服务时直接安装）；语音播报 header 注册包进 `ctx.slots.inject('conversation.session.header.utilities', …)` 等声明。④ 详情布局：官方连接器内容／账号／组件统一进 760px 居中列 `.wb-official-detail`，状态行 `.wb-official-summary` 792px，并删掉与账号行重复的连接状态。
+**证据**：`tsc --noEmit` 通过；定向测试 178/178（mcp-render／settings-render／native-composer／client-entry／plugin-update／ui-interaction），原型 CSS 23/23；`node build.mjs` 连跑两次 `lib/client.js` 同为 1845526 字符、SHA-256 `34C2F83E65436A71208E881E234F1A936AEC5967427E703C9B0553E60AA92DB7`。全量 `npm test` 未跑完，既有 14 项符号链接 EPERM 属环境基线。
+**遗留**：浏览器视觉与真实宿主行为未验证（当前 desktop/preview profile 仍装旧包），四项需重新打包安装后复看；未提交。
+
+### 2026-12-16 · 宿主 0.3.0-rc.2 兼容：模型目录改到 modelController，缓存维护接口收窄
+
+**背景**：用户把 DSH 升到最新版后，工作台输入卡红字报 `ctx.sessionController.modelCatalog is not a function`、模型选择只剩默认项。要求核对最新版变化并检查本插件兼容性。
+**决策**：以 `0.3.0-rc.2`（npm 上 `@deepseek-ai/dsh-*` 最新版，下一个 rc 前最近的是 `0.3.0-rc.1`）为适配目标：①模型目录改探测 `ctx.get('modelController').catalog()`（`dsh-api-settings-controller` 的 `ModelController`），保留旧 `sessionController.modelCatalog` 兜底；②目录打开改用 `desktopFiles.canOpen/open`，保留旧 `sessionController.canOpenWorkspacePath/openWorkspacePath` 兜底；③`sessionProjectionCache` 只剩 `checkpointRowsFor/checkpointRowsForHeader/write`、`sessionProjections` 没有 `restore`、`SessionHandle` 不再给合并读，故删除 `rebuildWithinQueue` 与缓存行删除，`capabilities().cache` 恒为 false，空会话复核改 `sessionData.open(id,{mode:'read'})` + `sessionProjections.getProjections(data,['sessionListMetadata'])`，列表缓存检查改 `getProjectionsFromCache(header,['sessionListMetadata'])`；④MCP 工具注册改走 `AgentToolRegistry.set(agent,names)`、连接状态用 `McpClientHost/connectionStatusIn`；⑤客户端最小修正 React 19 类型（`useRef<T>()` 需初值、`inert` 改布尔）与 `MessageId` 从 `dsh-llm/types` 导入。不把宿主 `engines.node`（`^24.22.3 || >=26.13.1`）抄进包声明：本仓库构建/测试与 CI 仍在 Node 22。
+**证据**：`npm run typecheck` 0 错；`npm test` 927 项 / 905 通过 / 15 失败 / 7 跳过，失败集与既有 Windows 环境基线一致（符号链接 `EPERM`、Git 初始化、sqlite3），其中诊断与维护定向测试全过；`node build.mjs` 连跑两次 `lib/client.js` 均 1828372 字节、SHA-256 `5EE61484CC8F59C2B1119A17CCC60F9B53C3A64A129A4428A4F6EB460B937099`（幂等），`dist/index.js` 2851061 字节、SHA-256 `21976D7D457E8A79C43798C8A97CCE99D51A31D4289843E0A74446C51AC5A512`；rc.2 源码核对依据 npm 包（`@deepseek-ai/dsh-client-api-session-controller@0.3.0-rc.2`、`@deepseek-ai/dsh-client-api-workspace@...`）与 `docs/upgrade-guide/v0.2.3-alpha.*` 指南，未从已安装桌面包提取。
+**遗留**：未打包安装、未重启真实宿主。`npm run host:check` 已试跑但本机是 Windows、脚本按 macOS 应用包布局读取应用包（阻断项为 `/Applications/DeepSeekRuntime.app/Contents/Resources/app.asar` ENOENT，报告写 `docs/ui/verification/host/report.md`），未得到有效结论；`check-host.mjs` 的必查方法清单已同步为 rc.2 公开入口（`getProjections/getProjectionsFromCache/summaryKeys`、`checkpointRowsFor/checkpointRowsForHeader/write`、`sessionData.open`、`modelController.catalog`、`desktopFiles.canOpen/open`），`test/host-check.test.ts` 4／4 通过；`npm run matrix` 未跑。真实界面（模型菜单、项目右栏、MCP 工具）与删除/恢复流程未验收。缓存修复入口在新宿主上主动不可用（`capabilities().cache=false`），诊断面板的缓存修复文案保留但不再可达。诊断测试里的两个旧用例（缓存重建、缓存删除钩子）随能力移除删除，Windows 符号链接用例仍为环境失败。
 
 ### 2026-12-16 · 宿主升级 0.3.0-rc.3：npm 包零代码差异，插件无需适配
 

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Context } from '@deepseek-ai/cordis';
 import { UiMemory } from '../src/client/api.js';
-import { editDraft, prepareNativeComposer, composerModelStatus } from '../src/client/NativeComposer.js';
+import { editDraft, prepareNativeComposer, composerModelStatus, composerModelOptions } from '../src/client/NativeComposer.js';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Composer } from '../src/client/Composer.js';
@@ -176,6 +176,12 @@ test('官方模型配置未就绪、不可用或正在切换时禁止发送', ()
   assert.deepEqual(status({ current, routable: true, pending: null }), { ready: true, busy: false });
   assert.deepEqual(status({ current, routable: false, pending: null }), { ready: false, busy: false });
   assert.deepEqual(status({ current, routable: true, pending: current }), { ready: true, busy: true });
+});
+
+test('快捷输入框的模型选项由官方目录生成，提交值带 provider/model 编码', () => {
+  const groups = [{ id: 'p', name: '供应商', models: [{ id: 'm', name: '模型', reasoning: { defaultEffort: 'high' } }] }];
+  assert.deepEqual(composerModelOptions(groups), [{ value: '["p","m"]', label: '模型', description: '供应商' }]);
+  assert.deepEqual(composerModelOptions(undefined), []);
 });
 
 test('原生发送沿用官方模型与推理强度，不在发送前重新配置模型', async () => {

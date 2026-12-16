@@ -71,13 +71,10 @@ export interface SessionHeader {
 export interface SessionRow { header: SessionHeader; revision?: string }
 
 export interface MaintenancePersistence {
+  /** 旧宿主（0.2.x）在服务实例上暴露后端名；0.3.0-rc.2 起只在插件导出，实例上没有。 */
   name?: string; root?: string; config?: { root?: string };
   list(): Promise<SessionRow[]>; stat(id: string): Promise<SessionRow | undefined>;
   locate(header: SessionHeader): { kind: string; path: string } | undefined;
-  open(id: string, mode: 'read'): Promise<{
-    header: SessionHeader; inheritedEventCount: number;
-    read(start: number): Promise<{ events: unknown[] }>; close(): Promise<void>;
-  }>;
   flush?(): Promise<void>;
 }
 
@@ -104,14 +101,45 @@ export interface MaintenanceRegistry {
   };
 }
 
-export interface ProjectionCache {
-  cachedSnapshot(header: SessionHeader): { values: object } | undefined;
-  put(id: string, identity: object, rows: unknown): Promise<void>;
-  requireTable(): { delete(id: string): Promise<void> };
+/**
+ * 官方 sessionProjections（0.3.0-rc.2）：会话投影的统一读取入口。
+ * 缓存是派生捷径，只由宿主 live 会话的写路径维护，其中没有删除或重建缓存的公开方法。
+ */
+export interface ProjectionSnapshotLike { asOfSeq?: number; values: Record<string, unknown> }
+export interface SessionProjectionsLike {
+  getProjectionsFromCache(header: SessionHeader, keys?: readonly string[],
+    options?: { acceptLowerFormatVersion?: boolean }): ProjectionSnapshotLike | undefined;
+  getProjections(subject: unknown, keys?: readonly string[]): ProjectionSnapshotLike;
 }
 
-export interface ProjectionService {
-  restore(rows: object, events: unknown[], start: number, header: SessionHeader, inherited: number): {
-    checkpoint: unknown; snapshot: unknown;
-  };
+/** 官方 sessionData（0.3.0-rc.2）：只读打开日志为快照数据，按已注册投影折叠状态。 */
+export interface SessionDataLike {
+  open(id: string, options: { mode: 'read'; signal?: AbortSignal }):
+    Promise<{ getState(key: string): { value: unknown } | undefined }>;
+}
+
+// ---- 模型目录（src/server/host.ts catalog）----
+
+/** 0.3.0-rc.2 起目录由独立的 modelController 服务提供，不再挂在 sessionController 上。 */
+export interface ModelCatalogLike {
+  groups: readonly { id: string; name: string; models: readonly { id: string; name: string }[] }[];
+  default: { provider: string; model: string };
+  failures: readonly { name: string; message: string }[];
+}
+
+export interface ModelControllerLike { catalog?(): Promise<ModelCatalogLike> }
+
+// ---- 目录打开（src/server/host.ts reveal）----
+
+/** 0.3.0-rc.2 起由工作区文件域的 desktopFiles 服务打开，省略 action 打开目录本身。 */
+export interface DesktopFilesLike {
+  canOpen?(): boolean;
+  open?(request: { path: string; action?: 'reveal'; application?: string }, signal: AbortSignal):
+    Promise<{ opened?: boolean } | undefined>;
+}
+
+/** 旧宿主（0.2.x）把目录打开挂在会话控制器上；0.3.0-rc.2 已删除。 */
+export interface LegacyDirectoryOpener {
+  canOpenWorkspacePath?(): boolean;
+  openWorkspacePath?(request: { path: string }, signal: AbortSignal): Promise<{ opened?: boolean } | undefined>;
 }

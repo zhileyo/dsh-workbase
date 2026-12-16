@@ -2,20 +2,18 @@ import type { Context } from '@deepseek-ai/cordis';
 import { createHash } from 'node:crypto';
 import { lstat, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { isDeepStrictEqual } from 'node:util';
 import { WorkbaseError } from '../shared/model.js';
 import { sessionProjectKey, sessionSegment } from './session-paths.js';
 
 import { optionalService,
   type MaintenancePersistence as Persistence, type MaintenanceRegistry as Registry,
-  type ProjectionCache as Cache, type ProjectionService as Projections,
   type SessionHeader as Header, type SessionRow as Row, type SessionsStore as Sessions } from './host-contract.js';
 export interface DeleteOptions {
   expectedIdentity?: string;
   coldOnly?: boolean;
   /** 允许删除「已加载但空闲」的会话：先 flush 再驱逐，仍拒绝有活动的会话。 */
   evict?: boolean;
-  validate?(stage?: { evicted: boolean; cacheRemoved?: boolean }): Promise<boolean>;
+  validate?(stage?: { evicted: boolean }): Promise<boolean>;
   authorize?(target: DeleteTarget): Promise<void>;
 }
 export interface DeleteTarget { sessionId: string; path?: string; identity: string }
@@ -25,7 +23,7 @@ export const sessionIdentity = (h: Header) => JSON.stringify([h.version, h.creat
 export function sessionStorageDirectory(p: Pick<Persistence, 'name' | 'root' | 'config'>,
   h: Header, location: { kind: string; path: string }): string | undefined {
   const root = p.root ?? p.config?.root;
-  if (p.name !== 'session-persistence-jsonl' || location.kind !== 'jsonl' || !root
+  if ((p.name !== undefined && p.name !== 'session-persistence-jsonl') || location.kind !== 'jsonl' || !root
       || !path.isAbsolute(root) || !path.isAbsolute(location.path) || !h.id
       || !/^session(?:\.v[1-9][0-9]*)?\.jsonl(?:\.zstd)?$/.test(path.basename(location.path))) return;
   if (h.cwd !== undefined && !h.cwd) return;
@@ -54,29 +52,25 @@ export function createSessionMaintenance(ctx: Context) {
   const supportsQueue = () => typeof registry()?.enqueueOperation === 'function';
   const supportsDelete = () => {
     const r = registry(), p = get<Persistence>('sessionPersistence'), s = get<Sessions>('sessions');
-    const c = get<Cache>('sessionProjectionCache');
+    const root = p?.root ?? p?.config?.root;
     const available = supportsQueue() && !!r?.headers && !!r.entities && !!r.sessionPaths
       && typeof r.requireState === 'function' && typeof r.setState === 'function'
       && typeof r.requireTable === 'function' && typeof p?.list === 'function'
-      && p.name === 'session-persistence-jsonl' && typeof p.locate === 'function' && typeof p.stat === 'function'
+      && typeof root === 'string' && path.isAbsolute(root)
+      && typeof p.locate === 'function' && typeof p.stat === 'function'
       && typeof s?.get === 'function' && typeof s.list === 'function'
       && typeof s.flush === 'function' && typeof s.liveEntryFor === 'function'
       && typeof s.detachEntered === 'function' && typeof p.flush === 'function'
-      && typeof c?.requireTable === 'function' && typeof ctx.waterfall === 'function';
+      && typeof ctx.waterfall === 'function';
     if (!available) return false;
     try {
       const table = r.requireTable();
-      return typeof table.get === 'function' && typeof table.update === 'function'
-        && typeof c!.requireTable().delete === 'function';
+      return typeof table.get === 'function' && typeof table.update === 'function';
     } catch { return false; }
   };
   const capabilities = () => ({
-    cache: supportsQueue() && typeof get<Persistence>('sessionPersistence')?.open === 'function'
-      && typeof get<Persistence>('sessionPersistence')?.list === 'function'
-      && typeof get<Cache>('sessionProjectionCache')?.put === 'function'
-      && typeof get<Cache>('sessionProjectionCache')?.cachedSnapshot === 'function'
-      && typeof get<Projections>('sessionProjections')?.restore === 'function'
-      && typeof get<Sessions>('sessions')?.get === 'function' && typeof ctx.waterfall === 'function',
+    // 0.3.0-rc.2 起缓存只由宿主 live 会话的写路径维护，没有公开的删除或重建入口。
+    cache: false,
     orphan: supportsDelete(), empty: supportsDelete(),
   });
   const exclusive = <T>(operation: () => Promise<T>): Promise<T> => {
@@ -104,7 +98,7 @@ export function createSessionMaintenance(ctx: Context) {
   // 已加载但没在跑的会话可以先 flush 再驱逐，重建缓存才能读到日志；
   // 真正在跑的会话仍由水位判断拒绝，不在这里放行。
   /** 驱逐时序只留一份：flush → 复查活动与身份 → detachEntered → p.flush → 复查已卸载。
-   * 失败原因返回给调用方翻译（release 折叠成 false，deleteCore 翻译成具体文案），能力缺失仍就地抛出。 */
+   * 失败原因返回给调用方翻译成具体文案，能力缺失仍就地抛出。 */
   const evictLoadedSession = async (id: string, live: NonNullable<ReturnType<Sessions['get']>>,
     options: { precheck: boolean }): Promise<'busy' | 'changed' | 'unreleased' | null> => {
     const s = get<Sessions>('sessions')!, p = get<Persistence>('sessionPersistence')!;
@@ -115,11 +109,6 @@ export function createSessionMaintenance(ctx: Context) {
     s.detachEntered(s.liveEntryFor(live));
     await p.flush();
     return s.get(id) === undefined ? null : 'unreleased';
-  };
-  const release = async (id: string) => {
-    const live = get<Sessions>('sessions')!.get(id);
-    if (!live) return true;
-    return await evictLoadedSession(id, live, { precheck: true }) === null;
   };
   const sameRow = (a: Row, b: Row) => sessionIdentity(a.header) === sessionIdentity(b.header)
     && a.revision === b.revision && a.header.origin === b.header.origin && a.header.parentSession === b.header.parentSession;
@@ -142,7 +131,6 @@ export function createSessionMaintenance(ctx: Context) {
   };
   const deleteCore = async (id: string, options: DeleteOptions): Promise<boolean> => {
     const p = get<Persistence>('sessionPersistence')!, s = get<Sessions>('sessions')!;
-    const cache = get<Cache>('sessionProjectionCache')!;
     const byId = new Map((await p.list()).map(row => [row.header.id, structuredClone(row)]));
     for (const live of s.list()) if (!byId.has(live.id)) byId.set(live.id, { header: live.header });
     const indexed = registry().headers.get(id);
@@ -198,7 +186,7 @@ export function createSessionMaintenance(ctx: Context) {
     for (const row of ordered) {
       const sessionId = row.header.id, live = s.get(sessionId);
       if (live) {
-        // 与 release() 共用同一份驱逐时序；失败原因在这里翻译成阻断文案。
+        // 共用的驱逐时序；失败原因在这里翻译成阻断文案。
         const failure = await evictLoadedSession(sessionId, live, { precheck: false });
         if (failure === 'changed') throw new WorkbaseError('running', '会话状态已变化，已停止删除');
         if (failure === 'unreleased') throw new WorkbaseError('running', '会话未能释放，已停止删除');
@@ -216,13 +204,8 @@ export function createSessionMaintenance(ctx: Context) {
       }
       if (!await inactive(sessionId, true) || options.validate && !await options.validate({ evicted: evicted.has(sessionId) })) return stop(sessionId);
       await options.authorize?.({ sessionId, path: row.header.cwd, identity: sessionIdentity(row.header) });
-      // detach 的缓存写入先进入同一表队列；删除在其后持久化，避免重新生成已删除缓存。
-      await cache.requireTable().delete(sessionId);
       const finalRow = await readRow(sessionId);
-      // 缓存删除后只能复查日志与活动，不能再用刚删掉的空会话投影验证。
       if (finalRow && !sameRow(current ?? row, finalRow) || !await inactive(sessionId, true)) return stop(sessionId);
-      if (options.evict && options.validate
-          && !await options.validate({ evicted: evicted.has(sessionId), cacheRemoved: true })) return stop(sessionId);
       await rm(targets.get(sessionId)!, { recursive: true, force: true });
       if (await p.stat(sessionId) !== undefined)
         throw new WorkbaseError('delete-unconfirmed', '日志删除未能确认，列表记录保留以便重试');
@@ -248,37 +231,6 @@ export function createSessionMaintenance(ctx: Context) {
     async deleteWithinQueue(id: string, options: DeleteOptions) {
       if (!supportsDelete()) throw unsupported();
       return deleteCore(id, options);
-    },
-    async rebuildWithinQueue(id: string, identity: string) {
-      if (!capabilities().cache) throw unsupported();
-      const p = get<Persistence>('sessionPersistence')!, c = get<Cache>('sessionProjectionCache')!;
-      const row = await readRow(id);
-      if (!row || sessionIdentity(row.header) !== identity || row.header.origin !== undefined
-          || id.startsWith('im:')) return false;
-      // 列表里点开过的会话都在内存里，但没在跑；直接判冷态会让重建永远返回失败。
-      if (!await inactive(id, true)) {
-        if (!await release(id)) return false;
-        if (!await inactive(id, true)) return false;
-      }
-      if (Object.hasOwn(c.cachedSnapshot(row.header)?.values ?? {}, 'title')) return false;
-      const handle = await p.open(id, 'read');
-      let events: unknown[];
-      try { events = (await handle.read(0)).events; }
-      finally { await handle.close(); }
-      const current = await readRow(id);
-      if (!current || !sameRow(row, current) || sessionIdentity(handle.header) !== identity || !await inactive(id, true)) return false;
-      // 完整日志重折叠，等待官方 put 的持久化结果，不能把 fire-and-forget 当成成功。
-      const restored = get<Projections>('sessionProjections')!.restore({}, events, 0, handle.header, handle.inheritedEventCount);
-      await c.put(id, { formatVersion: handle.header.version, createdAt: handle.header.createdAt,
-        ...(handle.header.cwd === undefined ? {} : { cwd: handle.header.cwd }),
-        isSeeded: handle.header.isSeeded, inheritedEventCount: handle.inheritedEventCount }, restored.checkpoint);
-      const snapshot = c.cachedSnapshot(handle.header);
-      // 有些会话本来就没有标题行（例如只有系统事件），不能把缺少 title 当成重建失败。
-      if (!snapshot || !snapshot.values || !isDeepStrictEqual(snapshot, restored.snapshot))
-        throw new WorkbaseError('cache-unconfirmed', '列表缓存持久化未能确认，请重新检测后重试');
-      const finalRow = await readRow(id);
-      if (!finalRow || !sameRow(row, finalRow) || !await inactive(id, true)) return false;
-      return true;
     },
   };
 }

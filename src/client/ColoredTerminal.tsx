@@ -23,7 +23,6 @@ interface Theme { fontFamilies: { terminal: string }; fontSizes: { terminal: num
 interface Face {
   view(key: string): TerminalView;
   keyedHooks: { terminal(key: string): Readable<TerminalState> };
-  hooks: { theme: Readable<Theme> };
 }
 interface TerminalProps {
   useTabInfo(): { tab: { id: string; visible: boolean; actions: { openTab(kind: string, options: { replaceTab: boolean }): void } } };
@@ -44,7 +43,7 @@ export interface TerminalSlots {
   subscribe(name: string, listener: () => void): () => void;
   inject(name: string, callback: () => (() => void)): () => void;
   register(options: { name: string; key: string; priority: number; locale: string;
-    inject(sessionId: string): Face & { hooks: Face['hooks'] & { palette: Readable<TerminalPalette | undefined> } } },
+    inject(sessionId: string): Face & { hooks: { palette: Readable<TerminalPalette | undefined> } } },
     component: ComponentType<TerminalProps>): () => void;
 }
 const slot = 'sidebar.right.pane.tab';
@@ -109,10 +108,10 @@ export function installColoredTerminal(slots: TerminalSlots, palette: Readable<T
           name: slot, key: officialKey, priority: (desired.options.priority ?? 0) - 1, locale: 'sidebarTerminal',
           inject(sessionId) {
             const face = desired.inject!(sessionId);
-            if (typeof face?.view !== 'function' || typeof face.keyedHooks?.terminal !== 'function'
-              || typeof face.hooks?.theme?.getSnapshot !== 'function' || typeof face.hooks.theme.subscribe !== 'function')
+            // 宿主 0.3.0-rc.2 起 TerminalInjected 只剩 view/keyedHooks，主题走标准 useTheme 属性。
+            if (typeof face?.view !== 'function' || typeof face.keyedHooks?.terminal !== 'function')
               throw new Error('Terminal face changed');
-            return { ...face, view: key => recoveringView(face.view(key)), hooks: { ...face.hooks, palette: activePalette } };
+            return { ...face, view: key => recoveringView(face.view(key)), hooks: { palette: activePalette } };
           },
         }, display);
       } finally { reconciling = false; }
@@ -161,8 +160,8 @@ function Screen({ state, model, visible, theme, palette, label }: {
   state: TerminalState; model: TerminalView; visible: boolean; theme: Theme; palette: TerminalPalette; label: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
-  const terminal = useRef<Terminal>();
-  const fit = useRef<FitAddon>();
+  const terminal = useRef<Terminal | undefined>(undefined);
+  const fit = useRef<FitAddon | undefined>(undefined);
   const lastRevision = useRef(0);
   const fontFamily = `${theme.fontFamilies.terminal || ''}${theme.fontFamilies.terminal ? ', ' : ''}ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
   const fontSize = theme.fontSizes.terminal;

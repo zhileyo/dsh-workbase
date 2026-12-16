@@ -62,7 +62,9 @@ test('其他组件默认显示通用组件，语音二级菜单仅在组件开�
 test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内', () => {
   const css = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8');
   const block = css.slice(css.indexOf('@supports selector(:has(*))'));
-  assert.ok(block.includes('html[data-wb-host-settings="on"] body>div:has(>[data-shortcut-modal="settings"])'));
+  // 宿主设置经 document portal 挂载：body > div[data-document-portal]（display:contents）> overlay > [data-shortcut-modal="settings"]。
+  assert.ok(block.includes('html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])'));
+  assert.ok(!block.includes('body>div:has(>[data-shortcut-modal="settings"])'));
   assert.ok(block.includes('[data-shortcut-modal="settings"]>nav button[aria-current="true"]'));
   // 宿主 CSS Modules 类名会被构建改写，锚点只能用语义属性与结构选择器。
   assert.doesNotMatch(block, /\.(navTitle|navCell|options|panel)\b/);

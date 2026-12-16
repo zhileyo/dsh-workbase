@@ -20,7 +20,7 @@ import { installProjectSidebar, ProjectSidebarHeader, type ProjectSidebarSlots }
 import { defaultTerminalPalette, type TerminalPalette, catppuccinSchema } from '../shared/terminal-palette.js';
 import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives';
 import { PluginUpdateController, pluginUpdateSession, type PluginManagerPort, type UpdateProgress } from './plugin-update.js';
-import { ComposerActivity, ComposerMenu, ComposerModelState, ComposerProjectPicker, type NativeComposerAccess } from './NativeComposer.js';
+import { ComposerActivity, ComposerMenu, ComposerProjectPicker, type NativeComposerAccess } from './NativeComposer.js';
 import type { ComponentType } from 'react';
 import { createElement } from 'react';
 import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives';
@@ -546,7 +546,6 @@ export function apply(ctx: Context) {
     const dispose = ctx.slots.register(
       { name: 'main', key: 'dsh-workbase', children: {
         'workbase.command-menu': { kind: 'single', scope: 'session' },
-        'workbase.model-selector': { kind: 'single', scope: 'session' },
         'workbase.input-activity': { kind: 'single', scope: 'session' },
         'workbase.sidebar-expand': { kind: 'single', scope: 'session' },
       } },
@@ -559,10 +558,8 @@ export function apply(ctx: Context) {
       },
     );
     let disposeComposer: (() => void) | undefined;
-    let disposeModel: (() => void) | undefined;
     let disposeActivity: (() => void) | undefined;
     let previous: unknown;
-    let previousModel: unknown;
     let previousActivity: unknown;
     const updateMenu = () => {
       const menu = ctx.slots.entriesOfSlot?.('conversation.input.overlay').find(entry => entry.options.id === 'slash-menu');
@@ -572,18 +569,6 @@ export function apply(ctx: Context) {
           name: 'workbase.command-menu', locale: 'slash.menu',
           inject: (sessionId: SessionId) => (menu.inject as unknown as (id: SessionId) => Record<string, unknown>)(sessionId),
         }, (props: Record<string, unknown>) => createElement(menu.component as ComponentType<Record<string, unknown>>, props));
-      }
-      const model = ctx.slots.entriesOfSlot?.('conversation.input.model')[0];
-      if (model !== previousModel) {
-        previousModel = model; disposeModel?.(); disposeModel = undefined;
-        if (model) disposeModel = ctx.slots.register({
-          name: 'workbase.model-selector', locale: model.locale as (keyof LocaleNamespaceMap & string) | undefined,
-          children: undeclaredChildren(model.children) as typeof model.children,
-          inject: (sessionId: SessionId) => (model.inject as unknown as (id: SessionId) =>
-            { directory: Parameters<typeof ComposerModelState>[0]['directory'] } & Record<string, unknown>)(sessionId),
-        }, props => <ComposerModelState directory={props.directory} onState={props.onState}>
-          {createElement(model.component as ComponentType<Record<string, unknown>>, props)}
-        </ComposerModelState>);
       }
       const activity = ctx.slots.entriesOfSlot?.('conversation.input.activity').find(entry => entry.locale === 'voice-input');
       if (activity !== previousActivity) {
@@ -602,7 +587,7 @@ export function apply(ctx: Context) {
     mainReady = true;
     openStartupPanel();
     startStartupBackup();
-    return () => { mainReady = false; stopMenu?.(); stopActivity?.(); disposeComposer?.(); disposeModel?.(); disposeActivity?.(); dispose(); };
+    return () => { mainReady = false; stopMenu?.(); stopActivity?.(); disposeComposer?.(); disposeActivity?.(); dispose(); };
   });
   ctx.slots.inject('sidebar.panellist', () => {
     let dispose: (() => void) | undefined;
@@ -657,14 +642,14 @@ export function apply(ctx: Context) {
     update();
     return () => { updateHeader = undefined; dispose?.(); };
   });
-  ctx.slots.inject('shell.overlay', () => {
+  const installPluginUpdate = () => ctx.slots.inject('shell.overlay', () => {
     const manager = () => {
       const service = (ctx.remote as unknown as { pluginManager?: PluginManagerPort }).pluginManager;
       if (!service) throw new Error('当前宿主未提供插件更新服务');
       return service;
     };
     const controller = new PluginUpdateController({
-      listBundles: () => manager().listBundles(),
+      listBundles: () => manager().listBundles({}),
       listVersions: (name, options) => manager().listVersions(name, options),
       updateBundle: (name, version, options) => manager().updateBundle(name, version, options),
     }, undefined, updateSession);
@@ -683,6 +668,11 @@ export function apply(ctx: Context) {
       dispose?.();
     };
   });
+  const access = (ctx as unknown as { get?: (name: string) => unknown }).get?.('remoteAccess') as {
+    whenAccess?: (action: string, callback: () => (() => void) | Iterable<() => void>) => () => void;
+  } | undefined;
+  if (access?.whenAccess) ctx.effect(() => access.whenAccess!('pluginManager/listBundles', installPluginUpdate));
+  else installPluginUpdate();
   ctx.effect(() => {
     // data-platform 由桌面 preload 设置。读取偏好前占用导航信号，
     // 用户后续选面板／新建会话会取消该信号，慢响应不抢占页面。

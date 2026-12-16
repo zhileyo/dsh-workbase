@@ -1,14 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { runInNewContext } from 'node:vm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ProjectSidebarController } from '../src/client/project-sidebar.js';
-import { SlotCore } from '@deepseek-ai/dsh-client-ui-slots';
 
 const require = createRequire(import.meta.url);
+// 0.3.0-rc.2 把包根收成宿主端空 apply，SlotCore 只在浏览器 /client 产物里；按模块加载器协议读出同一份实现。
+const slotClient = { exports: {} as Record<string, any> };
+runInNewContext(readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-slots/client'), 'utf8'), {
+  queueMicrotask,
+  window: { __ModuleLoader__: { load: ({ factory }: any) => { Object.assign(slotClient.exports, factory(require)); } } },
+});
+const SlotCore = slotClient.exports.SlotCore as new () => any;
 async function load(effects: (() => void)[] = [], buttons: any[] = []) {
   const result = await build({ entryPoints: ['src/client/ProjectSidebar.tsx'], bundle: true, platform: 'node',
     format: 'cjs', jsx: 'automatic', write: false, external: ['react', 'react/jsx-runtime', '@deepseek-ai/*'] });

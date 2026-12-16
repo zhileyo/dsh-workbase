@@ -30,18 +30,27 @@ function fixture() {
   ]);
   const writes: string[] = [], reads: string[] = [];
   const logEvents = new Map<string, unknown[]>();
-  const cache = {
-    cachedSnapshot: (h: { id: string }) => snapshots.get(h.id),
-    // 官方 coldSnapshot 语义：折叠完整日志、回写缓存行、返回投影快照。
-    coldSnapshot: (h: { id: string }, _inherited: number, events: unknown[]) => {
-      writes.push('cache');
-      const blank = !events.some(event => (event as { type?: string }).type === 'turn/start');
-      let lastPromptAt: number | null = null;
-      for (const event of events)
-        if ((event as { type?: string }).type === 'user/message') lastPromptAt = (event as { time?: number }).time ?? 0;
-      const metadata = { blank, lastPromptAt };
-      snapshots.set(h.id, { values: { sessionListMetadata: metadata }, asOfSeq: events.length - 1 });
-      return { asOfSeq: events.length - 1, values: { sessionListMetadata: metadata } };
+  // 官方投影语义：从只读会话数据上取已注册投影的状态，不写缓存。
+  const metadataOf = (events: unknown[]) => {
+    const blank = !events.some(event => (event as { type?: string }).type === 'turn/start');
+    let lastPromptAt: number | null = null;
+    for (const event of events)
+      if ((event as { type?: string }).type === 'user/message') lastPromptAt = (event as { time?: number }).time ?? 0;
+    return { blank, lastPromptAt };
+  };
+  const projections = {
+    getProjectionsFromCache: (h: { id: string }) => snapshots.get(h.id),
+    getProjections: (subject: { getState(key: string): { value: unknown } | undefined }, keys: readonly string[]) => ({
+      values: Object.fromEntries(keys.map(key => [key, subject.getState(key)?.value])),
+    }),
+  };
+  const sessionData = {
+    open: async (id: string) => {
+      reads.push(id);
+      const header = rows.find(h => h.id === id);
+      if (!header) throw new Error(`存储中没有会话 ${id}`);
+      const metadata = metadataOf(logEvents.get(id) ?? []);
+      return { header, getState: (key: string) => key === 'sessionListMetadata' ? { value: metadata } : undefined };
     },
   };
   const sessions = { get: (id: string) => ['live', 'live-child'].includes(id) ? { id } : undefined, list: () => [{ id: 'live' }, { id: 'live-child' }] };
@@ -49,31 +58,23 @@ function fixture() {
     list: async () => rows.map(h => ({ header: h, sizeBytes: 123 })),
     stat: async (id: string) => { const h = rows.find(h => h.id === id); return h ? { header: h } : undefined; },
     findLog: async (id: string) => id === 'broken-parent' || rows.some(h => h.id === id) ? { path: '/stored' } : undefined,
-    open: async (id: string) => {
-      reads.push(id);
-      const header = rows.find(h => h.id === id);
-      if (!header) throw new Error(`存储中没有会话 ${id}`);
-      return { header, inheritedEventCount: 0,
-        read: async () => ({ events: logEvents.get(id) ?? [] }), close: async () => {} };
-    },
   };
   const workspace = { id: 'w', path: '/project', title: '项目', sessionIds: ['workspace'], status: async () => 'ok' };
   const registry: Record<string, unknown> = { list: () => [workspace], archivedSessionIds: ['archive'] };
-  const services: Record<string, unknown> = { sessionProjectionCache: cache, sessionPersistence: persistence, sessions };
+  const services: Record<string, unknown> = { sessionProjections: projections, sessionData, sessionPersistence: persistence, sessions };
   const ctx = {
     get: (name: string) => services[name],
     workspaceRegistry: registry,
     waterfall: async (_: string, { sessionId }: { sessionId: string }) => sessionId === 'busy' ? [{ kind: 'running' }] : [],
   } as unknown as Context;
   // 检测与候选复查用真实实现；磁盘维护单独由 session-maintenance.test 覆盖。
-  const supported = { cache: true, orphan: true, empty: true };
+  const supported = { cache: false, orphan: true, empty: true };
   const maintenance: ReturnType<typeof createSessionMaintenance> = {
     capabilities: () => supported,
     exclusive: operation => operation(),
     deletionIdentity: async () => 'generation',
     deleteSession: async () => true,
     deleteWithinQueue: async (_id: string, options: DeleteOptions) => !options.validate || await options.validate(),
-    rebuildWithinQueue: async () => true,
   };
   const host = { ...createHost(ctx), ...createDiagnostics(ctx, maintenance) };
   return { host, rows, snapshots, services, persistence, registry, writes, reads, logEvents, maintenance, supported, ctx };
@@ -99,7 +100,7 @@ test('空会话投影缺失或损坏时检查未完成，不把未命名或缓�
   const report = await f.host.diagnose!(new AbortController().signal);
   assert.deepEqual(report.issues.filter(i => (i.kind as string) === 'empty'), []);
   assert.equal(report.checks.find(c => (c.kind as string) === 'empty')?.status, 'error');
-  delete f.services.sessionProjectionCache;
+  delete f.services.sessionProjections;
   const missing = await f.host.diagnose!(new AbortController().signal);
   assert.equal(missing.checks.find(c => (c.kind as string) === 'empty')?.status, 'unsupported');
 });
@@ -254,7 +255,7 @@ test('母会话日志尚存或物理检查失败时不误报孤儿，失败显�
 
 test('能力缺失与存储读取失败不会报告全部正常，缓存有title空值仍可用', async () => {
   const f = fixture();
-  delete f.services.sessionProjectionCache;
+  delete f.services.sessionProjections;
   let report = await f.host.diagnose!(new AbortController().signal);
   assert.equal(report.checks.find(c => c.kind === 'cache')?.status, 'unsupported');
   assert.equal(report.checks.find(c => c.kind === 'orphan')?.status, 'ok');
@@ -300,10 +301,6 @@ test('修复只使用内部维护接口，缺少底层能力时不调用外部�
   const independent = createDiagnostics(f.ctx);
   f.registry.rebuildSessionCaches = async () => { throw new Error('不得调用外部扩展'); };
   await assert.rejects(independent.repairDiagnostics('cache', [{ sessionId: 'workspace', identity: 'x' }]), /底层能力/);
-  const received: unknown[] = [];
-  f.maintenance.rebuildWithinQueue = async (...input) => {
-    received.push(input); return true;
-  };
   const report = await f.host.diagnose!(new AbortController().signal);
   const deleted: unknown[] = [];
   f.maintenance.deleteWithinQueue = async (id, options) => {
@@ -315,13 +312,12 @@ test('修复只使用内部维护接口，缺少底层能力时不调用外部�
   assert.deepEqual(f.writes, []);
 });
 
-test('缓存不再作为异常上报，伪造的缓存修复候选被复查跳过', async () => {
+test('缓存不再作为异常上报也没有修复入口，伪造的缓存修复候选直接拒绝', async () => {
   const f = fixture();
-  const received: unknown[] = [];
-  f.maintenance.rebuildWithinQueue = async (...input) => { received.push(input); return false; };
-  const result = await f.host.repairDiagnostics!('cache', [{ sessionId: 'workspace', identity: 'forged' }]);
-  assert.deepEqual(result, { succeeded: [], skipped: ['workspace'], failures: [] });
-  assert.deepEqual(received, []);
+  const called: unknown[] = [];
+  f.maintenance.deleteWithinQueue = async (...input) => { called.push(input); return false; };
+  await assert.rejects(f.host.repairDiagnostics!('cache', [{ sessionId: 'workspace', identity: 'forged' }]), /底层能力/);
+  assert.deepEqual(called, []);
 });
 
 test('服务快照合并目录与会话异常，同一路径归项目，未登记会话单独分组', async () => {
@@ -407,7 +403,7 @@ test('空会话以宿主会话控制器的blank与running为准，内存缓存�
   assert.deepEqual(f.reads, []);
 });
 
-test('宿主冷列表因缓存缺失显示非空时，检测折叠日志复核空会话并回写缓存', async () => {
+test('宿主冷列表因缓存缺失显示非空时，检测经官方投影折叠日志复核空会话', async () => {
   const f = fixture();
   (f.ctx as unknown as { sessionController: unknown }).sessionController = { list: async () => ({ items: [
     { sessionId: 'workspace', blank: false, running: false, updatedAt: 11 },
@@ -416,9 +412,9 @@ test('宿主冷列表因缓存缺失显示非空时，检测折叠日志复核�
   assert.deepEqual(report.issues.filter(i => i.kind === 'cache'), []);
   assert.deepEqual(report.issues.filter(i => i.kind === 'empty').map(i => i.sessionId), ['workspace']);
   assert.deepEqual(f.reads, ['workspace']);
-  assert.deepEqual(f.writes, ['cache']);
+  assert.deepEqual(f.writes, []);
   assert.deepEqual(JSON.parse(report.issues.find(i => i.kind === 'empty')!.identity!), ['[4,42,"/project",false]', 42]);
-  // 回写缓存行后宿主列表改为空会话，身份保持一致且不再读日志。
+  // 宿主列表此后给出空会话，身份保持一致且不再读日志。
   (f.ctx as unknown as { sessionController: unknown }).sessionController = { list: async () => ({ items: [
     { sessionId: 'workspace', blank: true, running: false, updatedAt: 42 },
   ] }) };

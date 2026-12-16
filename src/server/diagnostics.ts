@@ -4,7 +4,7 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { WorkbaseError } from '../shared/model.js';
-import { optionalService } from './host-contract.js';
+import { optionalService, type SessionDataLike, type SessionProjectionsLike } from './host-contract.js';
 import { diagnosticRepairResult, type DiagnosticCandidate, type DiagnosticRepairResult,
   type HostDiagnosis, type HostDiagnosticIssue } from '../shared/diagnostics.js';
 import { createSessionMaintenance, type DeleteTarget } from './session-maintenance.js';
@@ -22,16 +22,7 @@ interface Persistence {
   list(): Promise<unknown>;
   stat?(id: string): Promise<unknown>;
   findLog?(id: string): Promise<unknown>;
-  open?(id: string, access: 'read'): Promise<{
-    header: Header; inheritedEventCount: number;
-    read(start: number): Promise<{ events: unknown[] }>; close(): Promise<void>;
-  }>;
   root?: string; config?: { root?: string };
-}
-interface Cache {
-  cachedSnapshot(header: Header): { values: object } | undefined;
-  /** 官方冷读：用完整日志折叠投影并把缓存行回写（fail-soft），返回投影快照。 */
-  coldSnapshot?(header: Header, inheritedEventCount: number, events: unknown[]): { values: object };
 }
 interface Sessions { get(id: string): unknown; list(): { id: string }[] }
 /** 宿主 `sessionController.list()` 的条目；官方用它同时给出空会话与运行状态。 */
@@ -50,7 +41,7 @@ async function exists(target: string) {
   }
 }
 
-/** 检测只读头部与官方缓存；缓存缺失的冷会话为复核空会话状态按官方冷读折叠完整日志。修复在工作台自己的维护模块中复查候选并持久化。 */
+/** 检测只读头部与官方投影；缓存缺失的冷会话为复核空会话状态按官方 sessionData 只读打开折叠日志。修复在工作台自己的维护模块中复查候选并持久化。 */
 export function createDiagnostics(ctx: Context, maintenance = createSessionMaintenance(ctx)) {
   const get = <T>(name: string) => optionalService<T>(ctx, name);
   // 旧 `sessions` 服务是「已加载会话的内存缓存」，含当前打开工作区的全部会话；
@@ -71,19 +62,16 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
     }
     return index;
   };
-  /** 缓存缺失时按官方投影折叠完整日志复核空会话状态；返回空会话元数据，能力缺失时返回 undefined。 */
+  /** 缓存缺失时用官方 sessionProjections 折叠只读会话数据复核空会话状态；返回空会话元数据，能力缺失时返回 undefined。 */
   const foldEmptyMetadata = async (h: Header, signal: AbortSignal): Promise<unknown> => {
-    const cache = get<Cache>('sessionProjectionCache'), persistence = get<Persistence>('sessionPersistence');
-    if (!cache || typeof cache.coldSnapshot !== 'function'
-        || !persistence || typeof persistence.open !== 'function') return undefined;
+    const projections = get<SessionProjectionsLike>('sessionProjections');
+    const data = get<SessionDataLike>('sessionData');
+    if (!projections || typeof projections.getProjections !== 'function'
+        || !data || typeof data.open !== 'function') return undefined;
     signal.throwIfAborted();
-    const handle = await persistence.open(h.id, 'read');
-    let events: unknown[];
-    try { events = (await handle.read(0)).events; }
-    finally { await handle.close(); }
+    const opened = await data.open(h.id, { mode: 'read', signal });
     signal.throwIfAborted();
-    return (cache.coldSnapshot(handle.header, handle.inheritedEventCount, events).values as
-      { sessionListMetadata?: unknown } | undefined)?.sessionListMetadata;
+    return projections.getProjections(opened, ['sessionListMetadata']).values.sessionListMetadata;
   };
   /** 三条判定路径共用的候选构造：identity 的字段构成只在这里拼，检测与复查才能得到同一结果。 */
   const emptyCandidate = (h: Header, row: z.infer<typeof storedSchema>[number],
@@ -105,9 +93,9 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
       if (!state || state.running) return;
       if (state.blank) return emptyCandidate(h, row, [state.updatedAt]);
       // 宿主冷列表在缓存缺失时保守显示非空；缓存已证明非空的会话直接跳过，
-      // 其余按官方冷读折叠完整日志复核，折叠结果由官方回写缓存行。
-      const cached = emptyMetadata.safeParse((get<Cache>('sessionProjectionCache')?.cachedSnapshot(h)?.values as
-        { sessionListMetadata?: unknown } | undefined)?.sessionListMetadata);
+      // 其余按官方投影折叠只读会话数据复核。
+      const cached = emptyMetadata.safeParse(get<SessionProjectionsLike>('sessionProjections')
+        ?.getProjectionsFromCache?.(h, ['sessionListMetadata'])?.values.sessionListMetadata);
       if (cached.success && !isBlank(cached.data)) return;
       const folded = await foldEmptyMetadata(h, signal);
       if (folded === undefined) return;
@@ -118,19 +106,20 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
       // 空会话的 updatedAt 即 createdAt，这里与索引路径的身份保持一致。
       return emptyCandidate(h, row, [h.createdAt]);
     }
-    const sessions = get<Sessions>('sessions'), cache = get<Cache>('sessionProjectionCache');
-    if (!sessions || !cache || typeof ctx.waterfall !== 'function')
+    const sessions = get<Sessions>('sessions'), projections = get<SessionProjectionsLike>('sessionProjections');
+    if (!sessions || !projections || typeof projections.getProjectionsFromCache !== 'function'
+        || typeof ctx.waterfall !== 'function')
       throw new WorkbaseError('unsupported', '宿主未提供空会话投影或活动检测能力');
     if (sessions.get(h.id) !== undefined) return;
     const activity = await ctx.waterfall('workspace/session-activity', { sessionId: h.id as never }, () => Promise.resolve([]));
     signal.throwIfAborted();
     if (activity.length || sessions.get(h.id) !== undefined) return;
-    const snapshot = cache.cachedSnapshot(h);
-    const metadata = emptyMetadata.safeParse((snapshot?.values as { sessionListMetadata?: unknown } | undefined)?.sessionListMetadata);
+    const snapshot = projections.getProjectionsFromCache(h, ['sessionListMetadata']);
+    const metadata = emptyMetadata.safeParse(snapshot?.values.sessionListMetadata);
     if (!metadata.success)
       throw new WorkbaseError('unknown-empty', `会话 ${h.id} 缺少可用的官方空会话投影`);
     if (!isBlank(metadata.data)) return;
-    const asOfSeq = (snapshot as { asOfSeq?: number })?.asOfSeq;
+    const asOfSeq = snapshot?.asOfSeq;
     if (row.eventCount !== undefined && asOfSeq !== row.eventCount - 1)
       throw new WorkbaseError('stale-empty', `会话 ${h.id} 的官方空会话投影尚未覆盖当前日志`);
     return emptyCandidate(h, row, [row.revision ?? null, asOfSeq ?? null]);
@@ -141,7 +130,7 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
       signal.throwIfAborted();
       const repair = maintenance.capabilities();
       const persistence = get<Persistence>('sessionPersistence');
-      const cache = get<Cache>('sessionProjectionCache');
+      const projections = get<SessionProjectionsLike>('sessionProjections');
       const sessions = get<Sessions>('sessions');
       const report: HostDiagnosis = { checks: [], issues: [], repair };
       let index: Map<string, BlankState> | undefined;
@@ -167,19 +156,19 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
       // 各检查独立失败，不抹去已经发现的问题，也不把失败伪装成零异常。
       // 官方列表缓存是可丢失、可重建的派生加速数据：缺失或版本不兼容都走正常冷读，
       // 不构成会话异常。这里只确认读取接口可用，避免把正常缓存未命中变成永久修不掉的修复项。
-      if (cache && typeof cache.cachedSnapshot === 'function') {
+      if (projections && typeof projections.getProjectionsFromCache === 'function') {
         let errorMessage = '';
         try {
           for (const { header: h } of stored) {
             signal.throwIfAborted();
-            cache.cachedSnapshot(h);
+            projections.getProjectionsFromCache(h, ['sessionListMetadata']);
           }
         } catch (error) { signal.throwIfAborted(); errorMessage = detail(error); }
         report.checks.push({ kind: 'cache', status: errorMessage ? 'error' : 'ok',
           ...(errorMessage ? { message: `部分缓存未能检查：${errorMessage}` } : {}) });
       } else report.checks.push({ kind: 'cache', status: 'unsupported', message: '宿主未提供官方会话缓存读取能力' });
 
-      const emptyFallback = !!cache && typeof cache.cachedSnapshot === 'function' && !!sessions
+      const emptyFallback = !!projections && typeof projections.getProjectionsFromCache === 'function' && !!sessions
         && typeof sessions.get === 'function' && typeof ctx.waterfall === 'function';
       if (index || emptyFallback) {
         const parents = new Set(stored.flatMap(row => row.header.parentSession ? [row.header.parentSession] : []));
@@ -249,7 +238,7 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
           try {
             let witness: z.infer<typeof storedSchema>[number] | undefined;
             let controllerWitness = false;
-            const validate = async (stage?: { evicted: boolean; cacheRemoved?: boolean }) => {
+            const validate = async (stage?: { evicted: boolean }) => {
               if (kind === 'empty') {
                 const persistence = get<Persistence>('sessionPersistence');
                 if (!persistence) throw new WorkbaseError('unsupported', '宿主未提供会话存储检测能力');
@@ -262,9 +251,9 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
                 const index = await blankIndex(inner);
                 // 控制器明确给出的变化永远不能由驱逐兜底放行；服务消失也不是驱逐见证。
                 if (controllerWitness && !index) return false;
-                if (witness && ((index && !index.has(item.sessionId)) || (!index && stage?.cacheRemoved))) {
-                  // 缓存行是本次删除亲手移除的，宿主空会话列表因此少掉这一条属预期；空结论已由 witness 见证。
-                  if ((index && !stage?.evicted && !stage?.cacheRemoved) || (row.revision === undefined && row.eventCount === undefined)) return false;
+                if (witness && index && !index.has(item.sessionId)) {
+                  // 驱逐后宿主空会话列表少掉这一条属预期；空结论已由 witness 见证，仍要复核已卸载且无活动。
+                  if (!stage?.evicted || (row.revision === undefined && row.eventCount === undefined)) return false;
                   const sessions = get<Sessions>('sessions');
                   if (!sessions || sessions.get(item.sessionId) !== undefined || typeof ctx.waterfall !== 'function') return false;
                   const activity = await ctx.waterfall('workspace/session-activity',
@@ -286,10 +275,9 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
               return false;
             };
             if (!await validate()) { value.skipped.push(item.sessionId); continue; }
-            const succeeded = kind === 'cache'
-              ? await maintenance.rebuildWithinQueue(item.sessionId, item.identity)
-              // 空会话常已加载在当前工作区的内存里；`evict` 先 flush 再驱逐，活动会话仍被拒绝。
-              : await maintenance.deleteWithinQueue(item.sessionId, { coldOnly: true, evict: kind === 'empty', validate, authorize });
+            // 空会话常已加载在当前工作区的内存里；`evict` 先 flush 再驱逐，活动会话仍被拒绝。
+            const succeeded = await maintenance.deleteWithinQueue(item.sessionId,
+              { coldOnly: true, evict: kind === 'empty', validate, authorize });
             if (succeeded) value.succeeded.push(item.sessionId);
             else value.skipped.push(item.sessionId);
           } catch (error) { value.failures.push({ sessionId: item.sessionId, message: detail(error) }); }

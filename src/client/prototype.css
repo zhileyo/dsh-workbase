@@ -1280,7 +1280,9 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .app-header .header-actions>button.wb-icon:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 /* 主按钮压不过行内基础规则时补一条悬停反馈：实心底色只压暗一点，不换成 --hover。 */
 :scope .app-header .header-actions>button.primary:hover:not(:disabled){filter:brightness(.95)}
-:scope .app-header .header-actions{gap:6px}
+:scope .app-header .header-actions{margin-left:auto;gap:6px}
+/* 有 sync 时由 sync 独占左侧弹性间距，避免两个 auto 把中间空隙平分。 */
+:scope .app-header .sync+.header-actions{margin-left:0}
 /* 宿主窗口工具例外：复用官方紧凑Button，避免工作台工具按钮和温暖主题覆盖。 */
 :scope .app-header .wb-project-sidebar-control{display:inline-flex;align-items:center;flex:none;gap:8px}
 :scope .app-header .header-actions:has(.wb-project-sidebar-control){gap:8px}
