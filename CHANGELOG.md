@@ -1,3 +1,30 @@
+# [1.5.0](https://github.com/zhileyo/dsh-workbase/compare/v1.4.1...v1.5.0) (2026-12-16)
+
+
+### 新功能
+
+* 1.5.0 技能发现只收一层目录或 SKILL.md ([09a366c](https://github.com/zhileyo/dsh-workbase/commit/09a366c22e96782d619e17eeb69fa25a8917dd17))
+* 1.5.0 语音播报改用官方语音服务并同步官方朗读插件 ([fc29631](https://github.com/zhileyo/dsh-workbase/commit/fc2963120b8be194f9aadf37bd60b4b55ddb9e05))
+* 1.5.0 连接器改接宿主官方服务并新增官方连接器视图 ([dd8b29f](https://github.com/zhileyo/dsh-workbase/commit/dd8b29f4eb303695ed7e274991d393d1c7ae7e09))
+* 1.5.0 适配宿主 0.3.0-rc.2 官方接线与 React 19 类型 ([9e58160](https://github.com/zhileyo/dsh-workbase/commit/9e58160acb94c7c94480309fb653e892785f18be))
+
+
+### 编译与依赖
+
+* 1.5.0 依赖与兼容声明对齐宿主 0.3.0-rc.3 ([50f9d2b](https://github.com/zhileyo/dsh-workbase/commit/50f9d2b6fb188b37c650b552dd0f379dadfc5651))
+* 1.5.0 发版凭据改走可信发布并跳过不发版类型 ([5dc95a4](https://github.com/zhileyo/dsh-workbase/commit/5dc95a49d8d29ebd7c689ab495c78b590b395745))
+
+
+### 文档
+
+* 1.5.0 新增版本条目并回填 1.4 占位文案 ([0263399](https://github.com/zhileyo/dsh-workbase/commit/0263399998afb9821341586fa9a38454c96ccc5b))
+* 1.5.0 更新语音与连接器的兼容声明 ([09a6b4d](https://github.com/zhileyo/dsh-workbase/commit/09a6b4d96752ba2bea35b19bf449be410a9174d1))
+
+
+### 其他
+
+* 1.5.0 补记日志：预发 profile 合并 preview 与旧存储排查 ([6895ccf](https://github.com/zhileyo/dsh-workbase/commit/6895ccff65a6117aff313499e392c1b06d04d268))
+
 ## [1.4.1](https://github.com/zhileyo/dsh-workbase/compare/v1.4.0...v1.4.1) (2026-12-06)
 
 
