@@ -801,7 +801,9 @@ export class SkillsManager {
       await this.permission([...new Set([path, target])], 'read');
       const info = await stat(target);
       if (info.isDirectory()) { directories.add(path); directories.add(target); }
-      const instruction = info.isDirectory() ? join(path, 'SKILL.md') : path.endsWith('.md') ? path : undefined;
+      // 来源根目录的散装 .md 与任意目录下的 SKILL.md 才是技能；技能包目录内的 README 等附属 Markdown 不算技能。
+      const instruction = info.isDirectory() ? join(path, 'SKILL.md')
+        : path.endsWith('.md') && (depth <= 1 || basename(path) === 'SKILL.md') ? path : undefined;
       if (!instruction || !await exists(instruction)) {
         if (!info.isDirectory() || visited.has(target)) return;
         visited.add(target);

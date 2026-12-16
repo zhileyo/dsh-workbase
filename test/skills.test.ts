@@ -234,6 +234,17 @@ test('从默认来源导入该来源里已有的技能目录时接管目标，�
     assert.match(await readFile(join(f.home, 'skills/existing/SKILL.md'), 'utf8'), /已有技能/);
   } finally { await f.close(); }
 });
+test('技能包目录内的附属 Markdown 不当作技能候选', async () => {
+  const f = await fixture();
+  try {
+    await mkdir(join(f.home, 'skills/pack/nested'), { recursive: true });
+    await writeFile(join(f.home, 'skills/pack/README.md'), '# 说明\n');
+    await writeFile(join(f.home, 'skills/pack/nested/SKILL.md'), skillMarkdown({ ...draft, name: 'nested-skill' }));
+    const snapshot = await f.manager.handle('scan') as Awaited<ReturnType<SkillsManager['snapshot']>>;
+    assert.ok(snapshot.skills.some(row => row.name === 'nested-skill'));
+    assert.ok(snapshot.skills.every(row => row.name !== 'README'));
+  } finally { await f.close(); }
+});
 test('技能来源的文件事件合并成一次失效与刷新，卸载后不再回调', async () => {
   const { WatchCoalescer } = await import('../src/server/skills.js');
   let runs = 0;
