@@ -52,7 +52,7 @@ export class Extensions implements ExtensionsPort {
     const projects = (): Project[] => extensionProjects(ctx.workspaceRegistry.list(), state());
     this.skills = new SkillsManager({ ctx: ctx as unknown as SkillsContext, home, agentsHome: resolveAgentsHome(),
       projects, config: () => config().skills, reveal: host.reveal });
-    this.mcp = new McpManager({ ctx, home, projects, config: () => config().mcp });
+    this.mcp = new McpManager({ ctx, home });
     this.rss = new RssManager({ home, getConfig: () => config().rss });
   }
   async handle(module: ExtensionModule, method: string, input: unknown, signal: AbortSignal) {

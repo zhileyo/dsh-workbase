@@ -23,7 +23,7 @@ test('连接器写入后通知首页统计卡重读，不等下一轮 15 秒轮�
   assert.match(panel, /import \{ extensionChanged \} from '\.\/extension-summary\.js';/);
   assert.match(panel, /const value = await call\(method, input\);\s*\n\s*committed = true;\s*\n\s*[^\n]*\n\s*extensionChanged\(\);/);
   // 增删连接、导入、启停、授权与凭据清理都走 act()；读路径（snapshot／previewImport／market）不广播。
-  for (const method of ['save', 'remove', 'import', 'toggle', 'reconnect', 'oauth', 'refreshToken', 'cancelOAuth', 'clearCredentials'])
+  for (const method of ['save', 'remove', 'importServers', 'toggle', 'officialInstall', 'officialToggle', 'officialConnect', 'reconnect', 'oauth', 'refreshToken', 'cancelOAuth', 'clearCredentials'])
     assert.match(panel, new RegExp(`act\\([^)]*'${method}'`), `${method} 未走 act，统计卡不会刷新`);
 });
 test('连接器来源空态使用 integration-empty 兜底图，不再是无图标的一行提示', () => {
@@ -31,7 +31,7 @@ test('连接器来源空态使用 integration-empty 兜底图，不再是无图�
   assert.doesNotMatch(panel, /integration-help">暂无数据源/);
 });
 test('我的连接无连接时用 integration-empty 兜底图，筛选无匹配仍用一行提示', () => {
-  assert.match(panel, /!snapshot\.connections\.length\s*\n\s*\? <div className="integration-empty" role="status"><Icon name="plug"\/><strong>暂无连接<\/strong>/);
+  assert.match(panel, /!snapshot\.connections\.length && !snapshot\.officialConnectors\?\.length\s*\n\s*\? <div className="integration-empty" role="status"><Icon name="plug"\/><strong>暂无连接<\/strong>/);
   assert.match(panel, /添加连接后可在此启用工具并按项目分配。<\/p><\/div>/);
   assert.match(panel, /: <p className="integration-help" role="status">没有符合条件的连接<\/p>/);
   assert.match(panel, /添加连接后可在此管理默认值与订阅刷新。<\/p>/);

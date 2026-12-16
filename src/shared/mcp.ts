@@ -42,6 +42,12 @@ export interface McpConnection extends McpConfig {
 export interface McpConnectionView extends McpConnection {
   state: McpState; issue: string; tools: McpTool[]; busy: boolean;
   authorizationUrl?: string;
+  /** 官方自定义服务器草稿，编辑表单直接以此为初值。 */
+  draft: McpServerDraft;
+  /** 官方连接器列表的 revision 摘要，保存时原样回传做冲突检查。 */
+  serverRevision: string;
+  /** 继承自行内建 bundle 的条目，只能启停，不能删除。 */
+  inherited: boolean;
 }
 export interface McpSource {
   id: string; name: string; url: string; enabled: boolean; builtin?: boolean;
@@ -67,9 +73,85 @@ export interface McpCandidate {
 }
 export interface McpSnapshot {
   connections: McpConnectionView[]; sources: McpSource[]; foreign: { name: string; source: string; readonly: true }[];
+  officialConnectors: McpOfficialConnectorView[];
   capabilities: { connection: boolean; credentials: boolean; oauth: boolean; sessionIsolation: false; issue: string };
   defaults: { injection: 'always' | 'session'; timeoutSeconds: number; autoReconnect: boolean };
 }
+const mcpDraftRowSchema = z.object({
+  key: z.string(), value: z.string(), secret: z.boolean(), ref: z.string().optional(),
+});
+export const mcpServerDraftSchema = z.object({
+  name: z.string(), transport: z.enum(['streamable-http', 'stdio']).default('streamable-http'),
+  url: z.string().default(''), headers: z.array(mcpDraftRowSchema).default([]),
+  command: z.string().default(''), args: z.array(z.string()).default([]),
+  env: z.array(mcpDraftRowSchema).default([]), cwd: z.string().default(''),
+  auth: z.enum(['none', 'token', 'oauth']).default('none'),
+  token: z.string().default(''), tokenRef: z.string().optional(),
+  clientId: z.string().default(''), scope: z.string().default(''),
+});
+export type McpDraftRow = z.infer<typeof mcpDraftRowSchema>;
+export type McpServerDraft = z.infer<typeof mcpServerDraftSchema>;
+export const mcpOfficialConnectors = [
+  { id: 'feishu', packageName: '@deepseek-ai/dsh-feishu' },
+  { id: 'wecom', packageName: '@deepseek-ai/dsh-wecom' },
+  { id: 'dingtalk', packageName: '@deepseek-ai/dsh-dingtalk' },
+  { id: 'tencent-meeting', packageName: '@deepseek-ai/dsh-tencent-meeting' },
+  { id: 'notion', packageName: '@deepseek-ai/dsh-notion' },
+  { id: 'tencent-docs', packageName: '@deepseek-ai/dsh-tencent-docs' },
+  { id: 'linear', packageName: '@deepseek-ai/dsh-linear' },
+] as const;
+export type McpOfficialConnectorId = (typeof mcpOfficialConnectors)[number]['id'];
+export type McpLocalizedText = string | { en: string; [locale: string]: string };
+export interface McpOfficialConnectorAccountButton {
+  label: McpLocalizedText;
+  command: { kind: 'start' | 'cancel' | 'open'; operation?: string };
+  variant?: 'primary' | 'ghost';
+  confirm?: { title: McpLocalizedText; body: McpLocalizedText; label: McpLocalizedText };
+}
+export interface McpOfficialConnectorAccountView {
+  phase: 'checking' | 'connecting' | 'connected' | 'disconnected' | 'unavailable';
+  activation: { title: McpLocalizedText; body: McpLocalizedText; connect: McpLocalizedText };
+  title?: McpLocalizedText;
+  hint?: McpLocalizedText;
+  status?: McpLocalizedText;
+  detail?: McpLocalizedText;
+  notes?: { text: McpLocalizedText; button?: McpOfficialConnectorAccountButton }[];
+  failure?: { text: McpLocalizedText; details?: string[] };
+  buttons?: McpOfficialConnectorAccountButton[];
+  connectOperation?: string;
+  authorizationUrl?: string;
+}
+export interface McpOfficialConnectorComponentView {
+  id: string; title?: McpLocalizedText; description?: McpLocalizedText;
+  moduleName?: string; running: boolean;
+}
+export interface McpOfficialConnectorDetailView {
+  status: 'found' | 'none'; path?: string; markdown?: string;
+}
+export interface McpOfficialConnectorView {
+  id: McpOfficialConnectorId; packageName: string;
+  state: 'missing' | 'installed' | 'enabled';
+  version?: string; installSpec?: string;
+  /** 官方 bundle 的本地化标题与说明，用于工作台自身的连接详情。 */
+  title?: McpLocalizedText; description?: McpLocalizedText;
+  /** 官方详情页列出的 bundle 内插件行。 */
+  components?: McpOfficialConnectorComponentView[];
+  account?: McpOfficialConnectorAccountView;
+}
+export type McpImportBlock =
+  | { kind: 'app-entry' | 'template' | 'directory' }
+  | { kind: 'transport' | 'environment' | 'entry' | 'name-taken'; detail: string }
+  | { kind: 'draft'; problems: unknown[] };
+export interface McpImportItemView {
+  id: string; digest: string; name: string; project?: string; command?: string;
+  disabled: boolean; blocked?: McpImportBlock;
+}
+export type McpImportSourceView = { kind: 'codex' | 'claude-code'; path: string } & (
+  | { state: 'missing' }
+  | { state: 'unreadable'; reason: 'access' | 'syntax' }
+  | { state: 'read'; servers: McpImportItemView[] });
+export interface McpImportPick { id: string; digest: string }
+export interface McpImportOutcome { id: string; status: 'imported' | 'skipped' | 'failed'; message?: string }
 export const mcpStateLabels: Record<McpState, string> = {
   unknown: '状态未知', connecting: '连接中', connected: '已连接', auth: '需授权',
   error: '连接失败', disabled: '已停用', unavailable: '官方客户端不可用',

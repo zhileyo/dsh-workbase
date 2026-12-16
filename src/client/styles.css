@@ -371,3 +371,21 @@ header:has(>[data-conversation-header-leading] .wb-return) [data-conversation-he
     html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child{grid-area:3/1/4/3;padding:20px 18px}
   }
 }
+
+/* 官方连接器详情：状态行、说明、官方文档与账号/组件共用同一内容列，避免各块宽度不一致。 */
+.wb-official-summary{max-width:792px;margin:0 auto;padding-inline:16px}
+.wb-official-detail{display:flex;flex-direction:column;gap:18px;width:100%;max-width:760px;margin:0 auto}
+.wb-official-detail>.integration-description{max-width:none;margin:0}
+.wb-official-detail-markdown{font:14px/1.8 var(--font-ui, inherit);color:var(--text, inherit);overflow-wrap:anywhere}
+.wb-official-detail-markdown :is(img,table){max-width:100%;height:auto}
+.wb-official-detail-markdown img{border-radius:12px}
+.wb-official-account,.wb-official-components{padding-top:18px;border-top:1px solid var(--line, var(--dsw-alias-border-l2, #e3e7eb))}
+.wb-official-account-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.wb-official-account-head h3,.wb-official-components h3{margin:0 0 6px;font-size:16px;font-weight:600}
+.wb-official-account-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px}
+.wb-official-account p{margin:8px 0 0}
+.wb-official-confirm{margin-top:12px;padding:12px;border:1px solid var(--line, var(--dsw-alias-border-l2, #e3e7eb));border-radius:8px;background:var(--panel, var(--dsw-alias-bg-l1, #fff))}
+.wb-official-confirm>p{margin:6px 0 10px}
+.wb-official-confirm-actions{display:flex;justify-content:flex-end;gap:8px}
+.wb-official-components h3 small{margin-left:8px;font-size:12px;font-weight:400;color:var(--text-secondary, var(--dsw-alias-label-tertiary, #667085))}
+.wb-official-components .integration-record:last-child{margin-bottom:0}

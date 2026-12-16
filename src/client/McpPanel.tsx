@@ -1,20 +1,22 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Project } from '../shared/model.js';
-import { mcpDefaults, mcpStateLabels, type McpConfig, type McpConnectionView, type McpSnapshot,
-  type McpSource, type McpCandidate } from '../shared/mcp.js';
+import { mcpStateLabels, type McpCandidate, type McpConnectionView, type McpDraftRow, type McpImportBlock, type McpImportOutcome,
+  type McpImportPick, type McpImportSourceView, type McpLocalizedText, type McpOfficialConnectorAccountButton,
+  type McpOfficialConnectorAccountView, type McpOfficialConnectorDetailView,
+  type McpOfficialConnectorView, type McpServerDraft, type McpSnapshot, type McpSource } from '../shared/mcp.js';
 import { extensionCall, type ClientPort, type UiMemory } from './api.js';
 import { Icon, IconButton, Menu, Modal, ModalFlow, Picker, FormField, preventImeSubmit, usePanelSnapshot, type Notify, type ModalState } from './ui.js';
-import { t, errorText, statusText } from './i18n.js';
-import { ScopePicker } from './ScopePicker.js';
+import { t, errorText, statusText, languageTag } from './i18n.js';
 import { apiScopedMap, downloadBlob, usePanelAction } from './panel-utils.js';
 import { extensionChanged } from './extension-summary.js';
 import { nextTabIndex } from './roving.js';
-import { toScope, toScopeValues, type ScopeValue } from './scope-values.js';
 
 export interface McpPanelProps { api: ClientPort; projects: Project[]; onClose(): void; memory?: UiMemory; navigation?: React.ReactNode; notify?: Notify; embedded?: boolean; onModalState?(state: ModalState): void; onSettings?(): void }
 type Tab = 'connections' | 'catalog';
-type Detail = { kind: 'create' | 'read' | 'edit' | 'sources' | 'oauth' | 'remove' | 'clear'; id?: string; sourceId?: string; draftKey?: string; candidate?: McpCandidate };
-type Form = Partial<McpConfig> & { id?: string; revision?: number; secret: string; argsText: string; envText: string; headersText: string; timeoutText: string; credentialValues: Record<string, string> };
+type Detail = { kind: 'create' | 'read' | 'edit' | 'sources' | 'oauth' | 'remove' | 'clear' | 'installApprove' | 'connectorConnect' | 'official';
+  id?: string; sourceId?: string; draftKey?: string; candidate?: McpCandidate; packageName?: string; builds?: string[];
+  account?: McpOfficialConnectorAccountView; authorizationUrl?: string };
+type Form = McpServerDraft;
 type MarketResult = { candidates: McpCandidate[]; errors: {
   sourceId?: string; message: string; reason?: string; cached?: boolean;
 }[] };
@@ -27,12 +29,74 @@ function sameEndpoint(candidate: McpCandidate, record: McpConnectionView) {
     && JSON.stringify(config.args ?? []) === JSON.stringify(record.args ?? []);
   try { return !!config.url && new URL(config.url).href === new URL(record.url).href; } catch { return false; }
 }
-function formFor(record?: Partial<McpConfig> & { id?: string; revision?: number }): Form {
-  return { ...mcpDefaults, name: '', description: '', transport: 'http', auth: 'none', url: '', command: '', cwd: '',
-    keyHeader: 'X-API-Key', scope: 'global', projectIds: [], enabled: true, ...record, secret: '', credentialValues: {},
-    argsText: JSON.stringify(record?.args ?? []), envText: JSON.stringify(record?.env ?? {}),
-    timeoutText: String(record?.timeoutSeconds ?? mcpDefaults.timeoutSeconds ?? 30),
-    headersText: JSON.stringify(record?.headers ?? {}) };
+function formFor(draft?: Partial<McpServerDraft>): Form {
+  return { name: '', transport: 'streamable-http', url: '', headers: [], command: '', args: [], env: [], cwd: '',
+    auth: 'none', token: '', clientId: '', scope: '', ...draft };
+}
+function formFromCandidate(candidate: McpCandidate): Form {
+  const config = candidate.config;
+  const rows = (values: Record<string, string> | undefined): McpDraftRow[] =>
+    Object.entries(values ?? {}).map(([key, value]) => ({ key, value, secret: false }));
+  const auth = config.auth === 'oauth' ? 'oauth' : config.auth === 'bearer' || config.auth === 'api-key' ? 'token' : 'none';
+  return formFor({
+    name: candidate.name, transport: config.transport === 'stdio' ? 'stdio' : 'streamable-http',
+    url: config.url ?? '', headers: rows(config.headers), command: config.command ?? '', args: [...(config.args ?? [])],
+    env: rows(config.env), cwd: config.cwd ?? '', auth, clientId: config.oauthClientId ?? '', scope: config.oauthScope ?? '',
+  });
+}
+const officialNames: Record<string, string> = {
+  feishu: '飞书', wecom: '企业微信', dingtalk: '钉钉', 'tencent-meeting': '腾讯会议',
+  notion: 'Notion', 'tencent-docs': '腾讯文档', linear: 'Linear',
+};
+function importBlockText(blocked: McpImportBlock): string {
+  if (blocked.kind === 'draft') return t('字段格式无效');
+  if (blocked.kind === 'name-taken') return t('有同名条目，只能导入其中一个');
+  if (blocked.kind === 'transport' || blocked.kind === 'environment' || blocked.kind === 'entry') return blocked.detail || t('无法导入');
+  return t('无法导入');
+}
+function localizedText(value: McpLocalizedText | undefined): string {
+  if (value === undefined) return '';
+  if (typeof value === 'string') return value;
+  const language = languageTag().slice(0, 2).toLowerCase();
+  return value[language] ?? value.en;
+}
+function officialTitle(record: McpOfficialConnectorView): string {
+  return localizedText(record.title) || t(officialNames[record.id] ?? record.id);
+}
+function officialStateLabel(state: McpOfficialConnectorView['state']): string {
+  return state === 'missing' ? t('未安装') : state === 'enabled' ? t('已启用') : t('已安装');
+}
+function accountPhaseLabel(phase: McpOfficialConnectorAccountView['phase']): string {
+  return phase === 'connected' ? t('已连接') : phase === 'connecting' ? t('连接中')
+    : phase === 'checking' ? t('检查中') : phase === 'disconnected' ? t('未连接') : t('不可用');
+}
+function openAuthorizationPage(url: string): void {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname))) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  } catch { /* 非合法地址只显示链接。 */ }
+}
+/** 官方详情文档里的图片相对 bundle 文档解析；官方 Markdown 只渲染绝对 HTTP(S) 图片。 */
+function officialDetailMarkdown(markdown: string, packageName: string, document = ''): string {
+  if (!document) return markdown;
+  const origin = typeof window !== 'undefined' && window.location ? window.location.origin : 'http://localhost';
+  const rewrite = (destination: string): string => {
+    const value = destination.trim().replace(/^<|>$/g, '');
+    if (!value || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(value)) return destination;
+    const query = `bundle=${encodeURIComponent(packageName)}&document=${encodeURIComponent(document)}&path=${encodeURIComponent(value)}`;
+    return `${origin}/api/plugin-manager/detail-file?${query}`;
+  };
+  return markdown
+    .replace(/(!\[[^\]]*\]\()([^)\s]+)(\s+[^)]*)?\)/g, (match: string, head: string, destination: string, title?: string) => {
+      const next = rewrite(destination);
+      return next === destination ? match : `${head}${next}${title ?? ''})`;
+    })
+    .replace(/(<img\b[^>]*\bsrc=["'])([^"']+)(["'][^>]*>)/gi, (match: string, head: string, destination: string, tail: string) => {
+      const next = rewrite(destination);
+      return next === destination ? match : `${head}${next}${tail}`;
+    });
 }
 function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange(): void }) {
   return <label className="integration-card-toggle" title={label}><input type="checkbox" role="switch"
@@ -50,13 +114,6 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [form, setForm] = useState<Form>(() => formFor());
-  const [addTab, setAddTab] = useState<'create' | 'import'>('create');
-  const [importText, setImportText] = useState('');
-  const [importScope, setImportScope] = useState<{ scope: 'global' | 'project'; projectIds: string[] }>({ scope: 'global', projectIds: [] });
-  const [preview, setPreview] = useState<{ name: string; duplicate: boolean }[]>([]);
-  const [selected, setSelected] = useState<string[]>([]);
-  const [previewBusy, setPreviewBusy] = useState(false);
-  const [importError, setImportError] = useState('');
   const [toolQuery, setToolQuery] = useState('');
   const [market, setMarket] = useState<McpCandidate[]>([]);
   const [marketError, setMarketError] = useState('');
@@ -65,30 +122,33 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
   const [renameId, setRenameId] = useState('');
   const [renameText, setRenameText] = useState('');
   const [draftCache, setDraftCache] = useState<Record<string, Form>>({});
+  const [addTab, setAddTab] = useState<'create' | 'import'>('create');
+  const [importSources, setImportSources] = useState<McpImportSourceView[]>([]);
+  const [selectedPicks, setSelectedPicks] = useState<McpImportPick[]>([]);
+  const [importBusy, setImportBusy] = useState(false);
+  const [importError, setImportError] = useState('');
+  const [importOutcomes, setImportOutcomes] = useState<McpImportOutcome[]>([]);
+  const [connectPrompt, setConnectPrompt] = useState('');
+  const [officialDetail, setOfficialDetail] = useState<McpOfficialConnectorDetailView | null>(null);
+  const [officialDetailLoading, setOfficialDetailLoading] = useState(false);
+  const [officialDetailError, setOfficialDetailError] = useState('');
+  const [officialConfirm, setOfficialConfirm] = useState<McpOfficialConnectorAccountButton | null>(null);
   const recordsRef = useRef<HTMLDivElement>(null);
-  const fileRevision = useRef(0);
   const mounted = useRef(true);
   const actionLock = useRef(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const [marketRevision, setMarketRevision] = useState(0);
   const [marketLoading, setMarketLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const loadIssue = useRef('');
   const marketScope = useRef('');
-  const [fileBusy, setFileBusy] = useState(false);
-  const previewRequest = useRef<AbortController | null>(null);
   const snapshotRevision = useRef(0);
-  const importBusy = previewBusy || fileBusy;
-  const cancelImport = () => {
-    fileRevision.current++; previewRequest.current?.abort();
-    setFileBusy(false); setPreviewBusy(false);
-  };
   const chooseAddTab = (next: 'create' | 'import') => {
     if (actionLock.current || next === addTab) return;
-    cancelImport(); setAddTab(next);
+    setAddTab(next);
   };
   const reportFailure = (message: string) => notify ? notify(errorText(message), 'info') : setError(message);
   const call = <T,>(method: string, input?: unknown, signal?: AbortSignal) => extensionCall<T>(api, 'mcp', method, input, signal);
+  const officialPackage = detail?.kind === 'official' ? detail.packageName ?? '' : '';
   useEffect(() => {
     const controller = new AbortController();
     mounted.current = true;
@@ -111,7 +171,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
     };
     refresh();
     const timer = setInterval(refresh, 1500);
-    return () => { mounted.current = false; controller.abort(); clearInterval(timer); fileRevision.current++; previewRequest.current?.abort(); snapshotRevision.current++; };
+    return () => { mounted.current = false; controller.abort(); clearInterval(timer); snapshotRevision.current++; };
   }, [api]);
   useEffect(() => {
     if (memory) { memory.extensions.mcp = { tab, group, search: query, scroll: recordsRef.current?.scrollTop ?? saved?.scroll ?? 0 }; memory.save(); }
@@ -120,19 +180,40 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
     if (snapshot && recordsRef.current && saved?.scroll) recordsRef.current.scrollTop = saved.scroll;
   }, [!!snapshot]);
   useEffect(() => {
-    if (detail?.kind !== 'create' || addTab !== 'import' || !importText.trim()) { setPreview([]); setPreviewBusy(false); return; }
+    if (!connectPrompt || !snapshot) return;
+    const account = snapshot.officialConnectors.find(item => item.packageName === connectPrompt)?.account;
+    if (!account || account.phase === 'checking' || account.phase === 'connecting') return;
+    if (account.phase === 'disconnected') {
+      if (detail) return;
+      setConnectPrompt('');
+      setDetail({ kind: 'connectorConnect', packageName: connectPrompt, account });
+    } else setConnectPrompt('');
+  }, [snapshot, connectPrompt, detail]);
+  useEffect(() => {
+    if (!officialPackage) return;
     const controller = new AbortController();
-    previewRequest.current = controller;
-    setPreviewBusy(true); setImportError('');
-    // 正文 textarea 每敲一个字符都会换 importText；预览按 250ms 合并，只把最后一次待发请求发出去（与 RSS 导入预览一致）。
-    const timer = setTimeout(() => {
-      void call<typeof preview>('previewImport', { text: importText, ...importScope }, controller.signal).then(value => {
-        if (!controller.signal.aborted) { setPreview(value); setSelected(value.filter(c => !c.duplicate).map(c => c.name)); }
-      }).catch(reason => { if (!controller.signal.aborted) { setPreview([]); setImportError(reason.message ?? '无法解析配置'); } })
-        .finally(() => { if (!controller.signal.aborted && previewRequest.current === controller) setPreviewBusy(false); });
-    }, 250);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [importText, importScope, detail?.kind, addTab, api]);
+    setOfficialDetail(null);
+    setOfficialDetailError('');
+    setOfficialDetailLoading(true);
+    setOfficialConfirm(null);
+    void call<McpOfficialConnectorDetailView>('officialDetail', { packageName: officialPackage, language: languageTag() }, controller.signal)
+      .then(value => {
+        if (controller.signal.aborted) return;
+        setOfficialDetail(value);
+        setOfficialDetailLoading(false);
+      })
+      .catch(reason => {
+        if (controller.signal.aborted) return;
+        setOfficialDetailError(reason instanceof Error ? reason.message : String(reason));
+        setOfficialDetailLoading(false);
+      });
+    return () => controller.abort();
+  }, [officialPackage, api]);
+  useEffect(() => {
+    if (detail?.kind !== 'create' || addTab !== 'import') return;
+    setImportSources([]); setSelectedPicks([]); setImportOutcomes([]); setImportError('');
+    loadImports();
+  }, [detail?.kind, addTab, api]);
   useEffect(() => {
     if (tab !== 'catalog' || !snapshot || loadError) { setMarketLoading(false); return; }
     const controller = new AbortController();
@@ -180,8 +261,17 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
           reconnect: '重新连接已请求，请查看连接状态', oauth: '授权已发起，请在授权页完成',
           refreshToken: '令牌刷新已完成，请查看连接状态', cancelOAuth: '授权已取消，配置已保留',
           clearCredentials: '凭据清理已执行，请核对连接状态', sourceRemove: '市场来源已移除',
+          importServers: '连接器导入已执行', officialInstall: '官方连接器已安装', officialToggle: '官方连接器启停设置已保存',
+          officialConnect: '已发起账号连接，请在授权页完成授权', officialAccountAction: '账号操作已发起',
         };
-        if (messages[method]) notify?.(messages[method]!, ['reconnect', 'oauth', 'refreshToken', 'clearCredentials'].includes(method) ? 'info' : 'success');
+        const pendingBuilds = method === 'officialInstall'
+          ? (value as { pendingBuilds?: string[] } | undefined)?.pendingBuilds : undefined;
+        if (pendingBuilds?.length) {
+          setDetail({ kind: 'installApprove', packageName: (input as { packageName?: string } | undefined)?.packageName ?? '', builds: pendingBuilds });
+          notify?.(t('安装需要确认运行构建脚本'), 'info');
+        } else {
+          if (messages[method]) notify?.(messages[method]!, ['reconnect', 'oauth', 'refreshToken', 'clearCredentials'].includes(method) ? 'info' : 'success');
+        }
         after?.(value);
         const revision = ++snapshotRevision.current;
         const next = await call<McpSnapshot>('snapshot');
@@ -198,33 +288,66 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
     });
   }
   function show(record: McpConnectionView) { setError(''); setDetail({ kind: 'read', id: record.id }); setToolQuery(''); }
+  function openOfficial(packageName: string) {
+    setError(''); setOfficialConfirm(null); setDetail({ kind: 'official', packageName });
+  }
+  function runOfficialButton(button: McpOfficialConnectorAccountButton): void {
+    const packageName = officialPackage;
+    if (!packageName) return;
+    setOfficialConfirm(null);
+    if (button.command.kind === 'open') {
+      void call<{ authorizationUrl?: string }>('officialAccountAction', { packageName, kind: 'open' }).then(value => {
+        if (value.authorizationUrl) openAuthorizationPage(value.authorizationUrl);
+      }).catch(reason => { reportFailure(reason instanceof Error ? reason.message : String(reason)); });
+      return;
+    }
+    if (button.command.kind === 'cancel') {
+      void act('officialAccountAction', { packageName, kind: 'cancel' });
+      return;
+    }
+    if (!button.command.operation) return;
+    void act('officialConnect', { packageName, operation: button.command.operation }, value => {
+      const url = (value as { authorizationUrl?: string } | undefined)?.authorizationUrl;
+      if (url) openAuthorizationPage(url);
+    });
+  }
+  function chooseOfficialButton(button: McpOfficialConnectorAccountButton): void {
+    if (button.confirm) { setOfficialConfirm(button); return; }
+    runOfficialButton(button);
+  }
   function create(candidate?: McpCandidate) {
     const draftKey = candidate ? `market:${candidate.sourceId ?? ''}:${candidate.id ?? candidate.name}` : 'create';
     setError(''); setAddTab('create');
-    setForm(draftCache[draftKey] ?? formFor({ ...snapshot?.defaults, ...candidate?.config, name: candidate?.name ?? '', description: candidate?.description ?? '' }));
+    setForm(draftCache[draftKey] ?? (candidate ? formFromCandidate(candidate) : formFor()));
     setDetail({ kind: 'create', draftKey, candidate });
   }
   function back() {
-    cancelImport();
     if (detail?.kind === 'edit') {
       setDraftCache(cache => ({ ...cache, [detail.id!]: form })); setDetail({ kind: 'read', id: detail.id });
     } else if (detail?.kind === 'remove' && !detail.id) {
       setDetail({ kind: 'sources' });
-    } else { if (detail?.kind === 'create') setDraftCache(cache => ({ ...cache, [detail.draftKey ?? 'create']: form })); setDetail(null); }
+    } else {
+      if (detail?.kind === 'create') setDraftCache(cache => ({ ...cache, [detail.draftKey ?? 'create']: form }));
+      setOfficialConfirm(null);
+      setDetail(null);
+    }
     setError('');
   }
-  async function readFile(file?: File) {
-    if (!file) return;
-    const revision = ++fileRevision.current;
-    if (!file.name.toLowerCase().endsWith('.json') || file.size > 2 * 1024 * 1024) { setFileBusy(false); setImportError('请选择最大 2 MB 的 .json 文件'); return; }
-    setFileBusy(true);
-    try {
-      const text = await file.text();
-      if (mounted.current && revision === fileRevision.current) { setImportText(text); setImportError(''); }
-    } catch { if (revision === fileRevision.current) setImportError('文件读取失败，原内容已保留'); }
-    finally { if (mounted.current && revision === fileRevision.current) setFileBusy(false); }
+  function loadImports() {
+    setImportBusy(true); setImportError('');
+    void call<McpImportSourceView[]>('scanImports').then(value => {
+      if (!mounted.current) return;
+      setImportSources(Array.isArray(value) ? value : []);
+      setSelectedPicks([]);
+    }).catch(reason => {
+      if (!mounted.current) return;
+      setImportSources([]); setSelectedPicks([]);
+      setImportError(reason instanceof Error ? reason.message : '无法读取可导入的服务器');
+    }).finally(() => { if (mounted.current) setImportBusy(false); });
   }
   const item = snapshot?.connections.find(c => c.id === detail?.id);
+  const official = detail?.kind === 'official'
+    ? snapshot?.officialConnectors.find(record => record.packageName === detail.packageName) : undefined;
   useEffect(() => { setAuthorizationUrl(item?.authorizationUrl ?? ''); }, [item?.authorizationUrl, item?.id]);
   const connectionProjects = projects.filter(p => snapshot?.connections.some(c => c.scope === 'project' && c.projectIds.includes(p.projectId)));
   const groups = [{ value: '', label: '全部连接' }, { value: 'global', label: '全局连接' },
@@ -236,86 +359,64 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
   const filtered = snapshot?.connections.filter(c => (!activeGroup || activeGroup === 'global' && c.scope === 'global' || c.projectIds.includes(activeGroup))
     && `${c.name} ${c.description}`.toLowerCase().includes(query.toLowerCase()))
     .sort((a, b) => Number(b.enabled) - Number(a.enabled) || b.installedAt - a.installedAt) ?? [];
-  const patch = (key: keyof Form, value: unknown) => setForm(current => ({ ...current, [key]: value }));
   const metadata = detail?.candidate?.metadata;
-  const credentialFields = (metadata?.credentialFields ?? []).filter(field =>
-    field.bindings.some(binding => binding.target === (form.transport === 'stdio' ? 'env' : 'headers')));
-  const boundNames = (target: 'env' | 'headers') => new Set(credentialFields.flatMap(field =>
-    field.bindings.filter(binding => binding.target === target).map(binding => binding.name)));
-  const singleSecret = ['bearer', 'api-key'].includes(form.auth ?? '') && !boundNames('headers')
-    .has(form.auth === 'bearer' ? 'Authorization' : form.keyHeader ?? 'X-API-Key');
   const manualCreate = detail?.kind === 'create' && !detail.candidate;
   const marketCreate = detail?.kind === 'create' && !!detail.candidate;
-  const formSection = (title: string, children: React.ReactNode) => marketCreate
-    ? <section className="mcp-form-section integration-span"><h3>{t(title)}</h3><div className="integration-form-grid">{children}</div></section>
-    : children;
-  const advancedSection = (children: React.ReactNode) => marketCreate
-    ? <details className="integration-tools mcp-form-advanced integration-span" id="integration-mcp-advanced">
-      <summary><Icon name="chevron"/>高级设置</summary><div className="integration-form-grid">{children}</div></details>
-    : children;
-  const field = (label: string, key: keyof Form, type = 'text') => <FormField label={label}><input aria-label={label} type={type}
-    value={String(form[key] ?? '')} disabled={busy} onChange={e => patch(key, type === 'number' ? Number(e.target.value) : e.target.value)}/></FormField>;
-  const jsonField = (label: string, key: 'argsText' | 'envText' | 'headersText') => {
-    let value = form[key];
-    if (key !== 'argsText' && credentialFields.length) {
-      try {
-        const parsed: unknown = JSON.parse(value);
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed))
-          value = JSON.stringify(Object.fromEntries(Object.entries(parsed).filter(([name]) =>
-            !boundNames(key === 'envText' ? 'env' : 'headers').has(name))));
-      } catch { /* 保留正在编辑的非法 JSON，提交时统一提示。 */ }
-    }
-    return <FormField label={label}><textarea aria-label={label} className="integration-code" value={value}
-      disabled={busy} onChange={e => patch(key, e.target.value)}/></FormField>;
+  const patchDraft = (value: Partial<Form>) => setForm(current => ({ ...current, ...value }));
+  const updateRow = (field: 'headers' | 'env', index: number, change: Partial<McpDraftRow>) => setForm(current => ({
+    ...current,
+    [field]: current[field].map((row, i) => {
+      if (i !== index) return row;
+      const next = { ...row, ...change };
+      if ((change.value !== undefined || change.secret === false) && row.ref !== undefined && !('ref' in change)) delete next.ref;
+      return next;
+    }),
+  }));
+  const addRow = (field: 'headers' | 'env') => setForm(current => ({ ...current, [field]: [...current[field], { key: '', value: '', secret: false }] }));
+  const removeRow = (field: 'headers' | 'env', index: number) => setForm(current => ({ ...current, [field]: current[field].filter((_, i) => i !== index) }));
+  const updateArg = (index: number, value: string) => setForm(current => ({ ...current, args: current.args.map((arg, i) => i === index ? value : arg) }));
+  const addArg = () => setForm(current => ({ ...current, args: [...current.args, ''] }));
+  const removeArg = (index: number) => setForm(current => ({ ...current, args: current.args.filter((_, i) => i !== index) }));
+  const textField = (label: string, key: 'name' | 'url' | 'command' | 'cwd' | 'clientId' | 'scope',
+    options?: { type?: string; disabled?: boolean; placeholder?: string }) =>
+    <FormField label={label}><input aria-label={label} type={options?.type ?? 'text'} value={form[key]} disabled={busy || options?.disabled}
+      placeholder={options?.placeholder}
+      onChange={e => setForm(current => ({ ...current, [key]: e.target.value }))}/></FormField>;
+  const selectField = (label: string, value: string, options: { value: string; label: string }[], change: (value: string) => void) =>
+    <FormField label={label}><Picker label={label} value={value} options={options} disabled={busy} onChange={change}/></FormField>;
+  const restartNote = (value: unknown) => {
+    if ((value as { restartRequired?: boolean } | undefined)?.restartRequired) notify?.(t('官方连接器已变更，重启宿主后生效'), 'info');
   };
-  const picker = (label: string, key: keyof McpConfig, options: { value: string; label: string; disabled?: boolean }[]) =>
-<FormField label={label}><Picker label={label} value={String(form[key] ?? '')} options={options} disabled={busy}
-      onChange={value => patch(key, value)}/></FormField>;
-  function scopePicker(value: ScopeValue, change: (next: { scope: 'global' | 'project'; projectIds: string[] }) => void) {
-    return <FormField label="应用范围"><ScopePicker projects={projects} values={toScopeValues(value)} variant="i-mcp-scopes" disabled={busy}
-      onChange={selected => change(toScope(selected))}/></FormField>;
-  }
+  const rowsEditor = (label: string, field: 'headers' | 'env') => <FormField label={label}><div className="mcp-row-list">
+    {form[field].map((row, index) => <div className="mcp-row" key={index}>
+      <input aria-label={t('名称')} placeholder={t('名称')} value={row.key} disabled={busy} onChange={e => updateRow(field, index, { key: e.target.value })}/>
+      <input aria-label={t('值')} placeholder={row.ref && !row.value ? t('已保存，留空则不变') : t('值')} value={row.value} disabled={busy}
+        type={row.secret ? 'password' : 'text'} autoComplete="off" onChange={e => updateRow(field, index, { value: e.target.value })}/>
+      <label><input type="checkbox" checked={row.secret} disabled={busy} onChange={e => updateRow(field, index, { secret: e.target.checked })}/>{t('作为密钥')}</label>
+      <button type="button" aria-label={t('删除这一行')} disabled={busy} onClick={() => removeRow(field, index)}>{t('删除')}</button>
+    </div>)}
+    <button type="button" disabled={busy} onClick={() => addRow(field)}><Icon name="plus"/>{field === 'headers' ? t('添加请求头') : t('添加环境变量')}</button>
+  </div></FormField>;
+  const argsEditor = () => <FormField label={t('参数')}><div className="mcp-row-list">
+    {form.args.map((arg, index) => <div className="mcp-row mcp-row-arg" key={index}>
+      <input aria-label={t('第 {p0} 个参数', { p0: index + 1 })} placeholder={t('第 {p0} 个参数', { p0: index + 1 })} value={arg} disabled={busy}
+        onChange={e => updateArg(index, e.target.value)}/>
+      <button type="button" disabled={busy} onClick={() => removeArg(index)}>{t('删除')}</button>
+    </div>)}
+    <button type="button" disabled={busy} onClick={addArg}><Icon name="plus"/>{t('添加参数')}</button>
+  </div></FormField>;
   function saveForm() {
-    try {
-      const { credentialValues, timeoutText, ...config } = form;
-      // 数字字段保留字符串草稿：清空不该被当成 0，也不该让「05」这类输入被悄悄折叠。
-      const timeout = Number(timeoutText);
-      if (!timeoutText.trim() || !Number.isInteger(timeout) || timeout < 1 || timeout > 300) { setError(t('连接超时需为 1–300 的整数')); return; }
-      config.timeoutSeconds = timeout;
-      const input = { ...config, args: JSON.parse(form.argsText), env: JSON.parse(form.envText), headers: JSON.parse(form.headersText) };
-      if (!input.env || typeof input.env !== 'object' || Array.isArray(input.env)
-        || !input.headers || typeof input.headers !== 'object' || Array.isArray(input.headers) || !Array.isArray(input.args)) throw new Error();
-      for (const field of credentialFields) {
-        const value = credentialValues[field.key] ?? '';
-        if (field.required && !value.trim()) {
-          setError(t('请填写{p0}', { p0: field.label }));
-          if (typeof document.getElementById === 'function') document.getElementById(`integration-mcp-credential-${field.key}`)?.focus();
-          return;
-        }
-        for (const binding of field.bindings) {
-          if (binding.target !== (form.transport === 'stdio' ? 'env' : 'headers')) continue;
-          if (value) input[binding.target][binding.name] = value;
-          else delete input[binding.target][binding.name];
-        }
-      }
-      if (detail?.candidate && singleSecret && !form.secret.trim()) {
-        setError(t('请填写{p0}', { p0: metadata?.credentialName || t('密钥') }));
-        return;
-      }
-      void act('save', input, value => {
-        const record = value as McpConnectionView;
-        if (detail?.candidate) connections.set(candidateKey(detail.candidate), record.id);
-        if (snapshot) setSnapshot({ ...snapshot, connections: [...snapshot.connections.filter(row => row.id !== record.id), record] });
-        setDraftCache(cache => { const next = { ...cache }; delete next[record.id]; delete next[detail?.draftKey ?? 'create']; return next; });
-        setDetail({ kind: record.auth === 'oauth' && record.enabled ? 'oauth' : 'read', id: record.id });
-      });
-    } catch {
-      if (typeof document.getElementById === 'function') {
-        const advanced = document.getElementById('integration-mcp-advanced');
-        if (advanced?.tagName === 'DETAILS') (advanced as HTMLDetailsElement).open = true;
-      }
-      setError('参数、环境变量和请求头需要有效 JSON');
-    }
+    const draft: McpServerDraft = { ...form, name: form.name.trim() };
+    const input = detail?.kind === 'edit' && item
+      ? { id: item.id, revision: item.revision, draft }
+      : { draft };
+    void act('save', input, value => {
+      const record = value as McpConnectionView;
+      if (detail?.candidate) connections.set(candidateKey(detail.candidate), record.id);
+      if (snapshot) setSnapshot({ ...snapshot, connections: [...snapshot.connections.filter(row => row.id !== record.id), record] });
+      setDraftCache(cache => { const next = { ...cache }; delete next[record.id]; delete next[detail?.draftKey ?? 'create']; return next; });
+      setDetail({ kind: record.auth === 'oauth' && record.enabled ? 'oauth' : 'read', id: record.id });
+    });
   }
   async function exportItem() {
     await act('export', { id: item?.id }, value => {
@@ -370,6 +471,32 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
             <div className="integration-records" ref={recordsRef} tabIndex={0} aria-label="连接器管理记录" aria-busy={tab === 'catalog' && marketLoading} onScroll={e => {
               if (memory) { memory.extensions.mcp = { tab, group, search: query, scroll: e.currentTarget.scrollTop }; memory.save(); }
             }}>
+              {tab === 'connections' && (!activeGroup || activeGroup === 'global') && snapshot?.officialConnectors?.map(record => {
+                const name = officialTitle(record);
+                return <article className="integration-record" key={`official:${record.packageName}`} data-i-row={`official:${record.packageName}`}>
+                  <span className="integration-record-icon"><Icon name="plug"/></span><div className="integration-record-copy">
+                  <div className="integration-record-title">
+                    <button type="button" title={name} onClick={() => openOfficial(record.packageName)}>{name}</button>
+                  </div>
+                    <p title={record.packageName}>{t('官方连接器')}{record.version ? ` · ${record.version}` : ''}</p>
+                  </div><div className="integration-record-actions">
+                    {record.state === 'missing'
+                      ? <button type="button" className="primary" disabled={busy} onClick={() => {
+                        void act('officialInstall', { packageName: record.packageName }, value => {
+                          restartNote(value);
+                          const result = value as { pendingBuilds?: string[]; restartRequired?: boolean } | undefined;
+                          if (!result?.pendingBuilds?.length && !result?.restartRequired) setConnectPrompt(record.packageName);
+                        });
+                      }}>{t('安装')}</button>
+                      : <Toggle label={`${record.state === 'enabled' ? t('停用') : t('启用')} ${name}`} checked={record.state === 'enabled'} disabled={busy}
+                        onChange={() => { void act('officialToggle', { packageName: record.packageName, enabled: record.state !== 'enabled' }, value => {
+                          restartNote(value);
+                          if (record.state !== 'enabled' && !(value as { restartRequired?: boolean } | undefined)?.restartRequired) {
+                            setConnectPrompt(record.packageName);
+                          } else if (record.state === 'enabled') setConnectPrompt('');
+                        }); }}/>}
+                  </div></article>;
+              })}
               {tab === 'connections' && filtered.map(record => <article className="integration-record" key={record.id} data-i-row={record.id}>
                 <span className="integration-record-icon"><Icon name="plug"/></span><div className="integration-record-copy">
                   <div className="integration-record-title"><button type="button" title={record.name} onClick={() => show(record)}>{record.name}</button>
@@ -396,7 +523,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
               })}
               {tab === 'catalog' && marketError && !loadError && <p role="status" className="integration-help">{errorText(marketError)}</p>}
               {tab === 'catalog' && marketLoading && !market.length && <p role="status" className="integration-help">正在加载市场目录</p>}
-              {snapshot && tab === 'connections' && !filtered.length && (!snapshot.connections.length
+              {snapshot && tab === 'connections' && !filtered.length && (!snapshot.connections.length && !snapshot.officialConnectors?.length
                 ? <div className="integration-empty" role="status"><Icon name="plug"/><strong>暂无连接</strong><p>添加连接后可在此启用工具并按项目分配。</p></div>
                 : <p className="integration-help" role="status">没有符合条件的连接</p>)}
             </div>
@@ -406,7 +533,9 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
       </section></div></div>
     </Modal>
     } detail={detail && <Modal title={detail.kind === 'create' ? '添加连接' : detail.kind === 'sources' ? '市场来源'
-      : detail.kind === 'edit' ? '编辑连接' : detail.kind === 'remove' ? '确认移除' : item?.name ?? '连接详情'}
+      : detail.kind === 'edit' ? '编辑连接' : detail.kind === 'remove' ? '确认移除' : detail.kind === 'installApprove' ? '确认安装'
+        : detail.kind === 'connectorConnect' ? localizedText(detail.account?.activation.title) || t('连接账号')
+          : detail.kind === 'official' ? (official ? officialTitle(official) : t('连接详情')) : item?.name ?? '连接详情'}
       onClose={back} busy={busy || importBusy} drawer className="stats-drawer"
       leading={<IconButton name="back" label="返回" disabled={busy || importBusy} onClick={back}/>}>
       <div className="settings-layout"><section className="integration-detail"><div className="integration-detail-layout" data-single={!manualCreate}>
@@ -432,9 +561,92 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
           {item.auth === 'oauth' && <button type="button" className="skill-export" disabled={busy || !snapshot?.capabilities.oauth || !item.enabled}
             onClick={() => { setAuthorizationUrl(''); setDetail({ kind: 'oauth', id: item.id }); }}>授权管理</button>}
         </div></div>}
+        {detail.kind === 'official' && official && <div className="todo-detail-summary skill-detail-summary wb-official-summary"><div className="todo-detail-meta">
+          <span className={`todo-status ${official.state === 'enabled' ? 'done' : ''}`}><Icon name={official.state === 'enabled' ? 'check-circle' : official.state === 'missing' ? 'clock' : 'plug'}/>{officialStateLabel(official.state)}</span>
+          {official.version && <span>v{official.version}</span>}
+          <span>{official.packageName}</span>
+        </div></div>}
         <div className="integration-detail-body" id="integration-mcp-add-pane"
         role={manualCreate ? 'tabpanel' : undefined} aria-labelledby={manualCreate ? `integration-mcp-add-${addTab}` : undefined}>
         {error && <p className="integration-form-error" role="alert">{errorText(error)}</p>}
+        {detail.kind === 'official' && !official && <p role="status">{t('连接器信息不可用')}</p>}
+        {detail.kind === 'official' && official && <div className="wb-official-detail">
+          <p className="integration-reading integration-description">{localizedText(official.description) || t('暂无连接说明。')}</p>
+          {officialDetailLoading && <p role="status" className="integration-help">{t('正在读取官方详情…')}</p>}
+          {officialDetailError && <p className="integration-form-error" role="alert">{errorText(officialDetailError)}</p>}
+          {officialDetail?.status === 'found' && (
+            <div className="wb-official-detail-markdown">
+              {officialDetail.markdown
+                ? (api.renderMarkdown
+                  ? api.renderMarkdown(officialDetailMarkdown(officialDetail.markdown, official.packageName, officialDetail.path))
+                  : <pre className="integration-code-view">{officialDetail.markdown}</pre>)
+                : <p className="integration-help">{t('官方详情为空。')}</p>}
+            </div>
+          )}
+          {officialDetail?.status === 'none' && <p className="integration-help">{t('该连接器没有官方详情文档。')}</p>}
+          {official.account && <section className="wb-official-account" aria-label={localizedText(official.account.title) || t('账号')}>
+            <div className="wb-official-account-head">
+              <div>
+                <h3>{localizedText(official.account.title) || t('账号')}</h3>
+                {official.account.detail && <p className="integration-help">{localizedText(official.account.detail)}</p>}
+              </div>
+              <div className="wb-official-account-actions">
+                <span className={`todo-status ${official.account.phase === 'connected' ? 'done' : ''}`}>
+                  <Icon name={official.account.phase === 'connected' ? 'check-circle' : official.account.phase === 'checking' || official.account.phase === 'connecting' ? 'clock' : 'plug'}/>
+                  {localizedText(official.account.status) || accountPhaseLabel(official.account.phase)}
+                </span>
+                {official.account.buttons?.length
+                  ? official.account.buttons.map((button, index) => <button type="button" key={`${index}:${localizedText(button.label)}`}
+                    className={button.variant === 'primary' ? 'primary' : undefined} disabled={busy}
+                    onClick={() => chooseOfficialButton(button)}>{localizedText(button.label)}</button>)
+                  : official.account.phase === 'disconnected' && official.account.connectOperation
+                    ? <button type="button" className="primary" disabled={busy} onClick={() => {
+                      if (official.account?.connectOperation) runOfficialButton({
+                        label: official.account.activation.connect,
+                        command: { kind: 'start', operation: official.account.connectOperation },
+                      });
+                    }}>{localizedText(official.account.activation.connect) || t('连接账号')}</button>
+                    : null}
+              </div>
+            </div>
+            {official.account.hint && <p className="integration-help">{localizedText(official.account.hint)}</p>}
+            {official.account.notes?.map((note, index) => <p className="integration-help" key={index}>
+              {localizedText(note.text)}
+              {note.button && <button type="button" disabled={busy} onClick={() => chooseOfficialButton(note.button!)}>{localizedText(note.button.label)}</button>}
+            </p>)}
+            {official.account.failure && <p className="integration-form-error" role="alert">
+              {localizedText(official.account.failure.text)}
+              {official.account.failure.details?.map((detail, index) => <span key={index}> · {detail}</span>)}
+            </p>}
+            {officialConfirm && <div className="wb-official-confirm" role="group" aria-label={localizedText(officialConfirm.confirm?.title) || t('确认操作')}>
+              <strong>{localizedText(officialConfirm.confirm?.title)}</strong>
+              <p>{localizedText(officialConfirm.confirm?.body)}</p>
+              <div className="wb-official-confirm-actions">
+                <button type="button" disabled={busy} onClick={() => setOfficialConfirm(null)}>{t('取消')}</button>
+                <button type="button" className={officialConfirm.variant === 'primary' ? 'primary' : undefined} disabled={busy}
+                  onClick={() => runOfficialButton(officialConfirm)}>{localizedText(officialConfirm.confirm?.label)}</button>
+              </div>
+            </div>}
+          </section>}
+          {official.components?.length ? <section className="wb-official-components">
+            <h3>{t('包含的组件')} <small>{t('共 {p0} 个', { p0: official.components.length })}{official.components.some(component => component.running)
+              ? ` · ${official.components.filter(component => component.running).length} ${t('运行中')}` : ''}</small></h3>
+            {official.components.map(component => <article className="integration-record" key={component.id}>
+              <span className="integration-record-icon"><Icon name="plug"/></span>
+              <div className="integration-record-copy">
+                <div className="integration-record-title"><strong>{localizedText(component.title) || component.moduleName || component.id}</strong></div>
+                {component.description && <p>{localizedText(component.description)}</p>}
+                <p className="integration-help">{[component.moduleName, official.packageName].filter(Boolean).join(' · ')}</p>
+              </div>
+              <div className="integration-record-actions">
+                <span className={`todo-status ${component.running ? 'done' : ''}`}>{component.running ? t('运行中') : t('未运行')}</span>
+                {official.components?.length === 1 && official.state !== 'missing' && <Toggle label={`${official.state === 'enabled' ? t('停用') : t('启用')} ${officialTitle(official)}`}
+                  checked={official.state === 'enabled'} disabled={busy}
+                  onChange={() => { void act('officialToggle', { packageName: official.packageName, enabled: official.state !== 'enabled' }); }}/>}
+              </div>
+            </article>)}
+          </section> : null}
+        </div>}
         {detail.candidate && <section className="mcp-market-overview" aria-label="服务介绍">
           <div className="integration-detail-identity"><span className="integration-record-icon"><Icon name="plug"/></span>
             <div><h3>{detail.candidate.name}</h3>{(metadata?.vendor || metadata?.category) &&
@@ -477,67 +689,74 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
         {((detail.kind === 'edit' && !!item) || detail.kind === 'create' && addTab === 'create') && <form id="integration-mcp-edit-form"
           onSubmit={e => { e.preventDefault(); saveForm(); }} onKeyDown={preventImeSubmit}>
           <div className="integration-form-grid">
-            {formSection('基本设置', <>
-            {field('连接名称', 'name')}{scopePicker(form, next => setForm(current => ({ ...current, ...next })))}
-            {marketCreate ? <div className="integration-span">{field('简短说明', 'description')}</div> : field('简短说明', 'description')}
-            </>)}
-            {formSection('连接配置', <>
-            {picker('传输方式', 'transport', [{ value: 'http', label: 'HTTP' }, { value: 'stdio', label: 'stdio' }])}
-            {!marketCreate && picker('注入方式', 'injection', [{ value: 'always', label: '始终注入' }, { value: 'session', label: '按会话启用（宿主不支持）', disabled: true }])}
-            {marketCreate && picker('认证方式', 'auth', [{ value: 'none', label: '无认证' }, { value: 'bearer', label: 'Bearer Token', disabled: form.transport === 'stdio' },
-              { value: 'api-key', label: 'API Key', disabled: form.transport === 'stdio' }, { value: 'oauth', label: 'OAuth', disabled: form.transport === 'stdio' }])}
-            {form.transport === 'http' ? <div className="integration-span">{field('服务地址', 'url')}</div>
-              : <>{field('命令', 'command')}{field('工作目录', 'cwd')}{jsonField('参数（JSON 数组）', 'argsText')}{jsonField('环境变量（JSON 对象）', 'envText')}</>}
-            {!marketCreate && picker('认证方式', 'auth', [{ value: 'none', label: '无认证' }, { value: 'bearer', label: 'Bearer Token', disabled: form.transport === 'stdio' },
-              { value: 'api-key', label: 'API Key', disabled: form.transport === 'stdio' }, { value: 'oauth', label: 'OAuth', disabled: form.transport === 'stdio' }])}
-            {credentialFields.map(credential => <FormField key={credential.key} label={credential.label}>
-              <input id={`integration-mcp-credential-${credential.key}`} aria-label={credential.label}
-                type={credential.secret ? 'password' : 'text'} autoComplete="off" required={credential.required} disabled={busy}
-                placeholder={credential.placeholder} value={form.credentialValues[credential.key] ?? ''}
-                onChange={e => setForm(current => ({ ...current, credentialValues: { ...current.credentialValues, [credential.key]: e.target.value } }))}/>
-              {credential.description && <p className="integration-help">{credential.description}</p>}
-              {credential.helpUrl && <p className="integration-help"><a href={credential.helpUrl} target="_blank" rel="noopener noreferrer">{credential.helpLabel || t('凭据申请说明')}</a></p>}
-            </FormField>)}
-            {singleSecret && <FormField label={metadata?.credentialName || t('密钥（留空保留）')}>
-              <input aria-label={metadata?.credentialName || t('密钥（留空保留）')} type="password" autoComplete="off" disabled={busy}
-                required={!!detail.candidate} placeholder={metadata?.credentialPlaceholder} value={form.secret}
-                onChange={e => patch('secret', e.target.value)}/></FormField>}
-            {metadata?.credentialDescription && <p className="integration-help integration-span">{metadata.credentialDescription}</p>}
-            {metadata?.credentialHelpUrl && <p className="integration-help integration-span"><a href={metadata.credentialHelpUrl}
-              target="_blank" rel="noopener noreferrer">{metadata.credentialHelpLabel || t('凭据申请说明')}</a></p>}
-            {form.auth === 'api-key' && field('API Key 请求头', 'keyHeader')}
-            {form.auth === 'oauth' && <>{field('OAuth 公开客户端 ID（留空尝试动态注册）', 'oauthClientId')}
-              {field('OAuth scopes（空格分隔）', 'oauthScope')}<p className="integration-help integration-span">
-                保存后进行授权，令牌由官方凭据库保管。</p>
-              {snapshot && !snapshot.capabilities.oauth && <p className="integration-help integration-span" role="status">官方授权服务不可用，暂不可授权。</p>}</>}
-            </>)}
-            {advancedSection(<>
-            {marketCreate && picker('注入方式', 'injection', [{ value: 'always', label: '始终注入' }, { value: 'session', label: '按会话启用（宿主不支持）', disabled: true }])}
-            <FormField label="连接超时（秒）"><input aria-label="连接超时（秒）" inputMode="numeric" value={form.timeoutText} disabled={busy}
-              onChange={e => patch('timeoutText', e.target.value)}/></FormField>
-            <label className="setting-row integration-span"><strong>断线自动重连</strong><input type="checkbox" className="switch" role="switch" aria-label="断线自动重连"
-              checked={form.autoReconnect ?? true} onChange={e => patch('autoReconnect', e.target.checked)} disabled={busy}/></label>
-            {form.transport === 'http' && <div className="integration-span">{jsonField('请求头（JSON 对象）', 'headersText')}</div>}
-            </>)}
+            {textField(t('名称'), 'name', { disabled: detail.kind === 'edit' })}
+            <FormField label={t('连接方式')}><Picker label={t('连接方式')} value={form.transport} disabled={busy || detail.kind === 'edit'}
+              options={[{ value: 'streamable-http', label: t('URL') }, { value: 'stdio', label: t('本地命令') }]}
+              onChange={value => patchDraft({ transport: value as McpServerDraft['transport'] })}/></FormField>
+            {form.transport === 'streamable-http' && <>
+              <div className="integration-span">{textField(t('URL'), 'url', { placeholder: 'https://' })}</div>
+              <FormField label={t('认证')}><Picker label={t('认证')} value={form.auth} disabled={busy}
+                options={[{ value: 'none', label: t('无') }, { value: 'token', label: t('Bearer 令牌') }, { value: 'oauth', label: t('OAuth') }]}
+                onChange={value => patchDraft({ auth: value as McpServerDraft['auth'] })}/></FormField>
+              {form.auth === 'token' && <FormField label={t('令牌')}>
+                <input aria-label={t('令牌')} type="password" autoComplete="off" disabled={busy}
+                  placeholder={form.tokenRef ? t('已保存，留空则不变') : ''} value={form.token}
+                  onChange={e => setForm(current => ({ ...current, token: e.target.value }))}/></FormField>}
+              {form.auth === 'oauth' && <>
+                {textField(t('Client ID（可选）'), 'clientId')}
+                {textField(t('Scope（可选）'), 'scope')}
+              </>}
+              <div className="integration-span">{rowsEditor(t('请求头'), 'headers')}</div>
+            </>}
+            {form.transport === 'stdio' && <>
+              {textField(t('启动命令'), 'command')}
+              {textField(t('工作目录（可选）'), 'cwd')}
+              <div className="integration-span">{argsEditor()}</div>
+              <div className="integration-span">{rowsEditor(t('环境变量'), 'env')}</div>
+            </>}
           </div>
-          {form.auth !== 'none' && form.auth !== 'oauth' && <p className="integration-help">密钥留空保留已有值，清除请在详情中操作。</p>}
+          {form.auth === 'token' && <p className="integration-help">{t('已保存的令牌留空则不变；清除请在详情中操作。')}</p>}
+          {form.auth === 'oauth' && snapshot && !snapshot.capabilities.oauth
+            && <p className="integration-help" role="status">{t('官方授权服务不可用，暂不可授权。')}</p>}
         </form>}
         {detail.kind === 'create' && addTab === 'import' && <>
-          <div className="integration-upload"><Icon name="archive"/><div><strong>选择连接器配置文件</strong><p className="integration-help">.json 文件最大 2 MB</p></div>
-            <button type="button" onClick={() => fileInput.current?.click()}>选择文件</button><input type="file" accept=".json,application/json" hidden ref={fileInput}
-              onChange={e => { void readFile(e.target.files?.[0]); e.target.value = ''; }}/></div>
-          <div className="integration-form-grid">{scopePicker(importScope, setImportScope)}
-            <label className="integration-span">JSON 配置<textarea className="integration-code" aria-label="JSON 配置" value={importText}
-              onChange={e => { cancelImport(); setImportText(e.target.value); }}/></label></div>
+          <p className="integration-help">{t('只导入名称和 URL 或命令；请求头、环境变量和认证请在导入后设置。')}</p>
+          {importBusy && <p role="status" className="integration-help">{t('正在读取配置文件…')}</p>}
           {importError && <p className="integration-form-error" role="alert">{errorText(importError)}</p>}
-          <div className="integration-import-items">{preview.map(candidate => <label key={candidate.name}><input type="checkbox"
-            disabled={candidate.duplicate || importBusy} checked={selected.includes(candidate.name)} onChange={e => setSelected(current =>
-              e.target.checked ? [...current, candidate.name] : current.filter(name => name !== candidate.name))}/>
-            {candidate.name}{candidate.duplicate ? ' · 同名保留原记录' : ''}</label>)}</div>
-          <p className="integration-help">同名连接保留；请求头和环境变量存入官方凭据库，预览与导出不含敏感原文。</p>
+          {importSources.map(source => <section className="integration-import-items" key={`${source.kind}:${source.path}`}>
+            <h3>{source.kind === 'codex' ? 'Codex' : 'Claude Code'}</h3>
+            <p className="integration-help">{source.path}</p>
+            {source.state === 'missing' && <p className="integration-help">{t('没有找到 {p0}', { p0: source.path })}</p>}
+            {source.state === 'unreadable' && <p className="integration-help">
+              {source.reason === 'access' ? t('无法读取 {p0}', { p0: source.path }) : t('无法解析 {p0}', { p0: source.path })}</p>}
+            {source.state === 'read' && !source.servers.length && <p className="integration-help">{t('没有 MCP 服务器')}</p>}
+            {source.state === 'read' && source.servers.map(entry => <label className="setting-row" key={entry.id}>
+              <input type="checkbox" checked={selectedPicks.some(pick => pick.id === entry.id && pick.digest === entry.digest)}
+                disabled={busy || importBusy || !!entry.blocked || importOutcomes.some(outcome => outcome.id === entry.id && outcome.status === 'imported')}
+                onChange={e => setSelectedPicks(current => e.target.checked
+                  ? [...current.filter(pick => pick.id !== entry.id), { id: entry.id, digest: entry.digest }]
+                  : current.filter(pick => pick.id !== entry.id))}/>
+              <div><strong>{entry.name}{entry.project ? ` · ${t('项目 {p0}', { p0: entry.project })}` : ''}</strong>
+                <small>{[entry.command, entry.blocked ? importBlockText(entry.blocked) : entry.disabled ? t('在原工具中已停用，导入后会启用') : '']
+                  .filter(Boolean).join(' · ')}</small></div>
+            </label>)}
+          </section>)}
+          {importOutcomes.length > 0 && <section className="integration-import-items" aria-label={t('导入结果')}>
+            {importOutcomes.map(outcome => <p className="integration-help" key={outcome.id} role="status">
+              {outcome.status === 'imported' ? t('已导入') : outcome.status === 'skipped' ? t('已跳过') : t('未完成')}{outcome.message ? `：${errorText(outcome.message)}` : ''}</p>)}
+          </section>}
         </>}
         {detail.kind === 'remove' && <p>移除{detail.id ? item?.name : snapshot?.sources.find(source => source.id === detail.sourceId)?.name}？仅影响工作台拥有的条目。</p>}
         {detail.kind === 'clear' && <p>明确清除此连接的全部凭据？配置保留，之后需要重新配置密钥。</p>}
+        {detail.kind === 'installApprove' && <>
+          <p>{t('安装官方连接器需要运行以下构建脚本，确认后才会继续安装：')}</p>
+          <pre className="integration-code-view">{(detail.builds ?? []).join('\n')}</pre>
+        </>}
+        {detail.kind === 'connectorConnect' && <>
+          <p>{localizedText(detail.account?.activation.body)}</p>
+          {detail.authorizationUrl && <p className="integration-help"><a href={detail.authorizationUrl}
+            target="_blank" rel="noopener noreferrer">打开授权页</a></p>}
+        </>}
         {(detail.kind === 'read' || detail.kind === 'oauth') && item && <>
           <h3>连接说明</h3>
           <p className="integration-reading integration-description">{item.description || '暂无连接说明。'}</p>
@@ -569,19 +788,22 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
           </details>
         </>}
         {(detail.kind === 'read' || detail.kind === 'edit') && !item && <p role="status">连接已经移除，请返回列表。</p>}
-      </div><footer className="dialog-footer">
+      </div>{detail.kind !== 'official' && <footer className="dialog-footer">
         {detail.kind === 'sources' && <button type="submit" form="integration-mcp-source-form" className="primary"
           disabled={busy || !sourceDraft.name?.trim() || !sourceDraft.url?.trim()}><Icon name="plus"/>添加数据源</button>}
         {((detail.kind === 'edit' && !!item) || detail.kind === 'create' && addTab === 'create') && <>
           {detail.kind === 'edit' && <button type="button" disabled={busy} onClick={back}>取消</button>}
           <button type="submit" form="integration-mcp-edit-form" className="primary" disabled={busy}>{detail.kind === 'edit' ? '保存配置' : form.auth === 'oauth' ? '保存并授权' : '添加连接'}</button></>}
         {detail.kind === 'create' && addTab === 'import' && <button type="button" className="primary"
-          disabled={busy || importBusy || !selected.length} onClick={() => { void act('import',
-            { text: importText, names: selected, ...importScope }, value => {
-              const result = value as { added: number; skipped: number; failed: { name: string; message: string }[] };
-              notify?.(statusText(t(`已导入 ${result.added} 个，跳过 ${result.skipped} 个，失败 ${result.failed.length} 个`)), result.failed.length || !result.added ? 'info' : 'success');
-              if (result.failed.length) setError(result.failed.map(f => `${f.name}：${f.message}`).join('；'));
-              else setDetail(null);
+          disabled={busy || importBusy || !selectedPicks.length} onClick={() => { void act('importServers',
+            { picks: selectedPicks }, value => {
+              const outcomes = Array.isArray(value) ? value as McpImportOutcome[] : [];
+              setImportOutcomes(outcomes);
+              const imported = outcomes.filter(outcome => outcome.status === 'imported').length;
+              const skipped = outcomes.filter(outcome => outcome.status === 'skipped').length;
+              const failed = outcomes.filter(outcome => outcome.status === 'failed').length;
+              notify?.(statusText(t(`已导入 ${imported} 个，跳过 ${skipped} 个，未完成 ${failed} 个`)), failed || !imported ? 'info' : 'success');
+              setSelectedPicks(current => current.filter(pick => !outcomes.some(outcome => outcome.id === pick.id && outcome.status === 'imported')));
             }); }}>导入所选</button>}
         {detail.kind === 'remove' && <>
           <button type="button" disabled={busy} onClick={() => detail.id ? setDetail({ kind: 'read', id: detail.id }) : setDetail({ kind: 'sources' })}>取消</button>
@@ -598,15 +820,39 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
           <button type="button" disabled={busy} onClick={() => setDetail({ kind: 'read', id: detail.id })}>取消</button>
           <button type="button" className="danger" disabled={busy} onClick={() => { void act('clearCredentials',
             { id: detail.id }, () => setDetail({ kind: 'read', id: detail.id })); }}>确认清除凭据</button></>}
+        {detail.kind === 'installApprove' && <>
+          <button type="button" disabled={busy} onClick={() => setDetail(null)}>取消</button>
+          <button type="button" className="primary" disabled={busy} onClick={() => { void act('officialInstall',
+            { packageName: detail.packageName, approvedBuilds: detail.builds }, value => {
+              const result = value as { pendingBuilds?: string[]; restartRequired?: boolean } | undefined;
+              if (!result?.pendingBuilds?.length) {
+                setDetail(null);
+                if (!result?.restartRequired) setConnectPrompt(detail.packageName ?? '');
+              }
+            }); }}>允许并安装</button></>}
+        {detail.kind === 'connectorConnect' && <>
+          <button type="button" disabled={busy} onClick={() => setDetail(null)}>{t('稍后')}</button>
+          <button type="button" className="primary" disabled={busy || !detail.account?.connectOperation}
+            onClick={() => { void act('officialConnect', { packageName: detail.packageName }, value => {
+              const url = (value as { authorizationUrl?: string } | undefined)?.authorizationUrl;
+              if (!url) { setDetail(null); return; }
+              setDetail(current => current && current.kind === 'connectorConnect' ? { ...current, authorizationUrl: url } : current);
+              try {
+                const parsed = new URL(url);
+                if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname))) {
+                  window.open(url, '_blank', 'noopener,noreferrer');
+                }
+              } catch { /* 非合法地址只显示链接。 */ }
+            }); }}>{localizedText(detail.account?.activation.connect) || t('连接账号')}</button></>}
         {(detail.kind === 'read' || detail.kind === 'oauth') && item && <>
           <button type="button" className="primary" disabled={busy} onClick={() => {
-            setForm(draftCache[item.id] ?? formFor(item)); setDetail({ kind: 'edit', id: item.id });
+            setForm(draftCache[item.id] ?? formFor(item.draft)); setDetail({ kind: 'edit', id: item.id });
           }}>编辑配置</button>
             <Menu label="连接操作" disabled={busy} items={[{ label: '清除凭据', danger: true, disabled: !item.credentialRefs.length,
               action: () => setDetail({ kind: 'clear', id: item.id }) },
               { label: '移除连接', danger: true, action: () => setDetail({ kind: 'remove', id: item.id }) }]}/>
         </>}
-      </footer></div></div></section></div>
+      </footer>}</div></div></section></div>
     </Modal>}
   />;
   function scopeGroup() {

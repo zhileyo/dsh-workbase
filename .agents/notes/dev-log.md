@@ -56,8 +56,8 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 扩展配置入口 | 七分类顺序为通用／外观／项目／私人／扩展／其他组件／备份；技能／连接器／订阅默认值统一保存。管理页设置图标直达对应子页，Settings持有扩展子页状态，跨一级分类保留草稿；概览外层保留管理内容并恢复滚动与焦点。历史停用目录仅在快照legacyStagedCount大于0时显示于技能来源。 |
 | 技能 | `server/skills*`及`SkillsPanel`；来源发现、名称校验、创建／编辑、Markdown／JSON／目录／公开GitHub多文件导入、市场详情及分页安装、作用域策略、官方registry生效检查。受限同宿主安装由`skills-sandbox`通过官方confine执行目录事务，保留二进制、回滚与恢复；状态写后异常读回确认。关闭来源隐藏其技能，项目分组只显示实际`.agents/skills`记录。 |
 | 技能市场 | 固定SkillHub／ClawHub，默认前者开、后者关，保留已有来源身份及开关。首批每源一页，按来源契约滚动续页；查询、来源或连接变化隔离迟到结果。安装状态依回执与已有记录匹配，不新增持久化市场身份。 |
-| 连接器 | `server/mcp*`及`McpPanel`；配置、工具管理、官方HTTP／stdio连接、凭据库、OAuth PKCE／回调／刷新、导入及脱敏导出。项目分组按绑定范围显示，添加及市场表单共用单栏详情。界面称连接器，协议键及凭据引用保留MCP。 |
-| 连接器市场 | 成功目录缓存至`workbase/mcp-market.json`，先读本地再后台更新；按来源ID／地址／查询隔离，最多20份及20 MB。空成功响应清旧条目，失败保留旧目录，停用来源不输出缓存；保存失败不丢在线结果。 |
+| 连接器 | `server/mcp.ts`、`server/mcp-form.ts`及`McpPanel`；界面沿用「我的连接／连接器市场」与扩展配置连接器页，添加弹窗用官方字段（名称、连接方式、URL／本地命令、认证、令牌、Client ID、Scope、请求头行、启动命令、参数、环境变量、工作目录），导入弹窗用官方 `scanImports`/`importServers`（Codex、Claude Code 配置来源）。我的连接列出官方 7 个连接器 bundle（`pluginManager.installBundle/setBundleEnabled`，宿主目录缺条目时按当前宿主版本拼 `name@version` 安装；构建脚本先返回 `pendingBuilds`，面板「确认安装」弹窗列出后带 `approvedBuilds` 重试）；官方连接器名称可点击，在工作台自己的连接详情弹窗中显示官方 bundle 的本地化标题、说明与官方详情文档（`readBundleDetail`，相对图片经宿主 `detail-file` 路由读取），官方账号的完整状态、详情、提示、失败与 start／cancel／open 按钮，以及官方组件行及运行状态，不跳转官方插件页。列表还包含官方 `connectors` 的自定义行（`saveServer/removeServer/setServerEnabled`，带 revision），运行状态来自 `mcpManager` 并桥接 `restart/startAuthorization/cancelAuthorization/signOut`，凭据清理走 `credentials.unset`；明文请求头／环境变量／敏感参数经官方草稿保存到官方凭据库，不再读写 `workbase/mcp.json` 与自有 `WbMCP` 引用，`mcp-host.ts`、`mcp-oauth.ts` 已删除。连接器市场与来源管理保留原实现（读取来源、`mcp-market.json` 缓存）；工具级开关、按项目作用域、按会话注入不支持（保存时拒绝或返回说明）；官方服务缺失时 `capabilities.connection=false` 并说明，不回落到自实现。 |
+| 连接器旧实现（已移除部分） | 2026-12-16：`mcp-host.ts`、`mcp-oauth.ts` 已删除，`workbase/mcp.json` 与 `WbMCP` 凭据引用不再读写；市场来源与目录缓存（`mcp-market.ts`、`mcp-market-cache.ts`、`mcp-market.json`）因用户要求恢复市场仍然保留。官方范围不含「按项目作用域」「按会话授权」与工具开关。 |
 | RSS | `server/rss*`、`RssNavigation/RssPanel`；RSS／Atom抓取、缓存、分组及来源排序／折叠、文章搜索阅读、静态原文提取、OPML、暂停及取消后30秒撤销。17条原生推荐来源保留双语元数据及MIT归因，浏览推荐不抓取。 |
 | 设置、主题与语言 | 七分类设置、入口／启动／布局偏好；柔和紫晶、清新森林、暖纸阅读、经典湛蓝、跟随平台，新用户默认violet，旧选择保留。独立语言偏好默认follow，构建期静态翻译及官方locale订阅，不改变用户内容或宿主语言。 |
 | 终端 | `TerminalSettings/ColoredTerminal`在官方终端页扩展字体、字号、Shell及独立配色；复用TerminalView身份和动作，四款Catppuccin下载只改草稿。色板下载按固定revision走三个硬编码源（GitHub raw→jsDelivr两入口），单次8s、总预算25s、同源退避重试一次；下载成功后色板入库可离线用。字体列表取实际枚举，保存失败保留草稿。 |
@@ -100,7 +100,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 技能受限宿主事务 | 官方fs无目录事务API，同宿主路径精确映射且官方sandbox提供full约束时执行固定Node程序，每次只授权变更父目录；创建缺失目录逐级临时授权最近现有父目录。缺沙箱、partial、read-only、映射失败或拒绝不转无约束写入。状态抛错后完整新旧内容三态确认，未知结果保留新文件与日志，初始化按提交标记清理或回滚。macOS官方Node与实际Electron隔离测试通过；Linux绑定根存在契约有断言，未做Linux沙箱实机或用户页面安装验收。 |
 | 技能名称、发现与导入 | 保留安全Unicode显示名，中文等名称生成稳定调用名；调用限制及frontmatter不能在编辑／导入丢失。发现最多2000条目／20层，缓存复核授权、链接和文件身份，普通快照不进入变更队列。导入最多500文件／20 MiB，固定Git提交并确认摘要，拒绝链接、越界、重叠、子模块、私网及不完整索引；不支持私有仓库或任意压缩包。 |
 | 扩展作用域与所有权 | 全局与项目范围双向互斥，项目可多选；管理仅owner可调用，不接管社区插件配置。技能来源开关与单技能策略独立；来源删除不删除已安装技能。Agent RSS增量游标按真实会话隔离，读取缓存不推进游标。 |
-| 连接器凭据与运行状态 | 保存配置不代表握手成功，市场按HTTP端点或stdio命令／参数匹配，不按名称猜测。凭据仅进官方vault，绑定声明必须明确env/header；WB_MCP引用允许HEADER／ENV／ARG／AUTH／OAUTH后缀且仍校验条目归属。OAuth使用严格JSON grant及分段刷新计时；清理未确认的关闭句柄阻断该实例后续启动／替换／移除，须重启宿主。按会话启用仍禁用。 |
+| 连接器凭据与运行状态（2026-12-16 起） | 自定义连接器的配置、凭据与运行状态由宿主官方服务持有；工作台不保存自有连接配置或密钥，不实现自有 OAuth／连接生命周期（市场来源与目录缓存仍属工作台）。面板保存经官方 `connectors` 草稿与官方校验，冲突时刷新列表并提示；状态映射自 `mcpManager`（connected/connecting/reconnecting→连接中、waiting-authorization→需授权并给授权链接、waiting-credentials／failed／closed→失败、disabled→已停用）。旧面板的「重新授权／重新连接／清除凭据」按钮桥接官方 `mcpManager.startAuthorization`／`restart`／`credentials.unset`；工具开关、项目作用域与按会话注入不提供。 |
 | RSS传输与正文 | 官方HTTP服务不满足逐跳地址校验及完整响应限制，故独立传输／存储；原文内网许可仅限订阅同源。最多500源／100组，缓存8 MiB／2000篇／每源200篇，单响应2 MiB、并发4、超时15秒、最多5跳。失败保留缓存，暂停／变更后的旧结果不提交；静态提取不执行脚本或加载资源，短于100字视为不可提取。 |
 | RSS阅读与统计 | 原生及原文共用安全结构，优先官方MarkdownText，缺失安全降级，不注入HTML或加载外部图片；首帧骨架，失败才显示摘要／旧正文。结构补齐不改sequence。首页及列表均按`home.statDays`内有效发布时间计启用来源缓存文章，不用fetchedAt，不提供局部时间例外；未刷新／失败的覆盖限制保留在说明中。 |
 | RSS导航与默认分组 | 默认分组不可改名／删除，以ungroupedPosition参与排序，全部订阅固定置顶；新建默认系统分组，OPML自身分组优先。分组整行立即筛选并切换折叠，独立控件不冒泡重复执行；分组与订阅无双击改名，F2／菜单编辑。折叠本地立即显示、后台按组串行保存，失败恢复最后成功值。删除分组保留成员，取消订阅撤销恢复同一身份及缓存。 |
@@ -171,6 +171,56 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-16 · 官方连接器详情展示官方文档、账号操作与组件
+
+**背景**：用户要求工作台里的官方连接器详情「和官方的详情页内容保持一致」。官方插件详情页正文来自 bundle 的本地化 DETAIL 文档（Notion 的 `docs/DETAIL.zh.md` 只有一张 `preview.zh.svg` 大图），下面还有官方账号区（状态/说明/按钮）和 bundle 组件列表，只显示标题与描述不够。
+
+**决策**：详情弹窗读取 `pluginManager.readBundleDetail(packageName, language)`，用 `api.renderMarkdown` 渲染；相对图片改写到宿主 `/api/plugin-manager/detail-file?bundle&document&path`。账号区按 `connectorAccounts` 的完整 display 映射（title/hint/status/detail/buttons/notes/failure/confirm），start/cancel/open 按钮走新增 `officialAccountAction`；组件区用 bundle.rows 的本地化标题、说明、模块名和运行态。不内嵌官方 React 组件，不复制官方页面骨架；没有详情文档或宿主能力缺失时给出明确空态/错误。
+
+**证据**：`npm run typecheck` 通过；`npx tsx --test test/mcp.test.ts test/mcp-render.test.ts test/ui-interaction.test.ts` 132/132 通过；全量 `npm test` 902 项、883 通过／14 失败／5 跳过（14 项为既有 Windows 环境基线：symlink EPERM、spawn sqlite3 ENOENT、Git 路径格式与 EBUSY 等）；`npm run build` 通过（`lib/client.js` 1844359 字符）；`npm run pack` 生成 `dsh-workbase-1.4.1-8fc6b9e5.tgz`，`CI=true dsh plugin --profile preview add file:...` exit 0（pnpm 显示 +1/-4 后 `preview/package.json` 的 9 个 bundle 与 7 个连接器依赖仍在）。preview 在 34720 重启后，工作区与 `preview/node_modules/dsh-workbase` 的 `dist/index.js`（`79E7959B...`）和 `lib/client.js`（`59899C99...`）哈希一致；快照 7 个官方连接器都带 `components`，已启用的 5 个带完整账号 display（notion：phase=disconnected、title=Notion 账号、buttons=连接 Notion）；`officialDetail('@deepseek-ai/dsh-notion','zh-CN')` 返回 `docs/DETAIL.zh.md`（markdown 为 `![...](preview.zh.svg)`），对应 `detail-file` 图片 URL 返回 200、`image/svg+xml`、107200 字节；`feishu` 为 connected，其余已启用连接器为 disconnected。
+
+**遗留**：浏览器里实际打开详情页的视觉/图片细节未由自动化截图验证；未提交、未发版。
+
+### 2026-12-16 · 官方连接器名称打开工作台连接详情
+
+**背景**：用户指出官方插件页里的连接器点开后能看到官方安装页，要求工作台「我的连接」里的官方连接器名称也能点开；最初接的是宿主 `pluginNavigation.openBundle(packageName)` 跳到官方插件页，用户随后明确「不是让跳转到官方页，是我们自己的连接器详情页，内容显示官方的」。
+
+**决策**：撤回 `pluginNavigation` 接线（`entry.tsx`、`api.ts` 与对应测试恢复原样），不跳转到官方页。`McpPanel` 的官方连接器名称改为按钮，点击后打开工作台自己的连接器详情（沿用已有 `ModalFlow` 二级页）：只展示官方 bundle 的本地化 `title`/`description`（服务端从 `pluginManager.listBundles` 的 `meta` 传入）与官方账号 `phase`／`activation` 文案；没有就返回明确的不可用说明。行内启用开关、官方账号弹窗、自定义连接器与市场交互不变。`docs/PRD.md` 与 dev-log 当前实现行同步改为「工作台自己的连接详情」。
+
+**证据**：`npm run typecheck` 通过；`npx tsx --test test/mcp.test.ts test/mcp-render.test.ts test/ui-interaction.test.ts test/client-entry.test.ts` 150/150 通过；全量 `npm test` 901 项、882 通过／14 失败／5 跳过（14 项为 Windows symlink `EPERM`、`spawn sqlite3 ENOENT`、Git 路径格式与 `EBUSY` 等既有环境基线）；`npm run build` 通过（`lib/client.js` 1836097 字符）；`npm run pack` 生成 `dsh-workbase-1.4.1-615a36f3.tgz`，`dsh plugin --profile preview add file:...`（`CI=true`）exit 0；preview 在 34720 重启后，`node_modules/dsh-workbase` 与工作区的 `dist/index.js`（`EF0A5F9B...`）和 `lib/client.js`（`B59D2816...`）SHA-256 一致，RPC 快照的 `officialConnectors` 已带本地化 `title`/`description`，7 个官方连接器 bundle 全部保留。
+
+**遗留**：未做浏览器自动化点击截图；`dsh plugin --profile preview add` 会重写 profile 的 bundles，丢掉未由当前包携带的连接器（本次 feishu/wecom/dingtalk 被移除，已用 `officialToggle` 恢复），以后预发部署需核对 bundle 列表。改动未提交、未发版。
+
+### 2026-12-16 · 官方连接器启用后卡在 checking 不弹授权
+
+**背景**：工作台里打开官方连接器开关后，不出现官方那套连接账号授权弹窗。preview 实测 `snapshot.officialConnectors` 的 feishu／wecom 账号一直 `checking`；官方 `ConnectorAccountActivationEntry` 只在账号 `disconnected` 时渲染弹窗。
+
+**决策**：根因是 Cordis 的 `ctx.get()` 每次都返回新的追踪代理（`getTraceable`），`startAccountsWatch()` 用 `this.accountWatchService === accounts` 判断是否已在监听永远失败，每次 snapshot 都会新建 `accounts.watch()`。而官方 `ConnectorAccounts.watch()` 每个新订阅都会对每个账号调用 `source.refresh()`，1.5 秒轮询不断重启检查，phase 永远停在 `checking`（旧 listeners 还在泄漏）。改为不比较服务对象身份，只保留一个 `accountWatch`。
+
+**证据**：`test/mcp.test.ts` 新增「官方账号服务每次解析为新代理时仍只保留一个监听」，22/22 通过；`npm run typecheck` 0 错；`npm run build` 通过。预览包装到 `preview`（`dsh-workbase-1.4.1-6787c0a3.tgz`）并重启 34720 后，同一轮进程内账号状态稳定为 feishu connected、wecom／dingtalk／notion／tencent-meeting disconnected，不再卡 checking；`node_modules/dsh-workbase` 两端产物与工作区 SHA-256 一致。
+
+**遗留**：只回放了服务端的账号状态与客户端条件分支，未用浏览器实际点开关截图；已连接账号不会弹连接提示（与官方一致），未连接账号在启用回调后由 `McpPanel.tsx:138-147` 打开弹窗。改动未提交。
+
+### 2026-12-16 · 官方连接器安装按宿主版本回退，构建脚本需弹窗确认
+
+**背景**：用户反馈「我的连接」里点官方连接器的「安装」没有效果。实际点击后服务端报「官方连接器未在当前宿主提供」：rc.2 宿主 `listBundles({names})` 对 7 个官方连接器查不到目录条目，拿不到 `installTarget.spec`；官方客户端自身在拿不到时用 `getDshRuntimeVersion()` 拼 `name@version`。另外部分连接器带构建脚本（如飞书依赖 `@larksuite/cli@1.0.100`、腾讯会议依赖 `@tencentcloud/tmeet@1.1.3`），官方 `installBundle` 拒绝直接安装并返回 `packageResult.kind='build-blocked'` 与 `pendingBuilds`，需要带 `approvedBuilds` 重试。
+
+**决策**：服务端 `officialConnectors` 找不到 `installTarget` 时按 `name@${getDshRuntimeVersion()}` 生成 `installSpec`，`officialInstall` 接受可选的 `approvedBuilds` 原样传给 `installBundle`；返回 `build-blocked` 时把 `pendingBuilds` 交回客户端。`McpPanel` 收到待批准项时打开「确认安装」弹窗列出构建脚本，确认后带批准列表重试；新增文案补 `i18n-en.ts`。
+
+**证据**：`npx tsx --test test/mcp.test.ts` 20/20（含新增目录缺条目回退、构建脚本审批两条）；`npx tsx --test test/mcp-render.test.ts test/ui-interaction.test.ts` 108/108；`tsc --noEmit` 通过。预览 profile 实测：官方列表无目录条目时 `officialInstall` 返回 `pendingBuilds:["@larksuite/cli@1.0.100"]`，带批准后安装成功；`@deepseek-ai/dsh-tencent-meeting` 经面板「确认安装」弹窗（列出 `@tencentcloud/tmeet@1.1.3`）安装并快照为 enabled。`npm test` 全量 898 项 / 878 通过 / 15 失败 / 5 跳过，其中 14 项为既有 Windows 符号链接、Git、SQLite 等基线；余 1 项为取消计时竞态（`queue`/`handle` 直接抛出找不到 `AbortError`，应统一「请求已取消」），已修复并单独复跑 20/20。
+
+**背景**：用户反馈「1. 连接器市场怎么没数据了 2. 我的连接菜单显示官方的连接器 3. 添加连接和导入对接官方的添加和导入，字段使用官方的字段，将我们添加和导入弹窗内容区域的字段更新为官方的字段」。
+**决策**：① 从 HEAD 恢复 `src/server/mcp-market.ts`、`src/server/mcp-market-cache.ts` 与 `test/market.test.ts`，`McpManager` 继续持有 `market` 缓存并处理 `source*`/`market.cached`/`market`（来源数据仍存 `workbase/mcp-market.json`）；`snapshot.sources` 与市场候选恢复。② `connectors` 的 7 个官方连接器（feishu、wecom、dingtalk、tencent-meeting、notion、tencent-docs、linear）以 `id: official:<packageName>` 列入 `snapshot.connections`：`pluginManager.listBundles({names})` 判定 missing/installed/enabled，安装 `installBundle(name@version,{saveExact:true,expected})`，启停 `setBundleEnabled`，结果 `restartRequired` 提示重启；每个操作后刷新。③ `shared/mcp.ts` 增加官方草稿字段（`McpDraftRow`/`McpServerDraft`）与官方导入视图类型（`McpImportSourceView`/`McpImportPick`/`McpImportOutcome`）；`McpPanel` 只改添加/导入弹窗内容区：添加表单按官方 `ServerDraft` 字段（名称、连接方式 URL／本地命令、认证无／Bearer 令牌／OAuth、令牌（密码框，已存留空不变）、Client ID、Scope、请求头行含「作为密钥」、启动命令、参数行、环境变量行、工作目录），提交 `draft`；导入页签改为进入时调用 `scanImports`，按来源列出条目与官方 blocked/disabled 标记，勾选后 `importServers({picks})` 并展示逐条结果，读取失败可重试。④ `server/mcp.ts` 适配器写入官方草稿时把明文头/环境变量/敏感参数转换为密钥行（官方凭据库），已有 `${credential:...}` 引用沿用；`save` 不再接受旧 JSON 导入内容，导入走官方 `importServers`；`tool` 仍返回不提供；`scope=project`/`injection=session` 仍拒绝。⑤ 新增文案补 `src/client/i18n-en.ts`；`docs/PRD.md` §10.3 与开发日志当前状态更新为最终形态。
+**证据**：`npm run typecheck` 0 错；`npx tsx --test test/mcp-render.test.ts test/extensions.test.ts test/settings-render.test.ts test/ui-interaction.test.ts` 127/127 通过；`npx tsx --test test/mcp.test.ts` 18/18 通过；全量 `npm test` 896 项 / 877 通过 / 14 失败 / 5 跳过，14 项均为既有 Windows 环境基线（备份/Git/符号链接/迁移）；`npm run build` 连跑两次 `lib/client.js` SHA-256 均为 `5D484E73688180B530633D379A624D4A028362F6D599B112E264549D791E61D4`、`dist/index.js` 均为 `85A6A1423D1F8667A511832B2D07452AD3164FA4E0CB93D3E26DBEF312CD710F`。
+**遗留**：未提交、未发版；官方连接器的真实安装/启停、插件市场只由替身测试覆盖；`mcp-market.ts` 恢复后仍为工作台自有实现，与官方范围无对应；`npm run host:check` 未重跑，真实宿主与浏览器未验证。
+
+### 2026-12-16 · 连接器改接宿主官方服务，移除工作台自实现
+
+**背景**：用户先确认「按官方走，放弃按项目作用范围与按会话授权的细粒度；添加、导入入口都对接到官方接口，移除我们自实现的」；实现中途改成新的三页签面板后，用户再次明确「你怎么把前的 ui 也改了，ui 保持原样，对接官方接口即可」。于是 `McpPanel.tsx`、`ExtensionSettings` 等客户端界面先还原为原版，只在服务端接官方服务（随后同日的下一条日志又按新要求恢复市场、列官方连接器、改添加/导入弹窗字段）。
+**决策**：① 删除 `src/server/mcp-host.ts`、`mcp-oauth.ts`，不再读写 `workbase/mcp.json` 与 `WbMCP` 凭据引用；市场来源/缓存（`mcp-market.ts`、`mcp-market-cache.ts`、`mcp-market.json`）后来按下一条日志恢复，不属于本步最终移除范围。`src/shared/mcp.ts` 恢复旧 92 行契约，之后追加官方草稿/导入类型。② `src/server/mcp-form.ts` 提供 `McpDraftRow`／`McpServerDraft` 类型与官方草稿构造校验的接线。③ `src/server/mcp.ts` 实现旧契约适配器：`snapshot`/`summary` 读 `connectors.watchServers` 自定义行并把 `mcpManager.list()` 状态映射为旧 `McpState`；`save/toggle/remove` 走官方 `connectors.saveServer/removeServer/setServerEnabled`（带最新 revision，冲突/拒绝转中文说明）；旧配置头/环境变量/敏感参数转成官方密钥行（`MCP_<SERVER>_<FIELD>` 引用，`${credential:REF}`、`Bearer ${credential:REF}`），已存在引用可沿用，不支持跨条目引用；名称按官方校验，description／超时／自动重连／注入等官方无对应字段忽略，`scope: 'project'` 与 `injection: 'session'` 保存时拒绝；`oauth/cancelOAuth/refreshToken/reconnect/clearCredentials` 桥接 `mcpManager.startAuthorization/cancelAuthorization/restart` 与 `credentials.unset`；`export` 脱敏输出旧格式；`tool` 抛「官方连接器不提供工具级开关」。④ 官方 bundle/继承行的服务器若不在自定义行中，以 `foreign` 只读条目显示（后来官方 bundle 成为可安装/启停的官方连接器条目，见上一条日志）。⑤ 宿主服务缺失时 `capabilities.connection=false` + issue，读取返回空并说明，不回落到旧自实现。⑥ `extensions.ts` 的 `McpManager` 构造改为 `new McpManager({ ctx, home })`（market 仍需 home 与 ctx）。
+**证据**：`npx tsc --noEmit` 无输出；`test/mcp.test.ts` 重写为 19 项（旧 UI 契约 + 官方服务替身），全过；还原被新 UI 改写的 `test/extensions.test.ts`、`test/mcp-render.test.ts`、`test/settings-render.test.ts`、`test/ui-interaction.test.ts` 到 HEAD，四文件 127 项全过；`npm test` 897 项 / 878 通过 / 14 失败 / 5 跳过，失败均为既有 Windows 环境基线（符号链接 EPERM、sqlite3、Git 初始化路径分隔符、备份类）。PRD 恢复为旧 UI 需求并在 §10.3 顶部加 2026-12-16 覆盖段。rc.2 官方服务契约依据 `D:\Projects\_dsh030` 下源码核对（`client-ui-connectors` 的 `connectors` 服务、`mcp-manager` 的 `list/restart/startAuthorization/cancelAuthorization/signOut` 状态、`credentials` 的 `set/unset`）。`server/host.ts` 等本仓库宿主能力接线未改。
+**遗留**：未提交、未发版；`npm run host:check` 未重跑，真实宿主与浏览器行为未验证。旧扩展配置 `extensionConfig.mcp` 字段与旧面板的按项目作用域／工具开关入口仍在读但后端拒绝或返回空；官方服务实机保存、授权、冲突只由替身测试覆盖。§10.3 中 2026-11-21 的历史需求与覆盖段有冲突，以覆盖段为准。
 
 ### 2026-12-16 · 首页模型选择、骨架屏页头、四项组件兼容与连接详情布局
 

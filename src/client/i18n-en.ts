@@ -470,6 +470,54 @@ RSS统计|RSS statistics
 全局连接|Global connections
 不可用项目|Unavailable project
 参数、环境变量和请求头需要有效 JSON|Arguments, environment variables and headers must be valid JSON
+参数|Arguments
+导入结果|Import results
+第 {p0} 个参数|Argument {p0}
+工作目录（可选）|Working directory (optional)
+官方连接器|Official connectors
+官方连接器已变更，重启宿主后生效|Official connectors changed; restart the host to apply.
+环境变量|Environment variables
+连接方式|Transport
+没有 MCP 服务器|No MCP servers
+没有找到 {p0}|Not found: {p0}
+启动命令|Command
+删除这一行|Remove this row
+添加参数|Add argument
+添加环境变量|Add environment variable
+添加请求头|Add header
+无|None
+无法导入|Cannot import
+无法读取 {p0}|Cannot read {p0}
+无法解析 {p0}|Cannot parse {p0}
+项目 {p0}|Project {p0}
+已保存，留空则不变|Saved; leave blank to keep
+已保存的令牌留空则不变；清除请在详情中操作。|Leave blank to keep the saved token; clear it in details.
+已导入|Imported
+有同名条目，只能导入其中一个|A duplicate name exists; import only one of them
+在原工具中已停用，导入后会启用|Disabled in the source tool; it will be enabled after import
+正在读取配置文件…|Reading configuration files…
+只导入名称和 URL 或命令；请求头、环境变量和认证请在导入后设置。|Imports names and URLs or commands only; configure headers, environment variables and auth after import.
+字段格式无效|Invalid field format
+作为密钥|Treat as secret
+Bearer 令牌|Bearer token
+Client ID（可选）|Client ID (optional)
+Scope（可选）|Scope (optional)
+URL|URL
+连接器导入已执行|Connector import executed
+官方连接器已安装|Official connector installed
+安装需要确认运行构建脚本|Installation requires confirming build scripts
+确认安装|Confirm installation
+安装官方连接器需要运行以下构建脚本，确认后才会继续安装：|Installing this official connector runs the following build scripts. Confirm to continue:
+允许并安装|Allow and install
+官方连接器启停设置已保存|Official connector enable state saved
+正在读取官方详情…|Loading official details…
+官方详情为空。|The official details are empty.
+该连接器没有官方详情文档。|This connector has no official detail document.
+包含的组件|Included components
+共 {p0} 个|{p0} total
+未运行|Not running
+确认操作|Confirm action
+账号操作已发起|Account action started
 请输入来源名称|Enter a source name
 连接器管理|Connector management
 添加连接|Add connection
@@ -2250,6 +2298,14 @@ Git 初始化|Git initialization
 宿主设置弹窗|Host settings dialog
 换成与工作台一致的底部抽屉；宿主设置的内容与保存方式不变。|Use a bottom drawer like the workbench. Settings content and how it is saved stay the same.
 当前宿主不支持该布局，无法启用。|This host does not support this layout, so it cannot be enabled.
+稍后|Later
+连接账号|Connect account
+已发起账号连接，请在授权页完成授权|Account connection started. Complete authorization on the authorization page.
+未安装|Not installed
+未连接|Not connected
+不可用|Unavailable
+账号|Account
+连接器信息不可用|Connector information unavailable
 `.trim().split('\n').map(line => {
   const divider = line.indexOf('|');
   return [line.slice(0, divider), line.slice(divider + 1)];

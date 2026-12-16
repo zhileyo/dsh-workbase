@@ -1764,6 +1764,12 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .integration-tool-item p{font-size:12px;line-height:20px;color:var(--muted);margin:6px 0 0;overflow-wrap:anywhere}
 :scope .integration-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
 :scope .integration-form-grid>.integration-span{grid-column:1/-1}
+:scope .mcp-row-list{display:flex;flex-direction:column;gap:8px}
+:scope .mcp-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;align-items:center;gap:8px}
+:scope .mcp-row.mcp-row-arg{grid-template-columns:minmax(0,1fr) auto}
+:scope .mcp-row label{display:flex;align-items:center;gap:6px;font-size:12px;line-height:20px;color:var(--muted);white-space:nowrap}
+:scope .mcp-row input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+:scope .mcp-row-list>button{align-self:flex-start}
 :scope .integration-detail .field{margin:0 0 8px;font-size:14px;line-height:20px;font-weight:500}
 :scope .integration-detail :is(input:not([type=checkbox]),textarea){width:100%;font:14px/20px var(--font-ui);padding:9px 12px;border:1px solid var(--control-line);border-radius:7px;background:var(--surface);color:var(--text)}
 :scope .integration-detail textarea{min-height:160px;resize:vertical}

@@ -418,6 +418,8 @@ DSH、公共Agent及已注册项目内的可写技能允许创建、编辑及启
 
 ### 10.3 连接器
 
+官方接入覆盖（2026-12-16 确认，用户要求「UI 保持原样，对接官方接口即可」；随后又要求市场恢复、我的连接显示官方连接器、添加与导入弹窗换成官方字段）：界面保留本节原「我的连接／连接器市场」与扩展配置连接器页；「我的连接」额外列出官方 7 个连接器 bundle（feishu、wecom、dingtalk、tencent-meeting、notion、tencent-docs、linear），安装/启停走 `pluginManager.installBundle/setBundleEnabled`（host 目录缺安装规格时按当前宿主版本拼 `name@version`；遇到需要确认的构建脚本时先返回 `pendingBuilds`，在「确认安装」弹窗列出后带 `approvedBuilds` 重试），自定义连接器来自 `connectors`，其余服务器以只读条目显示。后端接宿主官方服务：`connectors` 的 `watchServers/saveServer/removeServer/setServerEnabled`、`mcpManager` 的运行状态与 `restart/startAuthorization/cancelAuthorization/signOut`、`credentials.unset`；不再读写 `workbase/mcp.json` 与自有 `WbMCP` 凭据引用，删除 `mcp-host.ts`、`mcp-oauth.ts`；连接器市场与来源管理保留原实现（继续读取来源与 `mcp-market.json` 目录缓存），不接官方服务。添加连接弹窗改为官方字段（名称、连接方式 URL／本地命令、认证 无／Bearer 令牌／OAuth、令牌、Client ID、Scope、请求头的名称／值／作为密钥行、启动命令、参数、环境变量、工作目录），保存时把明文写入官方凭据库并以官方 revision 提交；导入弹窗改为官方 `scanImports`/`importServers`（读取 Codex、Claude Code 配置的来源与条目，选择摘要后导入）。官方无对应能力的单工具开关、按项目作用域与按会话注入保留入口但返回明确说明（保存时拒绝并提示使用全局）；工具列表为空，说明、超时、自动重连等官方草稿不含字段忽略。官方服务缺失时 `capabilities` 置 false 并说明，不阻止工作台启动，也不回落到自实现。官方连接器名称点击后在**工作台自己的连接详情**中展示官方 bundle 的本地化标题、说明与官方详情文档（`pluginManager.readBundleDetail`，文档内相对图片经宿主 `detail-file` 路由读取），账号区展示官方 `connectorAccounts` 的完整状态、详情、提示、失败说明与按钮（start／cancel／open），组件区列出官方 bundle 行及其运行状态；无详情文档或宿主不提供对应能力时明确提示，不跳转官方插件页。下方 2026-11-21 各条为历史需求，与本节冲突处按本段执行。
+
 内置来源与详情（2026-11-21）：默认内置「DSH 社区连接器」，固定地址为`https://cdn.jsdelivr.net/gh/duhu2000/dsh-mcp-connector-registry@main/catalog.json`。已有相同地址保留来源ID与启停选择并更新名称，不重复添加、不自动连接；内置源仅支持开关，自定义源继续支持添加、改名与移除。连接器详情复用技能摘要的位置、状态及轻量操作按钮，正文增加左对齐的连接说明与配置分区。来源辅助说明复用待办详情摘要，列表上方不增加分割线。
 
 连接支持新增、编辑、重命名、启停、重连、移除、搜索、全局／项目作用域与诊断。详情显示工具名称、说明、参数结构及单工具开关，提供JSON配置导入和脱敏导出。

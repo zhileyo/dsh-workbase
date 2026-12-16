@@ -952,80 +952,60 @@ test('首页统计卡拖拽与键盘排序保存偏好，失败恢复，拖后�
   assert.equal(card('running').props.draggable, false);
 });
 
-test('C05：MCP预览未完成时鼠标和键盘离开导入页都释放busy', async () => {
-  for (const key of ['Home', 'ArrowLeft', 'click']) {
-    const api = { call: async (command: any) => command.method === 'previewImport' ? new Promise(() => {}) : {
-      connections: [], sources: [], foreign: [], capabilities: {}, defaults: {},
-    } };
-    const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
-      { effects: true, setInterval() { return 1; }, clearInterval() {} });
-    h.render(); h.commitLayout(); await flush();
-    h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
-    h.render().find(n => n.props.id === 'integration-mcp-add-import')!.props.onClick();
-    h.render().find(n => n.props['aria-label'] === 'JSON 配置')!.props.onChange({ target: { value: '{}' } });
-    h.render(); h.commitLayout();
-    const flow = () => h.render().find(n => n.type?.name === 'ModalFlow')!;
-    assert.equal(flow().props.detail.props.busy, true);
-    if (key === 'click') h.render().find(n => n.props.id === 'integration-mcp-add-create')!.props.onClick();
-    else h.render().find(n => n.props['aria-label'] === '添加方式')!.props.onKeyDown({ key, nativeEvent: {}, preventDefault() {} });
-    h.render(); h.commitLayout();
-    assert.equal(flow().props.detail.props.busy, false);
-    flow().props.detail.props.onClose();
-    assert.equal(Boolean(flow().props.detail), false);
-    h.unmount();
-  }
-});
-
-test('C16：MCP合法文件未读完时选择非法文件，不遗留busy或覆盖原内容', async () => {
-  for (const invalid of [{ name: 'large.json', size: 3 * 1024 * 1024 }, { name: 'invalid.txt', size: 1 }]) {
-    let resolve!: (text: string) => void;
-    const api = {}, h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} });
-    h.seedPanelSnapshot(3, api, 'mcp', { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} });
-    h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
-    h.render().find(n => n.props.id === 'integration-mcp-add-import')!.props.onClick();
-    const text = () => h.render().find(n => n.props['aria-label'] === 'JSON 配置')!;
-    text().props.onChange({ target: { value: '原内容' } });
-    const choose = (file: any) => h.render().find(n => n.type === 'input' && n.props.type === 'file')!.props.onChange({ target: { files: [file], value: '' } });
-    choose({ name: 'ok.json', size: 1, text: () => new Promise(r => { resolve = r; }) });
-    choose(invalid);
-    resolve('迟到内容'); await flush();
-    assert.equal(text().props.value, '原内容');
-    assert.equal(h.render().find(n => n.type?.name === 'ModalFlow')!.props.detail.props.busy, false);
-  }
-});
-
-test('C05/C16：预览完成不释放另一文件读取busy，重复当前页签不取消预览', async () => {
-  const previews: { resolve(value: any): void; signal: AbortSignal }[] = [];
-  let resolveFile!: (text: string) => void;
-  const timers = new Map<number, () => void>(); let timerId = 0;
-  const api = { call: (command: any, signal: AbortSignal) => command.method === 'previewImport'
-    ? new Promise(resolve => previews.push({ resolve, signal }))
-    : Promise.resolve({ connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} }) };
+test('MCP 导入页读取官方来源并按摘要提交所选条目', async () => {
+  const calls: any[] = [];
+  let resolveScan!: (value: any) => void;
+  const source = { kind: 'codex', path: '/home/u/.codex/config.toml', state: 'read', servers: [
+    { id: 'one', digest: 'digest-one', name: '文档服务', command: 'npx docs-mcp', disabled: false },
+    { id: 'two', digest: 'digest-two', name: '同名条目', command: 'node mcp.js', disabled: true, blocked: { kind: 'name-taken' } },
+  ] };
+  const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} };
+  const api = { call: (command: any) => {
+    calls.push(command);
+    if (command.method === 'scanImports') return new Promise(resolve => { resolveScan = resolve; });
+    if (command.method === 'importServers') return Promise.resolve([{ id: 'one', status: 'imported' }]);
+    return Promise.resolve(snapshot);
+  } };
   const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
-    { effects: true, setInterval() { return 1; }, clearInterval() {},
-      setTimeout(callback: () => void) { timers.set(++timerId, callback); return timerId; },
-      clearTimeout(id: number) { timers.delete(id); } });
-  // 预览按输入防抖：驱动一次定时器把待发请求真正发出去。
-  const tick = async () => { const pending = [...timers.values()]; timers.clear(); pending.forEach(callback => callback()); await flush(); };
-  h.render(); h.commitLayout(); await flush();
+    { effects: true, setInterval() { return 1; }, clearInterval() {} });
   h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
   h.render().find(n => n.props.id === 'integration-mcp-add-import')!.props.onClick();
-  h.render().find(n => n.props['aria-label'] === 'JSON 配置')!.props.onChange({ target: { value: '{}' } });
-  h.render(); h.commitLayout();
+  h.render(); h.commitLayout(); await flush();
+  assert.equal(calls.filter(item => item.method === 'scanImports').length, 1);
+  assert.ok(h.render().some(n => n.props.role === 'status' && n.props.children === '正在读取配置文件…'));
+  resolveScan([source]); await flush();
+  let tree = h.render();
+  assert.ok(tree.some(n => n.type === 'h3' && n.props.children === 'Codex'));
+  assert.ok(tree.some(n => [].concat(n.props.children).join('').includes('文档服务')));
+  assert.ok(tree.some(n => [].concat(n.props.children).join('').includes('同名条目')));
+  const boxes = tree.filter(n => n.type === 'input' && n.props.type === 'checkbox');
+  assert.equal(boxes[1]!.props.disabled, true, '官方拒绝的条目不能勾选');
+  boxes[0]!.props.onChange({ target: { checked: true } });
+  const submit = () => h.render().find(n => n.type === 'button' && n.props.children === '导入所选')!;
+  assert.equal(submit().props.disabled, false);
+  submit().props.onClick(); await flush();
+  const call = calls.find(item => item.method === 'importServers');
+  assert.deepEqual(structuredClone(call.input), { picks: [{ id: 'one', digest: 'digest-one' }] });
+  h.unmount();
+});
+
+test('MCP 导入扫描失败时显示错误，重新进入导入页可重试', async () => {
+  let attempts = 0;
+  const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} };
+  const api = { call: (command: any) => command.method === 'scanImports'
+    ? (++attempts === 1 ? Promise.reject(new Error('配置无法解析')) : Promise.resolve([]))
+    : Promise.resolve(snapshot) };
+  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
+    { effects: true, setInterval() { return 1; }, clearInterval() {} });
+  h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
   h.render().find(n => n.props.id === 'integration-mcp-add-import')!.props.onClick();
-  await tick();
-  assert.equal(previews[0]!.signal.aborted, false);
-  h.render().find(n => n.type === 'input' && n.props.type === 'file')!.props.onChange({ target: {
-    files: [{ name: 'ok.json', size: 1, text: () => new Promise(resolve => { resolveFile = resolve; }) }], value: '',
-  } });
-  previews[0]!.resolve([]); await flush();
-  const busy = () => h.render().find(n => n.type?.name === 'ModalFlow')!.props.detail.props.busy;
-  assert.equal(busy(), true, '文件读取仍在进行');
-  resolveFile('{"new":true}'); await flush();
-  h.render(); h.commitLayout(); await tick();
-  assert.equal(busy(), true, '新内容启动新预览');
-  previews[1]!.resolve([]); await flush();
-  assert.equal(busy(), false);
+  h.render(); h.commitLayout(); await flush();
+  assert.ok(h.render().some(n => n.props.role === 'alert' && String(n.props.children).includes('配置无法解析')));
+  h.render().find(n => n.props.id === 'integration-mcp-add-create')!.props.onClick();
+  h.render().find(n => n.props.id === 'integration-mcp-add-import')!.props.onClick();
+  h.render(); h.commitLayout(); await flush();
+  assert.equal(attempts, 2);
+  assert.equal(h.render().some(n => n.props.role === 'alert'), false);
   h.unmount();
 });
 
@@ -1270,7 +1250,7 @@ test('市场卡片显示安装与真实连接状态，删除记录后恢复操�
   assert.ok(sh.render().some(n => n.type === 'button' && n.props.children === '安装'));
   const candidate = { id: 'market-m', name: '服务', config: { transport: 'http', url: 'https://example.org/mcp' } };
   const mh = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], onClose() {} });
-  mh.seedState(0, 'catalog'); mh.seedState(17, [candidate]);
+  mh.seedState(0, 'catalog'); mh.seedState(10, [candidate]);
   for (const [state, label] of [['connected', '已连接'], ['connecting', '连接中'], ['error', '连接失败']]) {
     mh.seedPanelSnapshot(3, api, 'mcp', { connections: [{ id: 'm', name: '改名服务', transport: 'http', url: candidate.config.url, state }],
       sources: [], foreign: [], capabilities: {}, defaults: {} });
@@ -1818,15 +1798,15 @@ test('选择另一连接器市场候选时使用其配置，不被之前的创�
   const api = {}, h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} });
   h.seedPanelSnapshot(3, api, 'mcp', snapshot);
   h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
-  h.render().find(n => n.type === 'input' && n.props['aria-label'] === '连接名称')!.props.onChange({ target: { value: '原草稿' } });
+  h.render().find(n => n.type === 'input' && n.props['aria-label'] === '名称')!.props.onChange({ target: { value: '原草稿' } });
   h.render().find(n => n.type?.name === 'ModalFlow')!.props.detail.props.onClose();
   h.render().find(n => n.props?.role === 'tab' && n.props.children === '连接器市场')!.props.onClick();
-  h.seedState(17, [{ name: '新服务', description: '说明', config: { transport: 'http', url: 'https://example.org/new' } }]);
+  h.seedState(10, [{ name: '新服务', description: '说明', config: { transport: 'http', url: 'https://example.org/new' } }]);
   h.render().find(n => n.type === 'button' && n.props.children === '连接')!.props.onClick();
-  assert.equal(h.render().find(n => n.type === 'input' && n.props['aria-label'] === '连接名称')!.props.value, '新服务');
+  assert.equal(h.render().find(n => n.type === 'input' && n.props['aria-label'] === '名称')!.props.value, '新服务');
 });
 
-test('连接器市场添加单栏显示说明及凭据，必填校验和多目标绑定保留草稿隔离', async () => {
+test('连接器市场候选按官方字段预填环境变量并提交官方草稿，草稿按候选隔离', async () => {
   const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} }, calls: any[] = [];
   const api = { call: async (command: any) => {
     calls.push(command); if (command.method === 'save') throw new Error('拒绝写入'); return snapshot;
@@ -1834,55 +1814,62 @@ test('连接器市场添加单栏显示说明及凭据，必填校验和多目�
   const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} });
   h.seedPanelSnapshot(3, api, 'mcp', snapshot);
   h.render().find(n => n.props?.role === 'tab' && n.props.children === '连接器市场')!.props.onClick();
-  h.seedState(17, [{ name: '地图', description: '摘要', config: { transport: 'stdio', auth: 'none', command: 'npx',
-    env: { MAP_KEY: '', SEARCH_KEY: '', REGION: '' } }, metadata: { description: '完整说明', vendor: '地图平台',
-    credentialFields: [
-      { key: 'key', label: '地图 Key', required: true, secret: true, bindings: [{ target: 'env', name: 'MAP_KEY' }, { target: 'env', name: 'SEARCH_KEY' }] },
-      { key: 'region', label: '区域', required: false, secret: false, bindings: [{ target: 'env', name: 'REGION' }] },
-    ] } }]);
+  h.seedState(10, [{ name: '地图', description: '摘要', config: { transport: 'stdio', auth: 'none', command: 'npx',
+    env: { MAP_KEY: '', SEARCH_KEY: '', REGION: '' } }, metadata: { description: '完整说明', vendor: '地图平台' } }]);
   const add = () => h.render().find(n => n.type === 'button' && n.props.children === '连接')!.props.onClick();
   add();
   let tree = h.render();
   assert.ok(!tree.some(n => n.props?.className === 'integration-detail-nav'));
   assert.ok(tree.some(n => n.props?.className === 'integration-reading integration-description' && n.props.children === '完整说明'));
   assert.ok(tree.some(n => n.props?.['data-single'] === true));
+  assert.equal(h.render().find(n => n.type === 'input' && n.props['aria-label'] === '名称')!.props.value, '地图');
+  assert.equal(h.render().find(n => n.type === 'input' && n.props['aria-label'] === '启动命令')!.props.value, 'npx');
+  const values = () => h.render().filter(n => n.type === 'input' && n.props['aria-label'] === '值');
+  assert.deepEqual(values().map(n => n.props.value), ['', '', '']);
+  values()[0]!.props.onChange({ target: { value: 'test-key' } });
   const submit = () => h.render().find(n => n.props?.id === 'integration-mcp-edit-form')!.props.onSubmit({ preventDefault() {} });
   submit(); await flush();
-  assert.equal(calls.length, 0);
-  assert.ok(h.render().some(n => n.props?.role === 'alert' && String(n.props.children).includes('地图 Key')));
-  h.render().find(n => n.type === 'input' && n.props?.['aria-label'] === '地图 Key')!.props.onChange({ target: { value: 'test-key' } });
-  submit(); await flush();
-  assert.deepEqual(structuredClone(calls[0].input.env), { MAP_KEY: 'test-key', SEARCH_KEY: 'test-key' });
-  assert.equal('credentialValues' in calls[0].input, false);
+  const saved = calls.find(item => item.method === 'save');
+  assert.equal(saved.input.draft.name, '地图');
+  assert.deepEqual(structuredClone(saved.input.draft.env), [
+    { key: 'MAP_KEY', value: 'test-key', secret: false },
+    { key: 'SEARCH_KEY', value: '', secret: false },
+    { key: 'REGION', value: '', secret: false },
+  ]);
+  assert.ok(h.render().some(n => n.props?.role === 'alert' && String(n.props.children).includes('拒绝写入')));
   h.render().find(n => n.type?.name === 'ModalFlow')!.props.detail.props.onClose();
   add();
-  assert.equal(h.render().find(n => n.type === 'input' && n.props?.['aria-label'] === '地图 Key')!.props.value, 'test-key');
+  assert.equal(h.render().filter(n => n.type === 'input' && n.props['aria-label'] === '值')[0]!.props.value, 'test-key');
   h.render().find(n => n.type?.name === 'ModalFlow')!.props.detail.props.onClose();
   h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
   tree = h.render();
   assert.ok(tree.some(n => n.props?.className === 'integration-detail-nav'));
-  assert.ok(!tree.some(n => n.type === 'input' && n.props?.['aria-label'] === '地图 Key'));
+  assert.equal(tree.find(n => n.type === 'input' && n.props['aria-label'] === '名称')!.props.value, '');
 });
 
-test('连接器市场双请求头凭据不再显示重复单密钥，分别提交两个值', async () => {
+test('连接器市场候选的请求头行按官方字段提交，可逐行标记密钥', async () => {
   const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} }, calls: any[] = [];
   const api = { call: async (command: any) => { calls.push(command); throw new Error('拒绝写入'); } };
   const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} });
   h.seedPanelSnapshot(3, api, 'mcp', snapshot);
   h.render().find(n => n.props?.role === 'tab' && n.props.children === '连接器市场')!.props.onClick();
-  h.seedState(17, [{ name: '数据服务', description: '摘要', config: { transport: 'http', auth: 'api-key', keyHeader: 'X-Client-Secret',
-    url: 'https://example.org/mcp', headers: { 'X-Client-Id': '', 'X-Client-Secret': '' } }, metadata: { credentialFields: [
-      { key: 'id', label: 'Client ID', required: true, secret: false, bindings: [{ target: 'headers', name: 'X-Client-Id' }] },
-      { key: 'secret', label: 'Client Secret', required: true, secret: true, bindings: [{ target: 'headers', name: 'X-Client-Secret' }] },
-    ] } }]);
+  h.seedState(10, [{ name: '数据服务', description: '摘要', config: { transport: 'http', auth: 'api-key', keyHeader: 'X-Client-Secret',
+    url: 'https://example.org/mcp', headers: { 'X-Client-Id': '', 'X-Client-Secret': '' } } }]);
   h.render().find(n => n.type === 'button' && n.props.children === '连接')!.props.onClick();
   assert.ok(!h.render().some(n => n.type === 'input' && n.props?.['aria-label'] === '密钥（留空保留）'));
-  assert.equal(h.render().find(n => n.type === 'textarea' && n.props?.['aria-label'] === '请求头（JSON 对象）')!.props.value, '{}');
-  for (const [label, value] of [['Client ID', 'test-id'], ['Client Secret', 'test-secret']])
-    h.render().find(n => n.type === 'input' && n.props?.['aria-label'] === label)!.props.onChange({ target: { value } });
+  assert.ok(!h.render().some(n => n.type === 'textarea'));
+  const values = () => h.render().filter(n => n.type === 'input' && n.props['aria-label'] === '值');
+  assert.equal(values().length, 2);
+  values()[0]!.props.onChange({ target: { value: 'test-id' } });
+  values()[1]!.props.onChange({ target: { value: 'test-secret' } });
+  h.render().filter(n => n.type === 'input' && n.props.type === 'checkbox')[1]!.props.onChange({ target: { checked: true } });
   h.render().find(n => n.props?.id === 'integration-mcp-edit-form')!.props.onSubmit({ preventDefault() {} }); await flush();
-  assert.deepEqual(structuredClone(calls[0].input.headers), { 'X-Client-Id': 'test-id', 'X-Client-Secret': 'test-secret' });
-  assert.equal(calls[0].input.secret, '');
+  const saved = calls.find(item => item.method === 'save');
+  assert.deepEqual(structuredClone(saved.input.draft.headers), [
+    { key: 'X-Client-Id', value: 'test-id', secret: false },
+    { key: 'X-Client-Secret', value: 'test-secret', secret: true },
+  ]);
+  assert.equal(saved.input.draft.auth, 'token');
 });
 
 test('技能详情编辑、连接器详情授权与RSS阅读返回保留同一管理流程', async () => {
@@ -2365,32 +2352,22 @@ test('设置连续保存两次沿用上一次写入的 revision，不拿旧版�
   assert.deepEqual(revisions, [0, 5], '第二次保存要带上第一次回执里的 revision');
   h.unmount();
 });
-test('MCP 导入预览按输入合并，连续输入只发一次全文预览请求', async () => {
-  const timers = new Map<number, { callback: () => void; delay: number }>();
-  let timerId = 0;
-  const previews: string[] = [];
-  const api = { call: async (command: any) => command.method === 'previewImport'
-    ? (previews.push(command.input.text), [])
-    : { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} } };
-  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} }, {
-    effects: true, setInterval() { return 1; }, clearInterval() {},
-    setTimeout(callback: () => void, delay: number) { timers.set(++timerId, { callback, delay }); return timerId; },
-    clearTimeout(id: number) { timers.delete(id); },
-  });
+test('MCP 导入页只在进入时读取一次官方来源，重复点击当前页签不重复扫描', async () => {
+  let scans = 0;
+  const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} };
+  const api = { call: (command: any) => {
+    if (command.method === 'scanImports') { scans++; return Promise.resolve([]); }
+    return Promise.resolve(snapshot);
+  } };
+  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
+    { effects: true, setInterval() { return 1; }, clearInterval() {} });
   h.render(); h.commitLayout(); await flush();
   h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
   h.render().find(n => n.props.id === 'integration-mcp-add-import')!.props.onClick();
-  const text = () => h.render().find(n => n.props['aria-label'] === 'JSON 配置')!;
-  for (const value of ['{', '{"a"', '{"a":1', '{"a":1}', '{"a":1} ']) {
-    text().props.onChange({ target: { value } });
-    h.render(); h.commitLayout(); await flush();
-  }
-  assert.equal(previews.length, 0);
-  for (const timer of [...timers.values()]) timer.callback();
-  timers.clear();
-  await flush();
-  assert.equal(previews.length, 1);
-  assert.equal(previews[0], '{"a":1} ');
+  h.render(); h.commitLayout(); await flush();
+  h.render().find(n => n.props.id === 'integration-mcp-add-import')!.props.onClick();
+  h.render(); h.commitLayout(); await flush();
+  assert.equal(scans, 1);
   h.unmount();
 });
 test('MCP 编辑态连接被移除后不再显示可提交表单', async () => {
@@ -2410,28 +2387,102 @@ test('MCP 编辑态连接被移除后不再显示可提交表单', async () => {
   assert.equal(tree.some(n => n.type === 'button' && n.props.children === '保存配置'), false, '失效详情不再提供提交入口');
   assert.ok(tree.some(n => n.props?.role === 'status' && n.props.children === '连接已经移除，请返回列表。'));
 });
-test('MCP 连接超时字段保留字符串草稿，清空不变成 0 也不提交非法值', async () => {
+test('MCP 手动添加连接使用官方字段并提交官方草稿', async () => {
   const calls: any[] = [];
-  const api = { call: async (command: any) => { if (command.method === 'save') calls.push(command.input); return { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} }; } };
+  const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} };
+  const api = { call: async (command: any) => { calls.push(command); if (command.method === 'save') throw new Error('拒绝写入'); return snapshot; } };
   const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} }, { setInterval() { return 1; }, clearInterval() {} });
+  h.seedPanelSnapshot(3, api, 'mcp', snapshot);
+  h.render();
   h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
-  const timeout = () => h.render().find(n => n.props['aria-label'] === '连接超时（秒）')!;
+  const field = (label: string) => h.render().find(n => n.type === 'input' && n.props['aria-label'] === label)!;
+  assert.ok(!h.render().some(n => n.type === 'input' && n.props['aria-label'] === '连接超时（秒）'));
+  assert.ok(!h.render().some(n => n.type === 'textarea'));
+  assert.ok(!h.render().some(n => n.props['aria-label'] === '应用范围'));
+  field('名称').props.onChange({ target: { value: '文档' } });
+  field('URL').props.onChange({ target: { value: 'https://example.org/mcp' } });
+  h.render().find(n => n.props.label === '认证' && typeof n.props.onChange === 'function')!.props.onChange('token');
+  h.render().find(n => n.type === 'input' && n.props['aria-label'] === '令牌')!.props.onChange({ target: { value: 'secret-token' } });
+  h.render().find(n => n.type === 'button' && [].concat(n.props.children).join('').includes('添加请求头'))!.props.onClick();
+  h.render().filter(n => n.type === 'input' && n.props['aria-label'] === '名称')[1]!.props.onChange({ target: { value: 'X-Key' } });
+  h.render().find(n => n.type === 'input' && n.props['aria-label'] === '值')!.props.onChange({ target: { value: 'abc' } });
   const submit = () => h.render().find(n => n.props?.id === 'integration-mcp-edit-form')!.props.onSubmit({ preventDefault() {} });
-  timeout().props.onChange({ target: { value: '' } });
-  assert.equal(timeout().props.value, '', '清空后不显示 0');
   submit(); await flush();
-  assert.equal(calls.length, 0, '空字段不提交');
-  timeout().props.onChange({ target: { value: '0' } });
-  submit(); await flush();
-  assert.equal(calls.length, 0, '0 不提交');
-  timeout().props.onChange({ target: { value: '500' } });
-  submit(); await flush();
-  assert.equal(calls.length, 0, '超范围不提交');
-  assert.ok(h.render().some(n => n.props?.role === 'alert' && String(n.props.children).includes('1–300')));
-  timeout().props.onChange({ target: { value: '45' } });
-  submit(); await flush();
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].timeoutSeconds, 45);
+  const saved = calls.find(item => item.method === 'save');
+  assert.deepEqual(structuredClone(saved.input.draft), {
+    name: '文档', transport: 'streamable-http', url: 'https://example.org/mcp', headers: [{ key: 'X-Key', value: 'abc', secret: false }],
+    command: '', args: [], env: [], cwd: '', auth: 'token', token: 'secret-token', clientId: '', scope: '',
+  });
+  assert.ok(h.render().some(n => n.props?.role === 'alert' && String(n.props.children).includes('拒绝写入')));
+});
+
+test('官方连接器详情读取官方详情文档并显示账号与组件', async () => {
+  const calls: any[] = [];
+  let rendered = '';
+  const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {},
+    officialConnectors: [{ id: 'feishu', packageName: '@deepseek-ai/dsh-feishu', state: 'enabled', version: '0.3.0-rc.2',
+      title: '飞书', description: '飞书官方说明',
+      components: [{ id: 'feishu', moduleName: '@deepseek-ai/dsh-feishu', title: '飞书', description: '飞书组件说明', running: true }],
+      account: { phase: 'disconnected', title: '飞书账号', hint: '授权说明', status: '未连接',
+        detail: '账号详情', activation: { title: '连接飞书账号', body: '官方账号引导', connect: '连接飞书' },
+        connectOperation: 'sign-in', buttons: [{ label: '连接飞书', command: { kind: 'start', operation: 'sign-in' }, variant: 'primary' }] } }] };
+  const detail = { status: 'found', path: 'docs/DETAIL.zh.md', markdown: '![hero](preview.zh.svg)\n\n官方详情正文' };
+  const api = {
+    call: async (command: any) => {
+      calls.push(command);
+      return command.method === 'officialDetail' ? detail : snapshot;
+    },
+    renderMarkdown: (text: string) => { rendered = text; return text; },
+  };
+  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
+    { setInterval() { return 1; }, clearInterval() {}, effects: true });
+  h.seedPanelSnapshot(3, api, 'mcp', snapshot);
+  const button = h.render().find(n => n.type === 'button' && n.props?.title === '飞书');
+  assert.ok(button, '官方连接器名称渲染为可点击按钮');
+  button.props.onClick();
+  h.render();
+  h.commitLayout();
+  await flush();
+  const tree = h.render();
+  assert.equal(tree.find(n => n.type?.name === 'ModalFlow')!.props.detail.props.title, '飞书');
+  assert.ok(tree.some(n => n.props?.children === '飞书官方说明'));
+  assert.ok(calls.some(command => command.module === 'mcp' && command.method === 'officialDetail'
+    && command.input.packageName === '@deepseek-ai/dsh-feishu'));
+  assert.ok(rendered.includes('/api/plugin-manager/detail-file'));
+  assert.ok(rendered.includes('bundle=%40deepseek-ai%2Fdsh-feishu'));
+  assert.ok(tree.some(n => n.props?.children === '飞书组件说明'));
+  assert.ok(tree.some(n => n.props?.children === '账号详情'));
+  assert.ok(tree.some(n => n.props?.children === '授权说明'));
+  assert.ok(tree.some(n => n.type === 'button' && [].concat(n.props.children).join('').includes('连接飞书')));
+});
+
+test('MCP 本地命令表单按官方字段提交参数、环境变量与工作目录', async () => {
+  const calls: any[] = [];
+  const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {} };
+  const api = { call: async (command: any) => { calls.push(command); if (command.method === 'save') throw new Error('拒绝写入'); return snapshot; } };
+  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} }, { setInterval() { return 1; }, clearInterval() {} });
+  h.seedPanelSnapshot(3, api, 'mcp', snapshot);
+  h.render();
+  h.render().find(n => n.type === 'button' && n.props.children?.includes?.('添加连接'))!.props.onClick();
+  h.render().find(n => n.props.label === '连接方式' && typeof n.props.onChange === 'function')!.props.onChange('stdio');
+  const field = (label: string) => h.render().find(n => n.type === 'input' && n.props['aria-label'] === label)!;
+  field('名称').props.onChange({ target: { value: '本地' } });
+  field('启动命令').props.onChange({ target: { value: 'node' } });
+  field('工作目录（可选）').props.onChange({ target: { value: '/work' } });
+  h.render().find(n => n.type === 'button' && [].concat(n.props.children).join('').includes('添加参数'))!.props.onClick();
+  field('第 1 个参数').props.onChange({ target: { value: 'server.js' } });
+  h.render().find(n => n.type === 'button' && [].concat(n.props.children).join('').includes('添加环境变量'))!.props.onClick();
+  h.render().filter(n => n.type === 'input' && n.props['aria-label'] === '名称')[1]!.props.onChange({ target: { value: 'API_KEY' } });
+  h.render().find(n => n.type === 'input' && n.props['aria-label'] === '值')!.props.onChange({ target: { value: 'k' } });
+  h.render().filter(n => n.type === 'input' && n.props.type === 'checkbox').at(-1)!.props.onChange({ target: { checked: true } });
+  h.render().find(n => n.props?.id === 'integration-mcp-edit-form')!.props.onSubmit({ preventDefault() {} }); await flush();
+  const saved = calls.find(item => item.method === 'save');
+  assert.equal(saved.input.draft.transport, 'stdio');
+  assert.equal(saved.input.draft.command, 'node');
+  assert.equal(saved.input.draft.cwd, '/work');
+  assert.deepEqual(structuredClone(saved.input.draft.args), ['server.js']);
+  assert.deepEqual(structuredClone(saved.input.draft.env), [{ key: 'API_KEY', value: 'k', secret: true }]);
+  assert.ok(!h.render().some(n => n.type === 'input' && n.props['aria-label'] === 'URL'));
 });
 test('备份状态轮询在空闲时退到长间隔，恢复面板不再常驻轮询', async () => {
   const delays: number[] = [];

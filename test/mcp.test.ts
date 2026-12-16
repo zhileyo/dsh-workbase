@@ -1,526 +1,552 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
-import { McpManager, type McpBackend } from '../src/server/mcp.js';
-import type { Project } from '../src/shared/model.js';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { McpCleanupError } from '../src/server/mcp-host.js';
-import { redactMcpArgs, type McpConnection } from '../src/shared/mcp.js';
+import { getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot';
+import type { Context } from '@deepseek-ai/cordis';
+import { McpManager, type McpServices } from '../src/server/mcp.js';
+import type { JsonRecord } from '../src/server/mcp-form.js';
+import type { McpConnectionView, McpSnapshot } from '../src/shared/mcp.js';
 
-test('社区连接器是默认内置源，开关可持久化且初始化不连接', async () => {
-  let connects = 0;
-  const s = await setup({ connect: async () => { connects++; return { async dispose() {} }; } });
-  try {
-    const source = (await s.manager.snapshot()).sources.find(row => row.name === 'DSH 社区连接器')!;
-    assert.ok(source);
-    assert.equal(source.url, 'https://cdn.jsdelivr.net/gh/duhu2000/dsh-mcp-connector-registry@main/catalog.json');
-    assert.equal(source.builtin, true);
-    await s.manager.handle('sourceToggle', { id: source.id, enabled: false });
-    await s.manager.dispose();
-    const reloaded = new McpManager({ home: s.home, projects: () => [], backend: {} });
-    try { assert.equal((await reloaded.snapshot()).sources.find(row => row.id === source.id)?.enabled, false); }
-    finally { await reloaded.dispose(); }
-    assert.equal(connects, 0);
-  } finally { await s.close(); }
+type Row = { id: string; name: string; state: 'on' | 'off' | 'failed'; raw?: JsonRecord; inherited?: boolean; error?: string };
+
+function connectors(rows: Row[] = [], overrides: Partial<NonNullable<McpServices['connectors']>> = {}) {
+  const calls: { method: string; args: unknown[] }[] = [];
+  const port: NonNullable<McpServices['connectors']> = {
+    watchServers: async function* () {
+      yield { available: true as const, revision: 'r1', servers: rows.map(row => ({ inherited: false, ...row })) };
+    },
+    saveServer: async (draft, revision, id) => {
+      calls.push({ method: 'saveServer', args: [draft, revision, id] });
+      const saved: Row = { id: id ?? `mcp-server-${draft.name}`, name: draft.name, state: 'on', raw: { transport: draft.transport, url: draft.url } };
+      const index = rows.findIndex(row => row.id === saved.id || row.name === saved.name);
+      if (index === -1) rows.push(saved);
+      else rows[index] = saved;
+    },
+    removeServer: async (id, revision) => { calls.push({ method: 'removeServer', args: [id, revision] }); },
+    setServerEnabled: async (id, enabled, revision) => { calls.push({ method: 'setServerEnabled', args: [id, enabled, revision] }); },
+    ...overrides,
+  };
+  return { port, calls };
+}
+
+function connected(name: string) {
+  return { name, configured: true, status: { state: 'connected' } };
+}
+
+test('快照把官方自定义行映射成旧面板连接，继承行与仅管理器已知的项作为只读外来连接', async () => {
+  const { port } = connectors([
+    { id: 'mcp-server-docs', name: 'docs', state: 'on', raw: {
+      transport: 'stdio', command: 'npx', args: ['-y', 'docs-mcp'],
+      env: { DOCS_TOKEN: '${credential:MCP_DOCS_ENV_DOCS_TOKEN}' },
+    } },
+    { id: 'mcp-server-hosted', name: 'hosted', state: 'on', raw: { transport: 'http', url: 'https://example.org/mcp' }, inherited: true },
+  ]);
+  const snapshot = await new McpManager({ services: { connectors: port, manager: { list: () => [
+    connected('docs'),
+    { name: 'bundle-server', configured: true, status: { state: 'connected' } },
+  ] } } }).snapshot();
+  assert.equal(snapshot.connections.length, 1);
+  const docs = snapshot.connections[0]!;
+  assert.equal(docs.id, 'mcp-server-docs');
+  assert.equal(docs.name, 'docs');
+  assert.equal(docs.transport, 'stdio');
+  assert.equal(docs.command, 'npx');
+  assert.deepEqual(docs.args, ['-y', 'docs-mcp']);
+  assert.equal(docs.env['DOCS_TOKEN'], '${credential:MCP_DOCS_ENV_DOCS_TOKEN}');
+  assert.equal(docs.hasSecret, true);
+  assert.deepEqual(docs.credentialRefs, ['MCP_DOCS_ENV_DOCS_TOKEN']);
+  assert.equal(docs.auth, 'none');
+  assert.equal(docs.scope, 'global');
+  assert.deepEqual(docs.projectIds, []);
+  assert.equal(docs.state, 'connected');
+  assert.equal(docs.busy, false);
+  assert.deepEqual(docs.tools, []);
+  assert.deepEqual(snapshot.sources.map(source => source.id), ['wbmcps-community']);
+  assert.equal(snapshot.sources[0]?.builtin, true);
+  assert.deepEqual(snapshot.foreign, [
+    { name: 'hosted', source: '官方连接器', readonly: true },
+    { name: 'bundle-server', source: '官方连接器', readonly: true },
+  ]);
+  assert.equal(snapshot.capabilities.connection, true);
+  assert.equal(snapshot.capabilities.credentials, false);
+  assert.equal(snapshot.capabilities.oauth, false);
+  assert.equal(snapshot.capabilities.sessionIsolation, false);
+  assert.match(snapshot.capabilities.issue, /按会话隔离，连接器以全局作用域管理/);
+  assert.equal(snapshot.defaults.timeoutSeconds, 30);
 });
-test('已有相同社区地址升级为内置名称，保留来源身份和停用选择', async () => {
-  const home = await mkdtemp(path.join(tmpdir(), 'mcp-builtin-'));
-  const filename = path.join(home, 'workbase', 'mcp.json');
-  await mkdir(path.dirname(filename));
-  await writeFile(filename, JSON.stringify({ version: 1, connections: [], sources: [
-    { id: 'existing', name: '我的社区', url: 'https://cdn.jsdelivr.net/gh/duhu2000/dsh-mcp-connector-registry@main/catalog.json', enabled: false },
-    { id: 'custom', name: '自定义', url: 'https://example.org/catalog.json', enabled: true },
-  ] }));
-  const manager = new McpManager({ home, projects: () => [], backend: {} });
-  try {
-    const sources = (await manager.snapshot()).sources;
-    assert.equal(sources.length, 2);
-    assert.deepEqual(sources.find(row => row.id === 'existing'), {
-      id: 'existing', name: 'DSH 社区连接器',
-      url: 'https://cdn.jsdelivr.net/gh/duhu2000/dsh-mcp-connector-registry@main/catalog.json', enabled: false, builtin: true,
-    });
-    assert.equal(JSON.parse(await readFile(filename, 'utf8')).sources.find((row: any) => row.id === 'existing').name, 'DSH 社区连接器');
-    await assert.rejects(manager.handle('sourceRemove', { id: 'existing' }), /内置/);
-    await assert.rejects(manager.handle('sourceSave', { id: 'existing', name: '改名', url: 'https://example.org/other' }), /内置/);
-  } finally { await manager.dispose(); await rm(home, { recursive: true, force: true }); }
+
+test('HTTP 官方条目映射出 bearer 与 api-key 认证视图，引用保持占位而不泄露明文', async () => {
+  const { port } = connectors([
+    { id: 'b', name: 'bearer', state: 'on', raw: {
+      transport: 'http', url: 'https://example.org/bearer',
+      headers: { Authorization: 'Bearer ${credential:MCP_BEARER_TOKEN}', 'X-Trace': 'trace-value' },
+    } },
+    { id: 'k', name: 'keyed', state: 'on', raw: {
+      transport: 'http', url: 'https://example.org/keyed',
+      headers: { 'X-API-Key': '${credential:MCP_KEYED_HEADER_X_API_KEY}' },
+    } },
+    { id: 'o', name: 'oauth', state: 'on', raw: {
+      transport: 'http', url: 'https://example.org/oauth',
+      oauth: { clientId: 'cid', scope: 'read' },
+    } },
+  ]);
+  const snapshot = await new McpManager({ services: { connectors: port } }).snapshot();
+  const bearer = snapshot.connections.find(item => item.name === 'bearer')!;
+  assert.equal(bearer.auth, 'bearer');
+  assert.equal(bearer.headers['Authorization'], 'Bearer ${credential:MCP_BEARER_TOKEN}');
+  assert.equal(bearer.headers['X-Trace'], 'trace-value');
+  assert.equal(bearer.hasSecret, true);
+  const keyed = snapshot.connections.find(item => item.name === 'keyed')!;
+  assert.equal(keyed.auth, 'api-key');
+  assert.equal(keyed.keyHeader, 'X-API-Key');
+  const oauth = snapshot.connections.find(item => item.name === 'oauth')!;
+  assert.equal(oauth.auth, 'oauth');
+  assert.equal(oauth.oauthClientId, 'cid');
+  assert.equal(oauth.oauthScope, 'read');
+  assert.deepEqual(oauth.credentialRefs, []);
+  assert.equal(oauth.hasSecret, true);
 });
-const draft = { name: '本地服务', transport: 'http', url: 'https://example.org/mcp', enabled: true };
-for (const [keyHeader, secret] of [['X-New', ''], ['x-old', ''], ['X-New', 'synthetic-new']] as const) {
-  test(`A09 API Key 改名 ${keyHeader}，${secret ? '替换' : '保留'}凭据且保留其他请求头`, async () => {
-    const vault = new Map<string, string>();
-    const s = await setup({ credentials: {
-      set: async (key, value) => { vault.set(key, value); }, unset: async key => { vault.delete(key); },
-    } });
-    try {
-      const saved = await s.manager.handle('save', { ...draft, enabled: false, auth: 'api-key',
-        keyHeader: 'X-Old', secret: 'synthetic-old', headers: { 'X-Other': 'synthetic-other' } }) as McpConnection;
-      const edited = await s.manager.handle('save', { id: saved.id, keyHeader, secret }) as McpConnection;
-      assert.deepEqual(Object.keys(edited.headers).sort(), [keyHeader, 'X-Other'].sort());
-      const ref = edited.headers[keyHeader]!.match(/credential:([^}]+)/)![1]!;
-      assert.equal(vault.get(ref), secret || 'synthetic-old');
-      assert.equal(edited.headers['X-Other'], saved.headers['X-Other']);
-      if (!secret) assert.equal(vault.size, 2);
-    } finally { await s.close(); }
+
+test('官方状态映射为旧面板状态，异常原因与 OAuth 授权地址可见', async () => {
+  const rows: Row[] = [
+    { id: 'a', name: 'failed-load', state: 'on', raw: { transport: 'http', url: 'https://a.example' } },
+    { id: 'b', name: 'off', state: 'off', raw: { transport: 'http', url: 'https://b.example' } },
+    { id: 'c', name: 'unknown', state: 'on', raw: { transport: 'http', url: 'https://c.example' } },
+    { id: 'd', name: 'auth', state: 'on', raw: { transport: 'http', url: 'https://d.example', oauth: { clientId: 'x' } } },
+    { id: 'e', name: 'credentials', state: 'on', raw: { transport: 'http', url: 'https://e.example' } },
+    { id: 'f', name: 'connecting', state: 'on', raw: { transport: 'http', url: 'https://f.example' } },
+  ];
+  const snapshot = await new McpManager({ services: { connectors: connectors(rows).port, manager: { list: () => [
+    { name: 'failed-load', configured: true, status: { state: 'failed', reason: 'load' } },
+    { name: 'auth', configured: true, status: { state: 'waiting-authorization' }, authorization: { authorizationUrl: 'https://auth.example' } },
+    { name: 'credentials', configured: true, status: { state: 'waiting-credentials', lastError: '缺少令牌' } },
+    { name: 'connecting', configured: true, status: { state: 'reconnecting', lastError: '上一次失败' } },
+  ] } } }).snapshot();
+  const by = (name: string) => snapshot.connections.find(item => item.name === name)!;
+  assert.equal(by('failed-load').state, 'error');
+  assert.equal(by('failed-load').issue, '连接器加载失败');
+  assert.equal(by('off').state, 'disabled');
+  assert.equal(by('unknown').state, 'unknown');
+  assert.equal(by('auth').state, 'auth');
+  assert.equal(by('auth').authorizationUrl, 'https://auth.example');
+  assert.equal(by('credentials').state, 'error');
+  assert.equal(by('credentials').issue, '缺少令牌');
+  assert.equal(by('connecting').state, 'connecting');
+  assert.equal(by('connecting').busy, true);
+  assert.equal(by('connecting').issue, '上一次失败');
+});
+
+test('没有官方服务时快照与汇总降级为不可用而不抛错', async () => {
+  const manager = new McpManager({});
+  const snapshot = await manager.snapshot();
+  assert.deepEqual(snapshot.connections, []);
+  assert.deepEqual(snapshot.foreign, []);
+  assert.equal(snapshot.capabilities.connection, false);
+  assert.match(snapshot.capabilities.issue, /没有提供官方连接器管理服务/);
+  assert.match(snapshot.capabilities.issue, /没有提供官方 MCP 管理服务/);
+  assert.deepEqual(await manager.summary(), { count: 0, detail: '0 个配置', errors: 0 });
+});
+
+test('汇总按旧面板口径统计已连接数与异常数', async () => {
+  const rows: Row[] = [
+    { id: 'a', name: 'ok', state: 'on', raw: { transport: 'http', url: 'https://a.example' } },
+    { id: 'b', name: 'bad', state: 'on', raw: { transport: 'http', url: 'https://b.example' } },
+    { id: 'c', name: 'wait', state: 'on', raw: { transport: 'http', url: 'https://c.example' } },
+  ];
+  const manager = new McpManager({ services: { connectors: connectors(rows).port, manager: { list: () => [
+    connected('ok'),
+    { name: 'bad', configured: true, status: { state: 'failed', reason: 'gave-up' } },
+    { name: 'wait', configured: true, status: { state: 'waiting-credentials', lastError: '缺少令牌' } },
+  ] } } });
+  assert.deepEqual(await manager.summary(), { count: 1, detail: '3 个配置 · 2 个异常', errors: 2 });
+});
+
+test('保存把官方草稿原样交给官方连接器服务，并返回旧面板视图', async () => {
+  const { port, calls } = connectors();
+  const manager = new McpManager({ services: { connectors: port } });
+  const draft = {
+    name: 'docs', transport: 'streamable-http', url: 'https://example.org/mcp',
+    headers: [{ key: 'X-Trace', value: 'trace-value', secret: true }], args: [], env: [], command: '', cwd: '',
+    auth: 'token', token: 'token-value', clientId: '', scope: '',
+  };
+  const view = await manager.handle('save', { draft }) as McpConnectionView;
+  const [sent, revision, id] = calls[0]!.args as [Record<string, unknown>, string, string | undefined];
+  assert.equal(revision, 'r1');
+  assert.equal(id, undefined);
+  assert.deepEqual(sent, draft);
+  assert.equal(view.name, 'docs');
+});
+
+test('编辑已有行沿用既有凭据引用，并拒绝改名与过期 revision', async () => {
+  const raw: JsonRecord = {
+    transport: 'http', url: 'https://example.org/mcp',
+    headers: { Authorization: 'Bearer ${credential:MCP_DOCS_TOKEN}', 'X-Key': '${credential:MCP_DOCS_HEADER_X_KEY}' },
+  };
+  const { port, calls } = connectors([{ id: 's1', name: 'docs', state: 'on', raw }]);
+  const manager = new McpManager({ services: { connectors: port } });
+  const current = (await manager.snapshot()).connections[0]!;
+  await manager.handle('save', { id: 's1', revision: current.revision, draft: current.draft });
+  const [draft, , id] = calls[0]!.args as [Record<string, unknown>, string, string | undefined];
+  assert.equal(id, 's1');
+  assert.equal(draft['token'], '');
+  assert.equal(draft['tokenRef'], 'MCP_DOCS_TOKEN');
+  assert.deepEqual(draft['headers'], [{ key: 'X-Key', value: '', secret: true, ref: 'MCP_DOCS_HEADER_X_KEY' }]);
+  await assert.rejects(manager.handle('save', { id: 's1', revision: current.revision, draft: { ...current.draft, name: 'other' } }),
+    /官方连接器不支持重命名/);
+  await assert.rejects(manager.handle('save', { id: 's1', revision: current.revision + 1, draft: current.draft }),
+    /配置已更新，请重新读取后保存/);
+  assert.equal(calls.length, 1);
+});
+
+test('草稿校验拦截非法名称、缺少令牌、非法地址与重名', async () => {
+  const { port, calls } = connectors([{ id: 's1', name: 'docs', state: 'on', raw: { transport: 'http', url: 'https://example.org' } }]);
+  const manager = new McpManager({ services: { connectors: port } });
+  const base = {
+    name: 'new', transport: 'streamable-http', url: 'https://example.org', headers: [], args: [], env: [],
+    command: '', cwd: '', auth: 'none', token: '', clientId: '', scope: '',
+  };
+  await assert.rejects(manager.handle('save', { draft: { ...base, auth: 'token' } }),
+    /连接器无法保存：请填写令牌/);
+  await assert.rejects(manager.handle('save', { draft: { ...base, url: 'ftp://x' } }),
+    /连接器无法保存：请输入合法的 HTTP\/HTTPS 地址/);
+  await assert.rejects(manager.handle('save', { draft: { ...base, name: 'docs' } }),
+    /连接器无法保存：名称与已有连接器冲突/);
+  await assert.rejects(manager.handle('save', { draft: { ...base, name: 'bad name' } }),
+    /连接器无法保存：名称只能包含/);
+  assert.equal(calls.length, 0);
+});
+
+test('OAuth 字段与密钥行原样保存，使用认证时拒绝额外 Authorization 行', async () => {
+  const { port, calls } = connectors();
+  const manager = new McpManager({ services: { connectors: port } });
+  const draft = {
+    name: 'oauth', transport: 'streamable-http', url: 'https://example.org/oauth',
+    headers: [{ key: 'X-Other', value: 'v', secret: true }], args: [], env: [], command: '', cwd: '',
+    auth: 'oauth', token: '', clientId: 'cid', scope: 'read',
+  };
+  await manager.handle('save', { draft });
+  const oauthDraft = calls[0]!.args[0] as Record<string, unknown>;
+  assert.equal(oauthDraft['auth'], 'oauth');
+  assert.equal(oauthDraft['clientId'], 'cid');
+  assert.equal(oauthDraft['scope'], 'read');
+  assert.deepEqual(oauthDraft['headers'], [{ key: 'X-Other', value: 'v', secret: true }]);
+  await assert.rejects(manager.handle('save', { draft: { ...draft, name: 'oauth-two', auth: 'token', token: 'x',
+    headers: [{ key: 'Authorization', value: 'Bearer x', secret: true }] } }),
+  /连接器无法保存：使用认证时不能再添加 Authorization 请求头/);
+  await assert.rejects(manager.handle('save', { draft: { ...draft, name: 'keyed', auth: 'none',
+    headers: [{ key: '__jsExpr', value: 'v', secret: false }] } }),
+  /连接器无法保存：请求头或环境变量名不能使用保留键/);
+});
+
+test('官方拒绝与配置冲突转换为可读错误', async () => {
+  const draft = {
+    name: 'docs', transport: 'streamable-http', url: 'https://example.org', headers: [], args: [], env: [],
+    command: '', cwd: '', auth: 'none', token: '', clientId: '', scope: '',
+  };
+  const conflict = new McpManager({ services: { connectors: connectors([], {
+    saveServer: async () => { throw Object.assign(new Error('changed'), { code: 'connectors/conflict' }); },
+  }).port } });
+  await assert.rejects(conflict.handle('save', { draft }),
+    /连接器配置已变化，请刷新后重试/);
+  const refused = new McpManager({ services: { connectors: connectors([], {
+    saveServer: async () => { throw Object.assign(new Error('custom MCP servers need configEditor'), { code: 'connectors/refused' }); },
+  }).port } });
+  await assert.rejects(refused.handle('save', { draft }),
+    /官方连接器管理服务不可用/);
+  const problem = new McpManager({ services: { connectors: connectors([], {
+    saveServer: async () => { throw Object.assign(new Error('the server cannot be saved: name-invalid, url-invalid'), { code: 'connectors/refused' }); },
+  }).port } });
+  await assert.rejects(problem.handle('save', { draft }),
+    /连接器无法保存：名称只能包含/);
+});
+
+test('启停与移除直接调用官方服务并返回旧契约结果', async () => {
+  const row: Row = { id: 's1', name: 'docs', state: 'on', raw: { transport: 'http', url: 'https://example.org' } };
+  const { port, calls } = connectors([row]);
+  const manager = new McpManager({ services: { connectors: port, manager: { list: () => [connected('docs')] } } });
+  const view = await manager.handle('toggle', { id: 's1', enabled: false }) as McpConnectionView;
+  assert.deepEqual(calls[0], { method: 'setServerEnabled', args: ['s1', false, 'r1'] });
+  assert.equal(view.id, 's1');
+  assert.deepEqual(await manager.handle('remove', { id: 's1' }), { removed: true, credentialCleanupPending: 0 });
+  assert.deepEqual(calls[1], { method: 'removeServer', args: ['s1', 'r1'] });
+  const inherited = connectors([{ ...row, inherited: true }]).port;
+  await assert.rejects(new McpManager({ services: { connectors: inherited } }).handle('remove', { id: 's1' }),
+    /由官方套装提供/);
+});
+
+test('导出沿用旧格式并隐藏请求头、环境变量与敏感参数', async () => {
+  const { port } = connectors([{ id: 's1', name: 'docs', state: 'on', raw: {
+    transport: 'stdio', command: 'npx', args: ['--token', 'secret-value', 'docs-mcp'],
+  } }]);
+  const exported = await new McpManager({ services: { connectors: port } }).handle('export', { id: 's1' }) as { filename: string; content: string };
+  assert.equal(exported.filename, 'mcp.json');
+  const parsed = JSON.parse(exported.content) as { mcpServers: { docs: Record<string, unknown> } };
+  assert.deepEqual(parsed.mcpServers.docs['headers'], {});
+  assert.deepEqual(parsed.mcpServers.docs['env'], {});
+  assert.deepEqual(parsed.mcpServers.docs['args'], ['[redacted]', '[redacted]', '[redacted]']);
+});
+
+test('OAuth 授权、取消、刷新与重连都映射到官方 MCP 管理器', async () => {
+  const calls: unknown[] = [];
+  const port = connectors([{ id: 's1', name: 'docs', state: 'on', raw: {
+    transport: 'http', url: 'https://example.org', oauth: { clientId: 'cid' },
+  } }]).port;
+  const manager = new McpManager({ services: { connectors: port, manager: {
+    list: () => [{ name: 'docs', configured: true, status: { state: 'waiting-authorization' }, authorization: { id: 'a1', authorizationUrl: 'https://auth.example' } }],
+    startAuthorization: async (name) => { calls.push(['start', name]); return { id: 'a2', authorizationUrl: 'https://auth.example/2' }; },
+    cancelAuthorization: async (name, id) => { calls.push(['cancel', name, id]); },
+    restart: async (name) => { calls.push(['restart', name]); },
+    signOut: async (name) => { calls.push(['signOut', name]); },
+  } } });
+  assert.deepEqual(await manager.handle('oauth', { id: 's1' }), { authorizationUrl: 'https://auth.example/2', pending: true });
+  assert.deepEqual(await manager.handle('cancelOAuth', { id: 's1' }), { cancelled: true, configurationRetained: true });
+  assert.deepEqual(await manager.handle('refreshToken', { id: 's1' }), { queued: true });
+  assert.deepEqual(await manager.handle('reconnect', { id: 's1' }), { queued: true });
+  assert.deepEqual(calls, [
+    ['start', 'docs'], ['cancel', 'docs', 'a1'], ['restart', 'docs'], ['restart', 'docs'],
+  ]);
+});
+
+test('清除凭据逐个 unset 官方凭据引用，OAuth 同时退出授权', async () => {
+  const unset: string[] = [];
+  const port = connectors([{ id: 's1', name: 'docs', state: 'on', raw: {
+    transport: 'http', url: 'https://example.org',
+    headers: { 'X-Key': '${credential:MCP_DOCS_HEADER_X_KEY}' }, oauth: { clientId: 'cid' },
+  } }]).port;
+  const manager = new McpManager({ services: { connectors: port, credentials: { unset: async ref => { unset.push(ref); } }, manager: {
+    list: () => [{ name: 'docs', configured: true, status: { state: 'connected' } }],
+    signOut: async () => {},
+  } } });
+  assert.deepEqual(await manager.handle('clearCredentials', { id: 's1' }), { cleared: true });
+  assert.deepEqual(unset, ['MCP_DOCS_HEADER_X_KEY']);
+  const failing = new McpManager({ services: { connectors: port, credentials: { unset: async () => { throw new Error('locked'); } } } });
+  await assert.rejects(failing.handle('clearCredentials', { id: 's1' }), /凭据未能全部清除（已清除 0 项，共 2 项）/);
+});
+
+test('工具级开关明确提示不可用，市场来源仍可本地新增与启停', async () => {
+  const manager = new McpManager({});
+  const port = connectors([{ id: 's1', name: 'docs', state: 'on', raw: { transport: 'http', url: 'https://example.org' } }]).port;
+  await assert.rejects(new McpManager({ services: { connectors: port } }).handle('tool', { id: 's1', name: 'search', enabled: false }),
+    /官方连接器不提供工具级开关/);
+  const saved = await manager.handle('sourceSave', { name: '内部源', url: 'https://example.org/catalog.json', enabled: true }) as { id: string };
+  assert.match(saved.id, /^wbmcps-/);
+  assert.equal((await manager.snapshot()).sources.length, 2);
+  await manager.handle('sourceToggle', { id: saved.id, enabled: false });
+  assert.equal((await manager.snapshot()).sources.find(item => item.id === saved.id)?.enabled, false);
+  await manager.handle('sourceRemove', { id: saved.id });
+  assert.equal((await manager.snapshot()).sources.length, 1);
+});
+
+test('导入扫描与导入直接对接官方结果', async () => {
+  const sources = [{ kind: 'codex' as const, path: 'C:/codex.toml', state: 'read' as const, servers: [
+    { id: 'codex:docs', digest: 'd1', name: 'docs', command: 'npx docs-mcp', disabled: false },
+  ] }];
+  const outcomes = [{ id: 'codex:docs', status: 'imported' as const }];
+  const { port, calls } = connectors([], {
+    scanImports: async () => { calls.push({ method: 'scanImports', args: [] }); return sources; },
+    importServers: async picks => { calls.push({ method: 'importServers', args: [picks] }); return outcomes; },
   });
-}
-test('A09 目标认证头冲突拒绝保存且不改写原配置或凭据', async () => {
-  const vault = new Map<string, string>();
-  const s = await setup({ credentials: {
-    set: async (key, value) => { vault.set(key, value); }, unset: async key => { vault.delete(key); },
-  } });
-  try {
-    const saved = await s.manager.handle('save', { ...draft, enabled: false, auth: 'api-key',
-      keyHeader: 'X-Old', secret: 'synthetic-old', headers: { 'x-new': 'synthetic-other' } }) as McpConnection;
-    const before = await readFile(path.join(s.home, 'workbase/mcp.json'), 'utf8');
-    await assert.rejects(s.manager.handle('save', { id: saved.id, keyHeader: 'X-New', secret: '' }), /冲突/);
-    assert.equal(await readFile(path.join(s.home, 'workbase/mcp.json'), 'utf8'), before);
-    assert.equal(vault.size, 2);
-  } finally { await s.close(); }
+  const manager = new McpManager({ services: { connectors: port } });
+  assert.deepEqual(await manager.handle('scanImports'), sources);
+  assert.deepEqual(await manager.handle('importServers', { picks: [{ id: 'codex:docs', digest: 'd1' }] }), outcomes);
+  assert.deepEqual(calls.map(call => call.method), ['scanImports', 'importServers']);
+  const bare = new McpManager({ services: { connectors: connectors().port } });
+  await assert.rejects(bare.handle('scanImports'), /没有提供官方连接器导入服务/);
+  await assert.rejects(bare.handle('importServers', { picks: [] }), /没有提供官方连接器导入服务/);
 });
-test('A09 改名并替换密钥时凭据写失败，原认证头、配置和凭据保持不变', async () => {
-  const vault = new Map<string, string>();
-  let fail = false;
-  const s = await setup({ credentials: {
-    set: async (key, value) => { if (fail) throw new Error('synthetic failure'); vault.set(key, value); },
-    unset: async key => { vault.delete(key); },
-  } });
-  try {
-    const saved = await s.manager.handle('save', { ...draft, enabled: false, auth: 'api-key',
-      keyHeader: 'X-Old', secret: 'synthetic-old' }) as McpConnection;
-    const before = await readFile(path.join(s.home, 'workbase/mcp.json'), 'utf8');
-    fail = true;
-    await assert.rejects(s.manager.handle('save', { id: saved.id, keyHeader: 'X-New', secret: 'synthetic-new' }), /原配置保留/);
-    assert.equal(await readFile(path.join(s.home, 'workbase/mcp.json'), 'utf8'), before);
-    assert.deepEqual([...vault.values()], ['synthetic-old']);
-  } finally { await s.close(); }
+
+test('官方连接器目录缺少条目时按当前宿主版本安装，已安装条目走启停', async () => {
+  const calls: { spec: string; options: unknown }[] = [];
+  const enabled: [string, boolean][] = [];
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async options => (options?.names === undefined || options.names.includes('@deepseek-ai/dsh-wecom'))
+      ? [{ name: '@deepseek-ai/dsh-wecom', installed: true, enabled: false,
+        meta: { title: { en: 'WeCom', zh: '企业微信' }, description: { en: 'WeCom description', zh: '企业微信官方说明' } } }] : [],
+    installBundle: async (spec, options) => { calls.push({ spec, options }); return { application: 'applied' }; },
+    setBundleEnabled: async (name, value) => { enabled.push([name, value]); return { application: 'restart-required' }; },
+  };
+  const manager = new McpManager({ services: { plugins } });
+  const snapshot = await manager.snapshot();
+  const feishu = snapshot.officialConnectors.find(item => item.id === 'feishu')!;
+  assert.equal(feishu.state, 'missing');
+  assert.equal(feishu.installSpec, `@deepseek-ai/dsh-feishu@${getDshRuntimeVersion()}`);
+  assert.equal(snapshot.officialConnectors.find(item => item.id === 'wecom')?.state, 'installed');
+  assert.deepEqual(snapshot.officialConnectors.find(item => item.id === 'wecom')?.title, { en: 'WeCom', zh: '企业微信' });
+  assert.deepEqual(snapshot.officialConnectors.find(item => item.id === 'wecom')?.description, { en: 'WeCom description', zh: '企业微信官方说明' });
+  assert.deepEqual(await manager.handle('officialInstall', { packageName: '@deepseek-ai/dsh-feishu' }), { restartRequired: false });
+  assert.deepEqual(calls, [{ spec: `@deepseek-ai/dsh-feishu@${getDshRuntimeVersion()}`, options: {
+    enabled: true, saveExact: true, expected: { name: '@deepseek-ai/dsh-feishu', version: getDshRuntimeVersion() },
+  } }]);
+  assert.deepEqual(await manager.handle('officialInstall', { packageName: '@deepseek-ai/dsh-wecom' }), { restartRequired: true });
+  assert.deepEqual(enabled, [['@deepseek-ai/dsh-wecom', true]]);
 });
-for (const auth of ['none', 'api-key'] as const) test(`A10 ${auth} HTTP 导出往返保留显式 transport 和旧 command`, async () => {
-  const s = await setup(), target = await setup();
-  try {
-    const old = await s.manager.handle('save', { name: 'roundtrip', transport: 'stdio',
-      command: 'synthetic-local', args: ['--port', '8080'], enabled: false }) as McpConnection;
-    const saved = await s.manager.handle('save', { id: old.id, transport: 'http', url: draft.url, auth }) as McpConnection;
-    const exported = await s.manager.handle('export', saved) as { content: string };
-    const preview = await target.manager.handle('previewImport', { text: exported.content }) as { config: McpConnection }[];
-    assert.equal(preview[0]!.config.transport, 'http');
-    assert.deepEqual(await target.manager.handle('import', { text: exported.content, names: ['roundtrip'] }),
-      { added: 1, skipped: 0, failed: [] });
-    assert.equal((await target.manager.snapshot()).connections[0]!.transport, 'http');
-    await assert.rejects(target.manager.handle('previewImport', { text: JSON.stringify({
-      mcpServers: { invalid: { transport: 'invalid', command: 'synthetic-local' } },
-    }) }));
-  } finally { await s.close(); await target.close(); }
+
+test('官方连接器安装遇到构建脚本审批时先返回待批准项，确认后带批准列表重试', async () => {
+  const seen: unknown[] = [];
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [],
+    installBundle: async (spec, options) => {
+      seen.push([spec, options]);
+      return options?.approvedBuilds?.length
+        ? { application: 'applied' }
+        : { application: 'failed', packageResult: { kind: 'build-blocked' }, pendingBuilds: ['@larksuite/cli'] };
+    },
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const manager = new McpManager({ services: { plugins } });
+  assert.deepEqual(await manager.handle('officialInstall', { packageName: '@deepseek-ai/dsh-feishu' }),
+    { restartRequired: false, pendingBuilds: ['@larksuite/cli'] });
+  assert.deepEqual(await manager.handle('officialInstall', {
+    packageName: '@deepseek-ai/dsh-feishu', approvedBuilds: ['@larksuite/cli'],
+  }), { restartRequired: false });
+  assert.deepEqual((seen[1] as [string, { approvedBuilds?: string[] }])[1].approvedBuilds, ['@larksuite/cli']);
 });
-async function setup(backend?: McpBackend, projects: () => readonly Project[] = () => []) {
-  const home = await mkdtemp(path.join(tmpdir(), 'workbase-mcp-'));
-  const manager = new McpManager({ home, projects, backend });
-  return { manager, home, close: async () => { await manager.dispose(); await rm(home, { recursive: true, force: true }); } };
-}
-test('缺少官方客户端仅保存配置，不假报已连接；身份和安装时间稳定', async () => {
-  const s = await setup();
-  try {
-    const saved = await s.manager.handle('save', draft) as { id: string; prefix: string; installedAt: number };
-    const edited = await s.manager.handle('save', { ...draft, id: saved.id, name: '改名' }) as typeof saved;
-    assert.equal(edited.prefix, saved.prefix);
-    assert.equal(edited.installedAt, saved.installedAt);
-    assert.equal((await s.manager.summary()).count, 0);
-    assert.equal((await s.manager.snapshot()).connections[0]?.state, 'unavailable');
-    await assert.rejects(s.manager.handle('reconnect', { id: saved.id }), /官方/);
-  } finally { await s.close(); }
+
+test('连接器服务超时、取消与服务错误都转为快照提示', async () => {
+  const hanging: NonNullable<McpServices['connectors']> = { ...connectors().port, watchServers: async function* (_signal: AbortSignal) { await new Promise(() => {}); } };
+  const timed = new McpManager({ services: { connectors: hanging } });
+  const aborted = new AbortController();
+  setTimeout(() => aborted.abort(), 10);
+  await assert.rejects(timed.handle('save', { name: 'docs', transport: 'http', url: 'https://example.org' }, aborted.signal), /请求已取消/);
+  const erroring = new McpManager({ services: { connectors: { ...connectors().port, watchServers: () => ({
+    [Symbol.asyncIterator]: () => ({ next: async () => { throw new Error('服务错误'); } }),
+  }) } as NonNullable<McpServices['connectors']> } });
+  const snapshot = await erroring.snapshot();
+  assert.equal(snapshot.capabilities.connection, false);
+  assert.match(snapshot.capabilities.issue, /服务错误/);
+  const unavailable = await new McpManager({ services: { connectors: { ...connectors().port, watchServers: async function* () {
+    yield { available: false as const };
+  } } } }).snapshot();
+  assert.equal(unavailable.capabilities.connection, false);
+  assert.match(unavailable.capabilities.issue, /没有配置编辑器/);
 });
-test('损坏配置不会因未观察 ready 拒绝终止宿主，snapshot 保留读取失败', async () => {
-  const home = await mkdtemp(path.join(tmpdir(), 'mcp-invalid-'));
-  try {
-    await promisify(execFile)(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', `
-      import { mkdir, writeFile } from 'node:fs/promises';
-      import { McpManager } from './src/server/mcp.ts';
-      await mkdir(${JSON.stringify(path.join(home, 'workbase'))}, { recursive: true });
-      await writeFile(${JSON.stringify(path.join(home, 'workbase', 'mcp.json'))}, '{invalid');
-      const manager = new McpManager({ home: ${JSON.stringify(home)}, projects: () => [], backend: {} });
-      await new Promise(resolve => setTimeout(resolve, 50));
-      try { await manager.snapshot(); process.exitCode = 2; }
-      catch (error) { if (!error.message.includes('配置读取失败')) process.exitCode = 3; }
-      await manager.dispose();
-    `], { cwd: path.resolve(new URL('..', import.meta.url).pathname), timeout: 5000 });
-  } finally { await rm(home, { recursive: true, force: true }); }
+
+test('请求取消与卸载后的操作不进入队列', async () => {
+  const manager = new McpManager({ services: { connectors: connectors().port } });
+  const aborted = new AbortController();
+  aborted.abort();
+  await assert.rejects(manager.handle('save', { name: 'docs', transport: 'http', url: 'https://example.org' }, aborted.signal));
+  await manager.dispose();
+  await assert.rejects(manager.handle('save', { name: 'docs', transport: 'http', url: 'https://example.org' }), /连接器模块已卸载/);
+  const snapshot = await manager.snapshot() as McpSnapshot;
+  assert.deepEqual(snapshot.connections, []);
 });
-test('项目范围在声明与调用时实时检查，工具开关跨重连保留，停用后拒绝调用', async () => {
-  let project = { projectId: 'p1', workspaceId: 'workspace', sessionIds: ['session'], available: true, archived: false } as unknown as Project;
-  let allowed!: (identity: string | undefined, name: string) => boolean;
-  let starts = 0, stops = 0;
-  const s = await setup({ connect: async (_record, publish, _signal, permission) => {
-    starts++; allowed = permission;
-    publish({ state: 'connected', tools: [{ name: 'lookup', description: '查询', inputSchema: {} }] });
-    return { dispose: async () => { stops++; } };
-  } }, () => [project]);
-  try {
-    const saved = await s.manager.handle('save', { ...draft, scope: 'project', projectIds: ['p1'] }) as { id: string };
-    await s.manager.settle();
-    assert.equal(allowed('session', 'lookup'), true);
-    assert.equal(allowed('workspace', 'lookup'), true);
-    assert.equal(allowed('other', 'lookup'), false);
-    assert.equal(allowed(undefined, 'lookup'), false);
-    project = { ...project, archived: true }; assert.equal(allowed('session', 'lookup'), false);
-    project = { ...project, archived: false };
-    await s.manager.handle('tool', { id: saved.id, name: 'lookup', enabled: false });
-    assert.equal(allowed('session', 'lookup'), false);
-    await s.manager.handle('reconnect', saved); await s.manager.settle();
-    assert.equal(starts, 2); assert.equal(stops, 1);
-    assert.equal(allowed('session', 'lookup'), false);
-    assert.equal((await s.manager.snapshot()).connections[0]!.tools[0]!.enabled, false);
-    await s.manager.handle('tool', { id: saved.id, name: 'lookup', enabled: true });
-    assert.equal(allowed('session', 'lookup'), true);
-    await s.manager.handle('toggle', { id: saved.id, enabled: false });
-    assert.equal(allowed('session', 'lookup'), false); assert.equal(stops, 2);
-  } finally { await s.close(); }
+
+test('官方连接器按官方账号状态给出连接引导，并转发起官方连接操作', async () => {
+  const started: [string, string][] = [];
+  let operation: { id: string; authorizationUrl?: string } | undefined;
+  let changed: (() => void) | undefined;
+  const wake = () => { const resume = changed; changed = undefined; resume?.(); };
+  const activation = {
+    title: '连接飞书账号', body: '飞书插件已开启。连接你的飞书账号后，就可以在对话中使用它。', connect: '连接飞书',
+  };
+  const accounts: NonNullable<McpServices['accounts']> = {
+    watch: async function* () {
+      for (;;) {
+        yield { accounts: [{
+          key: 'feishu-account', packageName: '@deepseek-ai/dsh-feishu',
+          copy: { activation }, display: { phase: 'disconnected', connect: { operation: 'link-app' } },
+          ...(operation ? { operation } : {}),
+        }] };
+        await new Promise<void>(resolve => { changed = resolve; });
+      }
+    },
+    start: async (key, method) => {
+      started.push([key, method]);
+      operation = { id: 'op-1', authorizationUrl: 'https://example.org/authorize' };
+      wake();
+      return 'op-1';
+    },
+  };
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [{ name: '@deepseek-ai/dsh-feishu', installed: true, enabled: true }],
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const manager = new McpManager({ services: { plugins, accounts } });
+  const account = await manager.handle('officialAccount', { packageName: '@deepseek-ai/dsh-feishu' }) as {
+    phase?: string; connectOperation?: string; activation?: { title?: string };
+  };
+  assert.equal(account.phase, 'disconnected');
+  assert.equal(account.connectOperation, 'link-app');
+  assert.equal(account.activation?.title, '连接飞书账号');
+  const snapshot = await manager.snapshot();
+  assert.equal(snapshot.officialConnectors.find(item => item.id === 'feishu')?.account?.phase, 'disconnected');
+  assert.deepEqual(await manager.handle('officialConnect', { packageName: '@deepseek-ai/dsh-feishu' }),
+    { authorizationUrl: 'https://example.org/authorize' });
+  assert.deepEqual(started, [['feishu-account', 'link-app']]);
+  await manager.dispose();
 });
-test('替换配置前旧连接清理失败，保留旧配置，不写新凭据，并阻断后续重连', async () => {
-  const vault = new Map<string, string>(); let fail = true;
-  const s = await setup({ credentials: {
-    set: async (key, value) => { vault.set(key, value); }, unset: async key => { vault.delete(key); },
-  }, connect: async (_record, publish) => {
-    publish({ state: 'connected' });
-    return { dispose: async () => { if (fail) { fail = false; throw new Error('cleanup'); } } };
-  } });
-  try {
-    const saved = await s.manager.handle('save', draft) as { id: string };
-    await s.manager.settle();
-    await assert.rejects(s.manager.handle('save', { ...draft, id: saved.id, auth: 'bearer', secret: 'committed-secret' }), /清理未确认/);
-    assert.equal(vault.size, 0);
-    const record = (await s.manager.snapshot()).connections[0]!;
-    assert.equal(record.auth, 'none'); assert.equal(record.state, 'error');
-    assert.ok(!(await readFile(path.join(s.home, 'workbase', 'mcp.json'), 'utf8')).includes('committed-secret'));
-    await assert.rejects(s.manager.handle('reconnect', { id: saved.id }), /清理未确认/);
-  } finally { await assert.rejects(s.manager.dispose(), /清理/); await rm(s.home, { recursive: true, force: true }); }
+
+test('官方连接器详情读取官方文档并带出官方组件', async () => {
+  const seen: [string, string][] = [];
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [{
+      name: '@deepseek-ai/dsh-feishu', installed: true, enabled: true,
+      rows: [{
+        rowId: 'feishu', moduleName: '@deepseek-ai/dsh-feishu', entryId: 'feishu',
+        meta: {
+          title: { zh: '飞书', en: 'Feishu' },
+          description: { zh: '飞书组件说明', en: 'Feishu component' },
+        },
+      }],
+    }],
+    readBundleDetail: async (name, language) => {
+      seen.push([name, language]);
+      return { status: 'found', path: 'docs/DETAIL.zh.md', markdown: '![预览](preview.zh.svg)\n\n正文' };
+    },
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const manager = new McpManager({ services: { plugins } });
+  const snapshot = await manager.snapshot();
+  assert.deepEqual(snapshot.officialConnectors.find(item => item.id === 'feishu')?.components, [{
+    id: 'feishu', moduleName: '@deepseek-ai/dsh-feishu', running: true,
+    title: { zh: '飞书', en: 'Feishu' },
+    description: { zh: '飞书组件说明', en: 'Feishu component' },
+  }]);
+  assert.deepEqual(await manager.handle('officialDetail', {
+    packageName: '@deepseek-ai/dsh-feishu', language: 'zh-CN',
+  }), { status: 'found', path: 'docs/DETAIL.zh.md', markdown: '![预览](preview.zh.svg)\n\n正文' });
+  assert.deepEqual(seen, [['@deepseek-ai/dsh-feishu', 'zh-CN']]);
+  await manager.dispose();
 });
-test('启动失败伴随清理未确认时保留关闭句柄，禁止第二次启动及配置删除', async () => {
-  let starts = 0, closes = 0;
-  const s = await setup({ connect: async () => {
-    starts++;
-    throw new McpCleanupError({ dispose: async () => { closes++; } });
-  } });
-  try {
-    const saved = await s.manager.handle('save', draft) as { id: string };
-    await s.manager.settle();
-    assert.match((await s.manager.snapshot()).connections[0]!.issue, /清理未确认/);
-    for (const [method, input] of [
-      ['reconnect', saved], ['save', { ...draft, id: saved.id, name: 'replacement' }],
-      ['toggle', { id: saved.id, enabled: false }], ['remove', saved],
-    ] as const) await assert.rejects(s.manager.handle(method, input), /清理未确认/);
-    assert.equal(starts, 1); assert.equal(closes, 0);
-    assert.equal((await s.manager.snapshot()).connections[0]!.name, draft.name);
-  } finally { await assert.rejects(s.manager.dispose(), /清理/); await rm(s.home, { recursive: true, force: true }); }
-});
-test('排队操作取消后不执行，已经开始的后台连接不继承请求取消', async () => {
-  let release!: () => void, writing!: () => void, aborted = false;
-  const entered = new Promise<void>(resolve => { writing = resolve; });
+
+test('官方账号服务每次解析为新代理时仍只保留一个监听', async () => {
+  let watches = 0;
+  let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
-  const s = await setup({ credentials: {
-    set: async () => { writing(); await gate; }, unset: async () => undefined,
-  }, connect: async (_record, publish, signal) => {
-    signal.addEventListener('abort', () => { aborted = true; });
-    publish({ state: 'connected' }); return { dispose: async () => undefined };
-  } });
-  try {
-    const firstSignal = new AbortController(), queuedSignal = new AbortController();
-    const first = s.manager.handle('save', { ...draft, auth: 'bearer', secret: 'local' }, firstSignal.signal);
-    await entered;
-    const queued = s.manager.handle('save', { ...draft, name: 'must-not-run' }, queuedSignal.signal);
-    queuedSignal.abort(); release(); await first;
-    await assert.rejects(queued, /abort/i);
-    firstSignal.abort(); await s.manager.settle();
-    assert.equal(aborted, false);
-    assert.equal((await s.manager.snapshot()).connections.length, 1);
-  } finally { release(); await s.close(); }
-});
-test('握手超时不是成功，停用释放未完成后台连接', async () => {
-  let aborted = false;
-  const s = await setup({ connect: async (_record, _publish, signal) => new Promise((_resolve, reject) => {
-    signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }, { once: true });
-  }) });
-  try {
-    await s.manager.handle('save', { ...draft, timeoutSeconds: 1 });
-    // Keep an explicit waiter alive; production timers must not pin the process.
-    await new Promise(resolve => setTimeout(resolve, 1100));
-    await s.manager.settle();
-    assert.equal(aborted, true);
-    assert.equal((await s.manager.summary()).count, 0);
-    assert.equal((await s.manager.snapshot()).connections[0]?.state, 'error');
-  } finally { await s.close(); }
-});
-test('OAuth 待授权终态不被握手超时改写成通用错误', async () => {
-  let disposals = 0;
-  const s = await setup({ connect: async (_record, publish) => {
-    // 对应 mcp-host.ts:111：官方客户端 waiting-credentials 映射为 auth 并正常发布。
-    publish({ state: 'auth', issue: '需要重新授权' });
-    return { dispose: async () => { disposals++; } };
-  } });
-  try {
-    await s.manager.handle('save', { ...draft, timeoutSeconds: 1 });
-    await s.manager.settle();
-    assert.equal((await s.manager.snapshot()).connections[0]?.state, 'auth');
-    await new Promise(resolve => setTimeout(resolve, 1100));
-    await s.manager.settle();
-    assert.equal((await s.manager.snapshot()).connections[0]?.state, 'auth');
-    assert.equal(disposals, 0);
-  } finally { await s.close(); }
-});
-test('凭据仅写官方存储；摘要、磁盘、导出不含原文，空编辑保留，显式清除', async () => {
-  const vault = new Map<string, string>();
-  const s = await setup({
-    credentials: { set: async (key, value) => { vault.set(key, value); }, unset: async key => { vault.delete(key); } },
-  });
-  try {
-    const saved = await s.manager.handle('save', { ...draft, auth: 'bearer', secret: 'private-token', headers: { 'X-Custom': 'header-secret' } }) as { id: string };
-    assert.equal(vault.size, 2);
-    const disk = await readFile(path.join(s.home, 'workbase', 'mcp.json'), 'utf8');
-    for (const text of [disk, JSON.stringify(await s.manager.snapshot()), JSON.stringify(await s.manager.handle('export', saved))]) {
-      assert.ok(!text.includes('private-token'));
-      assert.ok(!text.includes('header-secret'));
-    }
-    await s.manager.handle('save', { ...draft, id: saved.id, auth: 'bearer', secret: '' });
-    assert.equal(vault.size, 2);
-    await s.manager.handle('clearCredentials', saved);
-    assert.equal(vault.size, 0);
-  } finally { await s.close(); }
-});
-test('保存请求头、环境变量、参数、认证及 OAuth 引用后可重载，空编辑保留引用且不改写配置', async () => {
-  const vault = new Map<string, string>();
-  const s = await setup({ credentials: {
-    set: async (key, value) => { vault.set(key, value); }, unset: async key => { vault.delete(key); },
-  } });
-  let reloaded: McpManager | undefined;
-  try {
-    await s.manager.handle('save', { ...draft, enabled: false, auth: 'bearer', secret: 'test-auth',
-      headers: { 'X-Test': 'test-header' }, env: { TEST_KEY: 'test-env' }, args: ['--token', 'test-arg'] });
-    const oauth = await s.manager.handle('save', { ...draft, name: 'OAuth', enabled: false, auth: 'oauth' }) as { id: string };
-    const filename = path.join(s.home, 'workbase', 'mcp.json');
-    const before = await readFile(filename, 'utf8');
-    const refs: string[] = JSON.parse(before).connections.flatMap((row: any) => row.credentialRefs);
-    for (const suffix of ['HEADER', 'ENV', 'ARG', 'AUTH', 'OAUTH']) assert.ok(refs.some(ref => ref.endsWith(`_${suffix}`)));
-    await s.manager.dispose();
-    reloaded = new McpManager({ home: s.home, projects: () => [], backend: {} });
-    assert.equal((await reloaded.snapshot()).connections.length, 2);
-    assert.equal(await readFile(filename, 'utf8'), before, '读取不改写已有配置');
-    await reloaded.handle('save', { ...draft, id: oauth.id, name: 'OAuth', enabled: false, auth: 'oauth' });
-    const afterRefs: string[] = JSON.parse(await readFile(filename, 'utf8')).connections.flatMap((row: any) => row.credentialRefs);
-    assert.deepEqual(afterRefs, refs, 'OAuth 空编辑复用原凭据引用');
-  } finally { await reloaded?.dispose(); await s.close(); }
-});
-test('实际状态与工具发现驱动成功，停用和dispose释放自有资源', async () => {
-  let stopped = 0;
-  const s = await setup({
-    connect: async (_record, publish) => {
-      publish({ state: 'connected', tools: [{ name: 'lookup', description: '查询', inputSchema: { type: 'object' } }] });
-      return { dispose: async () => { stopped++; } };
+  const activation = {
+    title: '连接飞书账号', body: '飞书插件已开启。连接你的飞书账号后，就可以在对话中使用它。', connect: '连接飞书',
+  };
+  const entry = (phase: 'checking' | 'disconnected') => ({
+    account: {
+      key: 'feishu-account', packageName: '@deepseek-ai/dsh-feishu',
+      copy: { activation },
+      ...(phase === 'disconnected' ? { display: { phase, connect: { operation: 'link-app' } } } : { display: { phase } }),
     },
   });
-  try {
-    const saved = await s.manager.handle('save', draft) as { id: string };
-    await s.manager.settle();
-    assert.equal((await s.manager.summary()).count, 1);
-    await s.manager.handle('tool', { id: saved.id, name: 'lookup', enabled: false });
-    assert.equal((await s.manager.snapshot()).connections[0]?.tools[0]?.enabled, false);
-    await s.manager.handle('toggle', { id: saved.id, enabled: false });
-    assert.equal(stopped, 1);
-    await assert.rejects(s.manager.handle('remove', { id: 'foreign' }), /自有/);
-  } finally { await s.close(); }
-});
-test('JSON预览脱敏，确认重新去重，非法范围和会话隔离拒绝', async () => {
-  const vault = new Map<string, string>();
-  const s = await setup({ credentials: {
-    set: async (key, value) => { vault.set(key, value); }, unset: async key => { vault.delete(key); },
-  } });
-  try {
-    await assert.rejects(s.manager.handle('save', { ...draft, injection: 'session' }), /会话/);
-    await assert.rejects(s.manager.handle('save', { ...draft, scope: 'project', projectIds: ['unknown'] }), /项目/);
-    const input = { text: JSON.stringify({ mcpServers: { A: { url: draft.url, headers: { Authorization: 'never-return' } } } }) };
-    assert.ok(!JSON.stringify(await s.manager.handle('previewImport', input)).includes('never-return'));
-    await s.manager.handle('import', { ...input, names: ['A'] });
-    await s.manager.handle('import', { ...input, names: ['A'] });
-    assert.equal((await s.manager.snapshot()).connections.length, 1);
-    assert.deepEqual([...vault.values()], ['never-return']);
-  } finally { await s.close(); }
-});
-test('导入部分成功明确反馈并可重试，参数值不泄露，生效失败不能回滚已保存凭据', async () => {
-  const vault = new Map<string, string>();
-  const s = await setup({ credentials: {
-    set: async (key, value) => { if (value === 'fail') throw new Error(); vault.set(key, value); },
-    unset: async key => { vault.delete(key); },
-  } });
-  try {
-    const input = { names: ['A', 'B'], text: JSON.stringify({ mcpServers: {
-      A: { command: 'local', args: ['--token', 'arg-secret'], env: { KEY: 'env-secret' } },
-      B: { url: draft.url, headers: { KEY: 'fail' } },
-    } }) };
-    const result = await s.manager.handle('import', input) as { added: number; failed: { name: string }[] };
-    assert.equal(result.added, 1);
-    assert.equal(result.failed[0]?.name, 'B');
-    const again = await s.manager.handle('import', input) as { skipped: number };
-    assert.equal(again.skipped, 1);
-    const saved = (await s.manager.snapshot()).connections[0]!;
-    assert.ok(!JSON.stringify(await s.manager.handle('export', { id: saved.id })).includes('arg-secret'));
-    assert.ok([...vault.values()].includes('arg-secret'));
-  } finally { await s.close(); }
-});
-
-test('C03 Authorization、credential、header 参数在保存、导入预览和导出使用同一秘密规则', async () => {
-  const vault = new Map<string, string>();
-  const s = await setup({ credentials: {
-    set: async (key, value) => { vault.set(key, value); }, unset: async key => { vault.delete(key); },
-  } });
-  const args = ['--authorization', 'synthetic-alpha', '--credential=synthetic-beta',
-    '--header', 'Authorization: synthetic-gamma', '-H', 'X-Custom: synthetic-delta',
-    '-HAuthorization: synthetic-epsilon', '--credential', 'synthetic-zeta', '--port', '8080'];
-  const secrets = ['synthetic-alpha', 'synthetic-beta', 'synthetic-gamma', 'synthetic-delta',
-    'synthetic-epsilon', 'synthetic-zeta'];
-  try {
-    const text = JSON.stringify({ mcpServers: { protected: { command: 'local', args } } });
-    const preview = await s.manager.handle('previewImport', { text });
-    const saved = await s.manager.handle('save', { name: 'protected', transport: 'stdio',
-      command: 'local', args, enabled: false }) as McpConnection;
-    for (const output of [JSON.stringify(redactMcpArgs(args)), JSON.stringify(preview),
-      await readFile(path.join(s.home, 'workbase', 'mcp.json'), 'utf8'),
-      JSON.stringify(await s.manager.snapshot()), JSON.stringify(await s.manager.handle('export', saved))]) {
-      for (const secret of secrets) assert.ok(!output.includes(secret), `秘密参数泄露: ${secret}`);
-    }
-    for (const secret of secrets) assert.ok([...vault.values()].some(value => value.includes(secret)));
-    assert.deepEqual(saved.args.slice(-2), ['--port', '8080']);
-    const edited = await s.manager.handle('save', { ...saved, description: 'edited' }) as McpConnection;
-    assert.deepEqual(edited.args, saved.args);
-    await s.manager.handle('remove', saved);
-    assert.equal(vault.size, 0);
-    assert.deepEqual(await s.manager.handle('import', { text, names: ['protected'] }),
-      { added: 1, skipped: 0, failed: [] });
-    const imported = (await s.manager.snapshot()).connections[0]!;
-    for (const secret of secrets) assert.ok(!JSON.stringify(imported).includes(secret));
-  } finally { await s.close(); }
-});
-
-for (const days of [1, 30, 365]) test(`C11 ${days} 天 OAuth 分段定时不会提前重连，到刷新窗口只重连一次`, async t => {
-  const now = 1_800_000_000_000, maxDelay = 2_147_483_647, lifetime = days * 86_400_000;
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now });
-  const delays: number[] = [], setTimer = globalThis.setTimeout;
-  t.mock.method(globalThis, 'setTimeout', (callback: (...args: any[]) => void, delay?: number, ...args: any[]) => {
-    delays.push(delay ?? 0);
-    // 模拟 Node 对溢出延迟归一化为 1ms，虚拟计时器本身不执行此归一化。
-    return setTimer(callback, delay && delay > maxDelay ? 1 : delay, ...args);
+  const accounts = () => ({
+    watch: async function* () {
+      watches += 1;
+      yield { accounts: [entry('checking').account] };
+      await gate;
+      yield { accounts: [entry('disconnected').account] };
+      await new Promise(() => {});
+    },
   });
-  let connects = 0, disposes = 0, refreshes = 0, writes = 0;
-  t.mock.method(globalThis, 'fetch', async () => {
-    refreshes++;
-    return new Response(JSON.stringify({ token_type: 'Bearer', access_token: 'synthetic-refreshed', expires_in: 3600 }));
-  });
-  let stored = { kind: 'grant', payload: { resource: draft.url, tokenEndpoint: 'https://example.org/token',
-    clientId: 'synthetic-client', accessToken: 'synthetic-initial', refreshToken: 'synthetic-refresh',
-    expiresAt: now + lifetime } } as { kind: string; payload: unknown } | undefined;
-  const s = await setup({
-    credentials: { set: async () => { writes++; }, unset: async () => undefined },
-    oauthVault: { readRecord: async () => stored, deleteRecord: async () => { stored = undefined; },
-      modifyRecord: async (_key, mutate) => { stored = await mutate(stored) ?? stored; return stored; } },
-    connect: async (_record, publish) => { connects++; publish({ state: 'connected' });
-      return { dispose: async () => { disposes++; } }; },
-  });
-  try {
-    await s.manager.handle('save', { ...draft, auth: 'oauth' });
-    await s.manager.settle();
-    assert.equal(connects, 1);
-    const deadline = lifetime - 55_000;
-    let elapsed = 0;
-    while (elapsed < deadline - 1) {
-      const step = Math.min(maxDelay, deadline - 1 - elapsed);
-      t.mock.timers.tick(step); elapsed += step; await s.manager.settle();
-      assert.equal(connects, 1, '刷新窗口前不能重连');
-      assert.equal(disposes, 0);
-      assert.equal(refreshes, 0);
-      assert.equal(writes, 1);
-    }
-    assert.ok(delays.every(delay => delay <= maxDelay), '所有定时延迟必须符合 Node 上限');
-    t.mock.timers.tick(1); await s.manager.settle();
-    assert.equal(connects, 2);
-    assert.equal(disposes, 1);
-    assert.equal(refreshes, 1);
-    assert.equal(writes, 2);
-    t.mock.timers.tick(1000); await s.manager.settle();
-    assert.equal(connects, 2);
-    const saved = (await s.manager.snapshot()).connections[0]!;
-    await s.manager.handle('toggle', { id: saved.id, enabled: false });
-    t.mock.timers.tick(lifetime); await s.manager.settle();
-    assert.equal(connects, 2, '停用必须取消后续刷新');
-  } finally { await s.close(); t.mock.restoreAll(); t.mock.timers.reset(); }
-});
-test('凭据回滚失败时不能声称原配置保留', async () => {
-  const vault = new Map<string, string>();
-  let writes = 0;
-  const s = await setup({ credentials: {
-    // 第二个凭据写入失败触发回滚，而回滚用的 unset 同样失败。
-    set: async (key, value) => { writes++; if (writes > 1) throw new Error('synthetic set failure'); vault.set(key, value); },
-    unset: async () => { throw new Error('synthetic unset failure'); },
-  } });
-  try {
-    await assert.rejects(s.manager.handle('save', { ...draft, enabled: false, auth: 'api-key',
-      keyHeader: 'X-Key', secret: 'synthetic-secret', headers: { 'X-Other': 'plain' } }), (error: Error) => {
-      assert.doesNotMatch(error.message, /原配置保留/, '回滚没成功就不能说原配置还在');
-      assert.match(error.message, /未能回滚/, '要说明凭据没有回滚');
-      assert.match(error.message, /synthetic unset failure/, '要带上真实原因');
-      return true;
-    });
-  } finally { await s.close(); }
-});
-
-test('清除凭据中途失败时报告已经清掉了几项', async () => {
-  const vault = new Map<string, string>();
-  let unsets = 0;
-  const s = await setup({ credentials: {
-    set: async (key, value) => { vault.set(key, value); },
-    unset: async () => { unsets++; throw new Error('synthetic unset failure'); },
-  } });
-  try {
-    const saved = await s.manager.handle('save', { ...draft, enabled: false, auth: 'api-key',
-      keyHeader: 'X-Key', secret: 'synthetic-secret' }) as McpConnection;
-    await assert.rejects(s.manager.handle('clearCredentials', { id: saved.id }), /已清除 ?0 ?项/);
-    assert.equal(unsets, 1, '已尝试清除');
-    assert.equal(vault.size, 1, '失败后别说全清干净了');
-  } finally { await s.close(); }
-});
-test('连接器市场来源只接受 HTTPS，本机回环地址例外', async () => {
-  const s = await setup();
-  try {
-    await assert.rejects(s.manager.handle('sourceSave', { name: '明文来源', url: 'http://example.org/catalog.json' }), /HTTPS/);
-    const loopback = await s.manager.handle('sourceSave', { name: '本机来源', url: 'http://127.0.0.1:8099/catalog.json' }) as { url: string };
-    assert.equal(loopback.url, 'http://127.0.0.1:8099/catalog.json');
-    const secure = await s.manager.handle('sourceSave', { name: '安全来源', url: 'https://example.org/catalog.json' }) as { url: string };
-    assert.equal(secure.url, 'https://example.org/catalog.json');
-    assert.equal((await s.manager.snapshot()).sources.filter(row => row.builtin).length, 1);
-  } finally { await s.close(); }
-});
-test('OAuth 授权请求按前置条件与并发状态拒绝，卸载时中止在途授权', async () => {
-  const f = await setup();
-  try {
-    await f.manager.handle('save', { ...draft, name: '无授权', auth: 'none', headers: {} });
-    const listed = await f.manager.handle('snapshot', {}) as unknown as { connections: { id: string; name: string; auth: string }[] };
-    const plain = listed.connections.find(item => item.name === '无授权')!;
-    await assert.rejects(f.manager.handle('oauth', { id: plain.id }), /OAuth 需要启用 HTTP 连接/);
-
-    await f.manager.handle('save', { ...draft, name: '待授权', auth: 'oauth', headers: {} });
-    const again = await f.manager.handle('snapshot', {}) as unknown as { connections: { id: string; name: string }[] };
-    const id = again.connections.find(item => item.name === '待授权')!.id;
-    await assert.rejects(f.manager.handle('oauth', { id }), /OAuth 需要启用 HTTP 连接/);
-
-    const manager = f.manager as unknown as { authorizations: Map<string, { controller: AbortController; task?: { cancel(): void } }>; backend: Record<string, unknown> };
-    manager.backend = { ...manager.backend, connect: async () => ({ dispose: async () => {} }), oauthVault: {}, credentials: {} };
-    const controller = new AbortController();
-    let cancelled = 0;
-    manager.authorizations.set(id, { controller, task: { cancel: () => { cancelled++; } } });
-    await assert.rejects(f.manager.handle('oauth', { id }), /授权正在进行/);
-    await assert.rejects(f.manager.handle('oauth', { id: 'missing' }), /只能管理工作台自有连接器条目|不存在/);
-
-    await f.manager.dispose();
-    assert.equal(controller.signal.aborted, true);
-    assert.equal(cancelled, 1);
-    assert.equal(manager.authorizations.size, 0);
-  } finally { await f.close(); }
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [{ name: '@deepseek-ai/dsh-feishu', installed: true, enabled: true }],
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const ctx = { get: (key: string) => key === 'connectorAccounts' ? accounts() : undefined };
+  const manager = new McpManager({ ctx: ctx as unknown as Context, services: { plugins } });
+  await manager.snapshot();
+  await manager.snapshot();
+  assert.equal(watches, 1);
+  release();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  const snapshot = await manager.snapshot();
+  assert.equal(snapshot.officialConnectors.find(item => item.id === 'feishu')?.account?.phase, 'disconnected');
+  await manager.dispose();
 });
