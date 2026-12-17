@@ -101,6 +101,39 @@ export const mcpOfficialConnectors = [
   { id: 'linear', packageName: '@deepseek-ai/dsh-linear' },
 ] as const;
 export type McpOfficialConnectorId = (typeof mcpOfficialConnectors)[number]['id'];
+/** 官方连接器目录自带的标题与说明；未安装时宿主 listBundles 不返回条目，用这份兜底展示。 */
+export const mcpOfficialConnectorMeta: Record<McpOfficialConnectorId, {
+  title: { zh: string; en: string }; description: { zh: string; en: string };
+}> = {
+  feishu: {
+    title: { zh: '飞书', en: 'Feishu' },
+    description: { zh: '在对话中使用飞书文档、消息及其他已授权的功能。', en: 'Use Feishu documents, messages, and other authorized features in conversations.' },
+  },
+  wecom: {
+    title: { zh: '企业微信', en: 'WeCom' },
+    description: { zh: '在对话中使用企业微信的文档、日程、会议、待办和消息。', en: 'Use WeCom docs, calendar, meetings, to-dos, and messages in conversations.' },
+  },
+  dingtalk: {
+    title: { zh: '钉钉', en: 'DingTalk' },
+    description: { zh: '在对话中使用钉钉的日程、待办、文档、AI 表格、群聊和通讯录。', en: 'Use DingTalk calendar, to-dos, docs, AI tables, group chats, and contacts in conversations.' },
+  },
+  'tencent-meeting': {
+    title: { zh: '腾讯会议', en: 'Tencent Meeting' },
+    description: { zh: '在对话中使用腾讯会议的会议、录制、纪要和会议报告。', en: 'Use Tencent Meeting meetings, recordings, minutes, and meeting reports in conversations.' },
+  },
+  notion: {
+    title: { zh: 'Notion', en: 'Notion' },
+    description: { zh: '在对话中使用 Notion 页面、数据库及其他已授权的内容。', en: 'Use Notion pages, databases, and other authorized content in conversations.' },
+  },
+  'tencent-docs': {
+    title: { zh: '腾讯文档', en: 'Tencent Docs' },
+    description: { zh: '在对话中使用你有权限的腾讯文档内容。', en: 'Use the Tencent Docs content you can access in conversations.' },
+  },
+  linear: {
+    title: { zh: 'Linear', en: 'Linear' },
+    description: { zh: '在对话中使用 Linear 的议题、项目与评论。', en: 'Use Linear issues, projects, and comments in conversations.' },
+  },
+};
 export type McpLocalizedText = string | { en: string; [locale: string]: string };
 export interface McpOfficialConnectorAccountButton {
   label: McpLocalizedText;
@@ -119,6 +152,8 @@ export interface McpOfficialConnectorAccountView {
   failure?: { text: McpLocalizedText; details?: string[] };
   buttons?: McpOfficialConnectorAccountButton[];
   connectOperation?: string;
+  /** 当前账号操作标识；客户端据此跟踪自己发起的操作并自动打开后续到达的授权页。 */
+  operationId?: string;
   authorizationUrl?: string;
 }
 export interface McpOfficialConnectorComponentView {
@@ -127,6 +162,8 @@ export interface McpOfficialConnectorComponentView {
 }
 export interface McpOfficialConnectorDetailView {
   status: 'found' | 'none'; path?: string; markdown?: string;
+  /** 未安装连接器从 npm CDN 读取时，文档内相对图片的内联数据地址。 */
+  images?: Record<string, string>;
 }
 export interface McpOfficialConnectorView {
   id: McpOfficialConnectorId; packageName: string;

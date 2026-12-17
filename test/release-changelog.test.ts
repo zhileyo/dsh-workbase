@@ -74,19 +74,49 @@ test('回填与后续发版都能真的产出 bullet（跑一遍真实插件链�
   assert.doesNotMatch(notes, /### 自定义类型/);
 });
 
-test('发版时只把用户可感的提交写进更新弹窗，版本前缀去掉', () => {
+test('发版时只把用户可感的提交写进更新弹窗，版本前缀去掉，原始 message 也能解析', () => {
   const entry = releaseNoteEntry('1.3.8', [
     { type: '问题修复', subject: '1.3.8 修好重绑定对话框' },
     { type: '文档修改', subject: '1.3.8 同步版本标记' },
     { type: '新增文件', subject: '加发布自动化' },
   ], '2026-12-07');
   assert.deepEqual(entry.highlights, ['加发布自动化', '修好重绑定对话框']);
+  // semantic-release 传给插件的是未解析提交，只有 message；不能因此退化成兜底句。
+  const raw = releaseNoteEntry('1.5.0', [
+    { hash: 'a', message: '新增文件：1.5.0 连接器改接宿主官方服务\n\n1.原因分析：无\n2.修改方法：x' },
+    { hash: 'b', message: '文档修改：1.5.0 同步版本标记' },
+    { hash: 'c', message: '问题修复：1.5.0 修好授权页自动打开' },
+  ], '2026-12-16');
+  assert.deepEqual(raw.highlights, ['连接器改接宿主官方服务', '修好授权页自动打开']);
   assert.equal(entry.date, '2026-12-07');
   // 只有内部改动时不留空：弹窗一条都没有会显示成「还没写更新说明」。
   assert.deepEqual(releaseNoteEntry('1.3.9', [{ type: '文档修改', subject: 'x' }], '2026-12-08').highlights,
     ['版本与依赖同步，细节见 GitHub Releases']);
   const many = Array.from({ length: 8 }, (_, index) => ({ type: '问题修复', subject: `修 ${index}` }));
   assert.equal(releaseNoteEntry('1.3.9', many, '2026-12-08').highlights.length, 5);
+});
+
+test('提交正文提供编号修改方法时逐条生成更新要点，超过上限截断', () => {
+  const message = [
+    '问题修复：1.5.1 修复连接器与诊断问题',
+    '',
+    '1.原因分析：多处回归',
+    '2.修改方法：',
+    '1）解析原始提交信息生成更新说明并恢复 1.5.0 文案',
+    '2）官方连接器支持授权晚到自动打开与等待态',
+    '3）兼容会话持久化服务新旧名称',
+  ].join('\n');
+  const entry = releaseNoteEntry('1.5.1', [{ hash: 'a', message }], '2026-12-17');
+  assert.deepEqual(entry.highlights, [
+    '解析原始提交信息生成更新说明并恢复 1.5.0 文案',
+    '官方连接器支持授权晚到自动打开与等待态',
+    '兼容会话持久化服务新旧名称',
+  ]);
+  const over = releaseNoteEntry('1.5.1', [{ hash: 'b', message: [
+    '问题修复：1.5.1 很多修改', '', '1.原因分析：无', '2.修改方法：',
+    ...Array.from({ length: 7 }, (_, index) => `${index + 1}）第 ${index + 1} 项`),
+  ].join('\n') }], '2026-12-17');
+  assert.deepEqual(over.highlights, ['第 1 项', '第 2 项', '第 3 项', '第 4 项', '第 5 项']);
 });
 
 test('发版日期写成 YYYY-MM-DD，不从 Date 的 toString 里切', () => {

@@ -8,7 +8,7 @@ import { Home, StatsOverview } from './Home.js';
 import { Detail } from './Detail.js';
 import { Search } from './Search.js';
 import { Settings } from './Settings.js';
-import { dateText, Icon, IconButton, Modal, Picker, preventImeSubmit, type ModalState, type Notify } from './ui.js';
+import { dateText, Icon, IconButton, Modal, Picker, preventImeSubmit, type ModalState, type Notify, type ToastAction } from './ui.js';
 import { DirectoryInput } from './DirectoryInput.js';
 import { HelpMenu, ReleaseNotes } from './HelpMenu.js';
 import { cloneTargetName, cloneUrlIssue } from '../shared/project-clone.js';
@@ -138,8 +138,9 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const dialogErrorId = useId();
-  const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'info'; undo?: { projectId: string; token: string; expiresAt: number } } | null>(null);
-  const notify = useCallback((message: string, tone: 'success' | 'info' = 'info') => setNotice({ message, tone }), []);
+  const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'info'; action?: ToastAction; undo?: { projectId: string; token: string; expiresAt: number } } | null>(null);
+  const notify = useCallback((message: string, tone: 'success' | 'info' = 'info', action?: ToastAction) =>
+    setNotice({ message, tone, ...(action ? { action } : {}) }), []);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [migration, setMigration] = useState<{ project: Project; records: boolean } | null>(null);
   const [settingsModal, setSettingsModal] = useState<ModalState>({ busy: false, suspended: false });
@@ -200,7 +201,8 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
   useEffect(() => {
     if (!notice) return;
     const duration = notice.undo ? Math.max(0, notice.undo.expiresAt - Date.now())
-      : notice.tone === 'success' ? 3500 : Math.min(10000, Math.max(5000, notice.message.length * 120));
+      : notice.action ? Math.max(10000, Math.min(15000, notice.message.length * 120))
+        : notice.tone === 'success' ? 3500 : Math.min(10000, Math.max(5000, notice.message.length * 120));
     const timer = setTimeout(() => setNotice(null), duration);
     return () => clearTimeout(timer);
   }, [notice]);
@@ -352,7 +354,7 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
       </div>
     </header>
     {error && <div className="wb-feedback wb-error banner" role="alert"><Icon name="alert"/><span className="banner-body">{errorText(error)}{snapshot ? ` · 数据可能不是最新 · 上次同步 ${dateText(snapshot.syncedAt)}` : ''}</span><button type="button" onClick={() => void load().catch(() => {})} disabled={busy}>重试</button><IconButton name="close" label="关闭错误提示" onClick={() => setError('')}/></div>}
-    {notice && <div className="wb-toast toast" data-tone={notice.tone} role="status" aria-live="polite" aria-atomic="true"><Icon name={notice.tone === 'success' ? 'check' : 'info'}/><span className="toast-message">{errorText(notice.message)}</span>{notice.undo && <button type="button" disabled={busy} onClick={() => { if (notice.undo) void mutate({ op: 'restore-deleted-todo', projectId: notice.undo.projectId, token: notice.undo.token }); }}>撤销</button>}<button type="button" className="toast-dismiss" aria-label="关闭提示" title="关闭提示" onClick={() => setNotice(null)}><Icon name="close" size={14}/></button></div>}
+    {notice && <div className="wb-toast toast" data-tone={notice.tone} role="status" aria-live="polite" aria-atomic="true"><Icon name={notice.tone === 'success' ? 'check' : 'info'}/><span className="toast-message">{errorText(notice.message)}</span>{notice.undo && <button type="button" disabled={busy} onClick={() => { if (notice.undo) void mutate({ op: 'restore-deleted-todo', projectId: notice.undo.projectId, token: notice.undo.token }); }}>撤销</button>}{notice.action && <button type="button" disabled={busy} onClick={() => { const action = notice.action; setNotice(null); action?.run(); }}>{notice.action.label}</button>}<button type="button" className="toast-dismiss" aria-label="关闭提示" title="关闭提示" onClick={() => setNotice(null)}><Icon name="close" size={14}/></button></div>}
     {busy && <span className="wb-saving" role="status">保存中…</span>}
     {(activeClones.length > 0 || cloneFinished.length > 0) && <div className="wb-clone-toasts" role="status" aria-live="polite" aria-atomic="false" data-clone-toasts="true" data-shifted={notice ? 'true' : undefined}>
       {activeClones.map(task => <div className="wb-clone-toast" key={`clone-toast-${task.id}`} data-clone-toast={task.name}>

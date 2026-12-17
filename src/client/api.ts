@@ -39,7 +39,7 @@ export interface ClientPort {
   renderProjectSidebar?(): ReactNode;
   uploadTodoAttachment?(todo: Todo, file: File): Promise<Todo>;
   readTodoAttachment?(todo: Todo, attachment: TodoImage | TodoAttachment, signal?: AbortSignal): Promise<Blob>;
-  renderMarkdown?(text: string): ReactNode;
+  renderMarkdown?(text: string, images?: { resolve(value: string): string | undefined }): ReactNode;
   uploadTodoImage?(todo: Todo, file: File): Promise<Todo>;
   readTodoImage?(todo: Todo, image: TodoImage, signal?: AbortSignal): Promise<Blob>;
   openTodoSession?(todo: Todo, preset: string): Promise<void>;

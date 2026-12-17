@@ -78,25 +78,22 @@ function openAuthorizationPage(url: string): void {
     }
   } catch { /* 非合法地址只显示链接。 */ }
 }
-/** 官方详情文档里的图片相对 bundle 文档解析；官方 Markdown 只渲染绝对 HTTP(S) 图片。 */
-function officialDetailMarkdown(markdown: string, packageName: string, document = ''): string {
-  if (!document) return markdown;
+/**
+ * 官方详情文档里的相对图片：已安装 bundle 走宿主 detail-file 路由；
+ * 未安装 bundle 用服务端从 npm CDN 内联的 data 地址，无法读取时保留替代文字。
+ */
+function officialDetailImages(detail: McpOfficialConnectorDetailView, packageName: string, fromNpm: boolean) {
   const origin = typeof window !== 'undefined' && window.location ? window.location.origin : 'http://localhost';
-  const rewrite = (destination: string): string => {
-    const value = destination.trim().replace(/^<|>$/g, '');
-    if (!value || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(value)) return destination;
-    const query = `bundle=${encodeURIComponent(packageName)}&document=${encodeURIComponent(document)}&path=${encodeURIComponent(value)}`;
-    return `${origin}/api/plugin-manager/detail-file?${query}`;
+  return {
+    resolve(value: string): string | undefined {
+      const destination = value.trim().replace(/^<|>$/g, '');
+      const inline = detail.images?.[destination];
+      if (inline) return inline;
+      if (fromNpm || !destination || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(destination)) return undefined;
+      const query = `bundle=${encodeURIComponent(packageName)}&document=${encodeURIComponent(detail.path ?? '')}&path=${encodeURIComponent(destination)}`;
+      return `${origin}/api/plugin-manager/detail-file?${query}`;
+    },
   };
-  return markdown
-    .replace(/(!\[[^\]]*\]\()([^)\s]+)(\s+[^)]*)?\)/g, (match: string, head: string, destination: string, title?: string) => {
-      const next = rewrite(destination);
-      return next === destination ? match : `${head}${next}${title ?? ''})`;
-    })
-    .replace(/(<img\b[^>]*\bsrc=["'])([^"']+)(["'][^>]*>)/gi, (match: string, head: string, destination: string, tail: string) => {
-      const next = rewrite(destination);
-      return next === destination ? match : `${head}${next}${tail}`;
-    });
 }
 function Toggle({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled?: boolean; onChange(): void }) {
   return <label className="integration-card-toggle" title={label}><input type="checkbox" role="switch"
@@ -133,9 +130,11 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
   const [officialDetailLoading, setOfficialDetailLoading] = useState(false);
   const [officialDetailError, setOfficialDetailError] = useState('');
   const [officialConfirm, setOfficialConfirm] = useState<McpOfficialConnectorAccountButton | null>(null);
+  const [authTransition, setAuthTransition] = useState(false);
   const recordsRef = useRef<HTMLDivElement>(null);
   const mounted = useRef(true);
   const actionLock = useRef(false);
+  const followedConnects = useRef(new Map<string, { id?: string; opened: Set<string> }>());
   const [marketRevision, setMarketRevision] = useState(0);
   const [marketLoading, setMarketLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -186,6 +185,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
     if (account.phase === 'disconnected') {
       if (detail) return;
       setConnectPrompt('');
+      setAuthTransition(false);
       setDetail({ kind: 'connectorConnect', packageName: connectPrompt, account });
     } else setConnectPrompt('');
   }, [snapshot, connectPrompt, detail]);
@@ -247,7 +247,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
   }, [tab, query, !!snapshot, loadError, snapshot?.sources.map(s => `${s.id}:${s.url}:${s.enabled}`).join(','), api, marketRevision]);
   // 动作包装器与技能面板共用一份骨架（panel-utils）：锁、busy、失败回报与焦点恢复都在那里。
   const panelAction = usePanelAction({ lock: actionLock, setBusy, alive: mounted });
-  async function act(method: string, input?: unknown, after?: (value: unknown) => void) {
+  async function act(method: string, input?: unknown, after?: (value: unknown) => void, onError?: () => void) {
     let committed = false;
     await panelAction(async () => {
       const value = await call(method, input);
@@ -264,7 +264,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
           importServers: '连接器导入已执行', officialInstall: '官方连接器已安装', officialToggle: '官方连接器启停设置已保存',
           officialConnect: '已发起账号连接，请在授权页完成授权', officialAccountAction: '账号操作已发起',
         };
-        const pendingBuilds = method === 'officialInstall'
+        const pendingBuilds = method === 'officialInstall' || method === 'officialToggle'
           ? (value as { pendingBuilds?: string[] } | undefined)?.pendingBuilds : undefined;
         if (pendingBuilds?.length) {
           setDetail({ kind: 'installApprove', packageName: (input as { packageName?: string } | undefined)?.packageName ?? '', builds: pendingBuilds });
@@ -284,6 +284,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
         // 详情保存与来源改名失败时用户要留在原地修改：未落盘的错误内联在面板错误区（草稿保留）；落盘后的刷新回执与其余动作失败走 Toast。
         if (!committed && (method === 'save' || method === 'sourceSave')) setError(message);
         else reportFailure(message);
+        onError?.();
       },
     });
   }
@@ -291,11 +292,24 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
   function openOfficial(packageName: string) {
     setError(''); setOfficialConfirm(null); setDetail({ kind: 'official', packageName });
   }
+  function followOfficialConnect(packageName: string, value: unknown): void {
+    if (!packageName) return;
+    const result = value as { operationId?: string; authorizationUrl?: string } | undefined;
+    const opened = new Set<string>();
+    followedConnects.current.set(packageName, { ...(result?.operationId ? { id: result.operationId } : {}), opened });
+    if (result?.authorizationUrl) {
+      opened.add(result.authorizationUrl);
+      openAuthorizationPage(result.authorizationUrl);
+    }
+  }
   function runOfficialButton(button: McpOfficialConnectorAccountButton): void {
     const packageName = officialPackage;
     if (!packageName) return;
     setOfficialConfirm(null);
     if (button.command.kind === 'open') {
+      // 快照已有地址时直接在点击事件里打开，避免异步回调丢失用户手势触发。
+      const known = snapshot?.officialConnectors.find(item => item.packageName === packageName)?.account?.authorizationUrl;
+      if (known) { openAuthorizationPage(known); return; }
       void call<{ authorizationUrl?: string }>('officialAccountAction', { packageName, kind: 'open' }).then(value => {
         if (value.authorizationUrl) openAuthorizationPage(value.authorizationUrl);
       }).catch(reason => { reportFailure(reason instanceof Error ? reason.message : String(reason)); });
@@ -307,8 +321,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
     }
     if (!button.command.operation) return;
     void act('officialConnect', { packageName, operation: button.command.operation }, value => {
-      const url = (value as { authorizationUrl?: string } | undefined)?.authorizationUrl;
-      if (url) openAuthorizationPage(url);
+      followOfficialConnect(packageName, value);
     });
   }
   function chooseOfficialButton(button: McpOfficialConnectorAccountButton): void {
@@ -329,6 +342,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
     } else {
       if (detail?.kind === 'create') setDraftCache(cache => ({ ...cache, [detail.draftKey ?? 'create']: form }));
       setOfficialConfirm(null);
+      setAuthTransition(false);
       setDetail(null);
     }
     setError('');
@@ -348,6 +362,30 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
   const item = snapshot?.connections.find(c => c.id === detail?.id);
   const official = detail?.kind === 'official'
     ? snapshot?.officialConnectors.find(record => record.packageName === detail.packageName) : undefined;
+  // 官方操作仍由宿主持有；页面只跟踪本浏览器发起的那次，授权页出现时按 URL 自动打开一次（与官方 BrowserAccounts.track 一致）。
+  useEffect(() => {
+    if (!snapshot) return;
+    for (const [packageName, follow] of followedConnects.current) {
+      const account = snapshot.officialConnectors.find(item => item.packageName === packageName)?.account;
+      if (!account) continue;
+      if (follow.id && account.operationId && account.operationId !== follow.id) continue;
+      const url = account.authorizationUrl;
+      if (!url || follow.opened.has(url)) continue;
+      follow.opened.add(url);
+      openAuthorizationPage(url);
+    }
+  }, [snapshot]);
+  // 连接弹窗等到授权页地址出现后就地更新链接并结束等待态，不先退回「我的连接」列表。
+  useEffect(() => {
+    if (!snapshot || detail?.kind !== 'connectorConnect' || !detail.packageName) return;
+    const url = snapshot.officialConnectors.find(item => item.packageName === detail.packageName)?.account?.authorizationUrl;
+    if (!url) return;
+    if (url !== detail.authorizationUrl) {
+      setDetail(current => current && current.kind === 'connectorConnect' && current.packageName === detail.packageName
+        ? { ...current, authorizationUrl: url } : current);
+    }
+    setAuthTransition(false);
+  }, [snapshot, detail?.kind, detail?.packageName, detail?.authorizationUrl]);
   useEffect(() => { setAuthorizationUrl(item?.authorizationUrl ?? ''); }, [item?.authorizationUrl, item?.id]);
   const connectionProjects = projects.filter(p => snapshot?.connections.some(c => c.scope === 'project' && c.projectIds.includes(p.projectId)));
   const groups = [{ value: '', label: '全部连接' }, { value: 'global', label: '全局连接' },
@@ -561,7 +599,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
           {item.auth === 'oauth' && <button type="button" className="skill-export" disabled={busy || !snapshot?.capabilities.oauth || !item.enabled}
             onClick={() => { setAuthorizationUrl(''); setDetail({ kind: 'oauth', id: item.id }); }}>授权管理</button>}
         </div></div>}
-        {detail.kind === 'official' && official && <div className="todo-detail-summary skill-detail-summary wb-official-summary"><div className="todo-detail-meta">
+        {detail.kind === 'official' && official && <div className="todo-detail-summary skill-detail-summary"><div className="todo-detail-meta">
           <span className={`todo-status ${official.state === 'enabled' ? 'done' : ''}`}><Icon name={official.state === 'enabled' ? 'check-circle' : official.state === 'missing' ? 'clock' : 'plug'}/>{officialStateLabel(official.state)}</span>
           {official.version && <span>v{official.version}</span>}
           <span>{official.packageName}</span>
@@ -578,12 +616,14 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
             <div className="wb-official-detail-markdown">
               {officialDetail.markdown
                 ? (api.renderMarkdown
-                  ? api.renderMarkdown(officialDetailMarkdown(officialDetail.markdown, official.packageName, officialDetail.path))
+                  ? api.renderMarkdown(officialDetail.markdown,
+                    officialDetailImages(officialDetail, official.packageName, official.state === 'missing'))
                   : <pre className="integration-code-view">{officialDetail.markdown}</pre>)
                 : <p className="integration-help">{t('官方详情为空。')}</p>}
             </div>
           )}
-          {officialDetail?.status === 'none' && <p className="integration-help">{t('该连接器没有官方详情文档。')}</p>}
+          {officialDetail?.status === 'none' && <p className="integration-help">
+            {official.state === 'missing' ? t('安装后可查看官方详情文档。') : t('该连接器没有官方详情文档。')}</p>}
           {official.account && <section className="wb-official-account" aria-label={localizedText(official.account.title) || t('账号')}>
             <div className="wb-official-account-head">
               <div>
@@ -754,6 +794,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
         </>}
         {detail.kind === 'connectorConnect' && <>
           <p>{localizedText(detail.account?.activation.body)}</p>
+          {authTransition && !detail.authorizationUrl && <p className="integration-help" role="status">{t('正在打开授权页面…')}</p>}
           {detail.authorizationUrl && <p className="integration-help"><a href={detail.authorizationUrl}
             target="_blank" rel="noopener noreferrer">打开授权页</a></p>}
         </>}
@@ -831,19 +872,18 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
               }
             }); }}>允许并安装</button></>}
         {detail.kind === 'connectorConnect' && <>
-          <button type="button" disabled={busy} onClick={() => setDetail(null)}>{t('稍后')}</button>
-          <button type="button" className="primary" disabled={busy || !detail.account?.connectOperation}
-            onClick={() => { void act('officialConnect', { packageName: detail.packageName }, value => {
-              const url = (value as { authorizationUrl?: string } | undefined)?.authorizationUrl;
-              if (!url) { setDetail(null); return; }
-              setDetail(current => current && current.kind === 'connectorConnect' ? { ...current, authorizationUrl: url } : current);
-              try {
-                const parsed = new URL(url);
-                if (parsed.protocol === 'https:' || (parsed.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(parsed.hostname))) {
-                  window.open(url, '_blank', 'noopener,noreferrer');
-                }
-              } catch { /* 非合法地址只显示链接。 */ }
-            }); }}>{localizedText(detail.account?.activation.connect) || t('连接账号')}</button></>}
+          <button type="button" disabled={busy} onClick={() => { setAuthTransition(false); setDetail(null); }}>{t('稍后')}</button>
+          <button type="button" className="primary" disabled={busy || authTransition || !detail.account?.connectOperation}
+            onClick={() => {
+              setAuthTransition(true);
+              void act('officialConnect', { packageName: detail.packageName }, value => {
+                followOfficialConnect(detail.packageName ?? '', value);
+                const url = (value as { authorizationUrl?: string } | undefined)?.authorizationUrl;
+                if (!url) return;
+                setDetail(current => current && current.kind === 'connectorConnect' ? { ...current, authorizationUrl: url } : current);
+                setAuthTransition(false);
+              }, () => setAuthTransition(false));
+            }}>{authTransition ? t('正在打开授权页面…') : localizedText(detail.account?.activation.connect) || t('连接账号')}</button></>}
         {(detail.kind === 'read' || detail.kind === 'oauth') && item && <>
           <button type="button" className="primary" disabled={busy} onClick={() => {
             setForm(draftCache[item.id] ?? formFor(item.draft)); setDetail({ kind: 'edit', id: item.id });

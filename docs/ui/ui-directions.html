@@ -7154,10 +7154,6 @@ function workspaceSettings(){
  <p class="settings-inline-note">以下配置保存后用于新建项目。</p>
  ${row('project-basic','项目基础文件','生成 README.md 和 .editorconfig。',homepage.projectInitialization?.basic??homepage.projectInitialization?.template==='basic')}
  ${row('project-agent','Agent 协作规范','生成 AGENTS.md 和 .agents/notes/dev-log.md。',homepage.projectInitialization?.agent??homepage.projectInitialization?.template==='basic')}
- <div class="setting-dependent" id="project-agent-options">
- ${row('project-commit-rules','生成提交规则','写入 .agents/rules/git-commit-message.md，并在 AGENTS.md 中引用。',homepage.projectInitialization?.commitRules??true)}
- <div class="project-commit-rules" id="project-rule-editor">${workspaceRuleEditor('project-rule-content','提交规则内容',homepage.projectInitialization?.commitRuleContent??defaultProjectCommitRule,{maxLength:10000,showLabel:false,saveMode:'settings'})}</div>
- <p id="project-rule-error" class="inline-error" role="alert" hidden>请填写提交规则内容。</p></div>
  ${row('project-git','Git 初始化','创建 main 分支空仓库和 .gitignore，不自动提交。',homepage.projectInitialization?.git??false)}
  ${row('project-complete-import','添加已有项目时补齐缺失内容','默认关闭；仅补齐已勾选项，保留已有文件和 Git 仓库。',homepage.projectInitialization?.completeOnImport??false)}</div>
  <div class="settings-subpanel" id="settings-project-panel-single" data-project-subpanel="single" role="tabpanel" aria-labelledby="settings-project-tab-single" hidden><div class="rules-list-tools"><div class="rules-search">${icon('search')}<input type="search" id="workspace-rule-search" aria-label="搜索规则名称或应用项目" placeholder="搜索规则名称或应用项目"></div><button type="button" id="workspace-add-rule">添加规则</button></div><div class="rules-list-status"><span id="workspace-rules-count"></span><span>原型演示 · 不写实际文件</span></div><div id="workspace-project-rules"></div></div>`;
@@ -7177,10 +7173,10 @@ function workspaceSettings(){
  <label class="field"><span>语速（0.25–4）</span><input id="speech-speed" aria-label="语速（0.25–4）" type="number" min="0.25" max="4" step="0.25" value="${speechSaved.speed}"></label></div>
  <label class="field"><span>服务密钥</span><input id="speech-key" aria-label="服务密钥" type="password" autocomplete="new-password" placeholder="原型不保存密钥"></label>`;
  const tools=`<h3>其他组件</h3><p class="dialog-description">简单实用的组件。</p>
- <div class="settings-subtabs" role="tablist" aria-label="其他组件分类"><button type="button" id="settings-tools-tab-general" data-tools-subtab="general" role="tab" aria-selected="true" aria-controls="settings-tools-panel-general">通用组件</button><button type="button" id="settings-tools-tab-speech" data-tools-subtab="speech" role="tab" aria-selected="false" tabindex="-1" aria-controls="settings-tools-panel-speech" ${homepage.speechComponentEnabled?'':'hidden'}>语音播报</button></div>
+ <div class="settings-subtabs" role="tablist" aria-label="其他组件分类"><button type="button" id="settings-tools-tab-general" data-tools-subtab="general" role="tab" aria-selected="true" aria-controls="settings-tools-panel-general">通用组件</button><button type="button" id="settings-tools-tab-speech" data-tools-subtab="speech" role="tab" aria-selected="false" tabindex="-1" aria-controls="settings-tools-panel-speech" ${homepage.speechComponentEnabled?'':'hidden'}>语音朗读</button></div>
  <div class="settings-subpanel" id="settings-tools-panel-general" data-tools-subpanel="general" role="tabpanel" aria-labelledby="settings-tools-tab-general">
  ${row('plugin-update-visible','插件更新','在插件页提供已安装插件的一键更新。',homepage.pluginUpdateVisible)}<div class="setting-dependent" id="plugin-update-options">${row('plugin-auto-update','开启自动更新','启动时后台更新插件，保存后下次启动生效。',homepage.pluginAutoUpdate)}</div>${row('terminal-settings-visible','终端扩展','配置终端字体、字号、配色和 Shell，关闭后保留设置。',homepage.terminalSettingsVisible)}
- ${row('speech-component-enabled','语音播报','保存后启用会话播报；关闭时停止播放，保留配置与密钥。',homepage.speechComponentEnabled)}</div>
+ ${row('speech-component-enabled','语音朗读','保存后启用会话语音朗读；关闭时停止播放，保留配置与密钥。',homepage.speechComponentEnabled)}</div>
  <div class="settings-subpanel" id="settings-tools-panel-speech" data-tools-subpanel="speech" role="tabpanel" aria-labelledby="settings-tools-tab-speech" hidden>${speech}</div>`;
  const backupTabs=[['backup','数据备份'],['restore','数据恢复'],['status','执行状态']];
  const backup=`<h3>备份恢复</h3><p class="dialog-description">管理数据备份、恢复与执行状态。</p>
@@ -7201,24 +7197,11 @@ function workspaceSettings(){
  get('workspace-add-rule').addEventListener('click',()=>{if(settingsDraft.rules.projects.length>=50)return;const id=crypto.randomUUID();settingsDraft.rules.projects.push({id,name:'项目规则',enabled:false,projectIds:[],content:''});get('workspace-rule-search').value='';saveWorkspaceRuleDraft();renderWorkspaceProjectRules();openWorkspaceRule(id)});
  renderWorkspaceProjectRules();
  bindWorkspaceRuleEditors(get('global-rules-options'));
- bindWorkspaceRuleEditors(get('project-rule-editor'));
  bindWorkspaceRuleEditors(get('settings-panel-personal'));
  const personalSubtabs=dialog.querySelector('[aria-label="私人订制分类"]');
  const selectPersonal=(name,focus=false)=>{for(const tab of personalSubtabs.querySelectorAll('button')){const active=tab.dataset.personalSubtab===name;tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1}for(const panel of dialog.querySelectorAll('[data-personal-subpanel]'))panel.hidden=panel.dataset.personalSubpanel!==name;if(focus)[...personalSubtabs.querySelectorAll('button')].find(tab=>tab.dataset.personalSubtab===name)?.focus()};
  personalSubtabs.addEventListener('click',e=>{const tab=e.target.closest('[data-personal-subtab]');if(tab)selectPersonal(tab.dataset.personalSubtab)});
  personalSubtabs.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const tabs=[...personalSubtabs.querySelectorAll('button')],i=tabs.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;selectPersonal(tabs[next].dataset.personalSubtab,true)});
- function syncInitialization(){
-  const agent=get('project-agent').checked,commit=get('project-commit-rules').checked;
-  get('project-agent-options').hidden=!agent;get('project-commit-rules').disabled=!agent;
-  get('project-rule-editor').hidden=!commit;get('project-rule-content').disabled=!agent||!commit;
-  const invalid=agent&&commit&&!get('project-rule-content').value.trim();
-  get('project-rule-error').hidden=!invalid;get('project-rule-content').setAttribute('aria-invalid',String(invalid));
-  if(invalid)get('project-rule-content').setAttribute('aria-describedby','project-rule-error');else get('project-rule-content').removeAttribute('aria-describedby');
-  dialog.querySelector('[data-action="save-workspace-settings"]').disabled=invalid;
- }
- for(const id of ['project-agent','project-commit-rules'])get(id).addEventListener('change',syncInitialization);
- get('project-rule-content').addEventListener('input',syncInitialization);
- syncInitialization();
  function syncChoices(event){
   get('plugin-update-options').hidden=!get('plugin-update-visible').checked;
   get('plugin-auto-update').disabled=!get('plugin-update-visible').checked;
@@ -7268,7 +7251,7 @@ function bindWorkspaceRuleEditors(root){
   const field=editor.querySelector('textarea'),preview=editor.querySelector('.rules-md-preview');let composing=false;
   const enter=()=>{preview.hidden=true;field.hidden=false;field.focus()},exit=()=>{if(composing)return;preview.querySelector('pre').textContent=field.value||'点击此处编写规则正文。';preview.hidden=false;field.hidden=true};
   preview.onclick=enter;preview.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();enter()}};
-  field.onblur=exit;field.oncompositionstart=()=>composing=true;field.oncompositionend=()=>{composing=false;field.dispatchEvent(new Event('input',{bubbles:true}));if(field.id!=='project-rule-content')saveWorkspaceRuleDraft();if(document.activeElement!==field)exit()};
+  field.onblur=exit;field.oncompositionstart=()=>composing=true;field.oncompositionend=()=>{composing=false;field.dispatchEvent(new Event('input',{bubbles:true}));saveWorkspaceRuleDraft();if(document.activeElement!==field)exit()};
   field.onkeydown=e=>{if(e.key==='Escape'&&!e.isComposing){e.preventDefault();e.stopPropagation();exit();preview.focus()}};
   field.addEventListener('input',()=>{const count=editor.querySelector('small');if(count)count.textContent=field.value.length+' / '+field.maxLength});
  }
@@ -7315,8 +7298,7 @@ function saveWorkspaceSettings(){
  const language=value('workbase-language');
  const rules=settingsDraft.rules;
  if(rules.global.enabled&&!rules.global.content.trim()||rules.projects.some(rule=>!rule.name.trim()||rule.enabled&&(!rule.content.trim()||!rule.projectIds.length))){selectSettingsTab('project');return error('请检查规则名称、正文和适用项目')}
- const projectInitialization={basic:checked('project-basic'),agent:checked('project-agent'),git:checked('project-git'),commitRules:checked('project-commit-rules'),commitRuleContent:value('project-rule-content'),completeOnImport:checked('project-complete-import')};
- if(projectInitialization.agent&&projectInitialization.commitRules&&!projectInitialization.commitRuleContent.trim()){selectSettingsTab('project');selectProjectSettingsTab('initialization');document.getElementById('project-rule-content').focus();return error('请填写提交规则内容。')}
+ const projectInitialization={basic:checked('project-basic'),agent:checked('project-agent'),git:checked('project-git'),completeOnImport:checked('project-complete-import')};
  const extensions=extensionConfig(),timeoutField=document.getElementById('extension-mcp-timeout'),timeoutSec=timeoutField?Number(timeoutField.value):extensions.mcp.timeoutSec;
  if(!Number.isInteger(timeoutSec)||timeoutSec<1||timeoutSec>300){selectSettingsTab('extensions');selectExtensionSettingsTab('mcp');document.getElementById('extension-mcp-error').hidden=false;timeoutField.setAttribute('aria-invalid','true');timeoutField.focus();return error('连接超时请填写 1–300 秒的整数。')}
  const sourceField=document.getElementById('extension-skill-source'),source=sourceField?sourceField.value:integrationDefaultSkillSource();
@@ -7341,7 +7323,6 @@ function bindSettingsTabs(layout,initial){
  layout.querySelector('.settings-nav').addEventListener('keydown',e=>{const keys=['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'];if(!keys.includes(e.key))return;e.preventDefault();const tabs=[...layout.querySelectorAll('[data-settings-tab]')],i=tabs.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(['ArrowDown','ArrowRight'].includes(e.key)?1:-1)+tabs.length)%tabs.length;selectSettingsTab(tabs[next].dataset.settingsTab,true)});
  selectSettingsTab(initial);layout.querySelector(`[data-settings-tab="${initial}"]`).focus();
 }
-const defaultProjectCommitRule = "# Git Commit Message 规范\n\n## 提交格式\n\n```text\n<type>：<subject>\n\n1.原因分析：<原因，无则填「无」>\n2.修改方法：\n1）<具体修改点>\n2）<具体修改点>\n```\n\n- type 后接全角冒号「：」，不空格；作用域可写为 type(scope)：subject。\n- type 取「新增文件／代码重构／问题修复／编译代码／文档修改／样式修改／其他提交」，按变更主体归类。\n- subject 用一句话说明目的；项目已有版本管理约定时按该约定标注版本。\n- 正文固定「原因分析／修改方法」，修改点用 1）2）编号。\n- 问题修复必须说明现象、影响和原因；不要使用「更新了一些文件」等模糊描述。\n- 提交前检查变更与项目要求的验证结果，只暂存本次相关文件。\n- 未经用户明确要求，不自动提交或推送。\n";
 function addProject(mode='existing'){
  closeModal();addMode=mode;
  modal('添加项目',`<div class="tabs add-project-tabs">${button('添加已有项目','add-existing',mode==='existing'?'active':'')}${button('创建新项目','add-new',mode==='new'?'active':'')}${button('克隆远程仓库','add-clone',mode==='clone'?'active':'')}</div>${mode==='existing'?field('项目路径','add-path','')+(homepage.projectInitialization?.completeOnImport?'<p class="dialog-description">添加已有项目时将按项目初始化配置补齐缺失内容，保留已有文件。本原型仅模拟补齐结果。</p>:''):mode==='clone'?field('仓库地址','add-url','https://github.com/用户名/仓库.git')+`<div class="path-preview">将克隆到<code>${esc(root)}/仓库名</code></div>`:'<p class="dialog-description">输入名称，在配置根目录下创建同名文件夹。此预览不会实际创建目录。</p>'+field('项目名称','add-name','')+`<div class="path-preview">项目根目录<code>${esc(root||'未配置，请先设置')}</code></div><div class="path-preview">将创建的目录<code id="target-preview">${esc(root)}/项目名称</code></div>`}`,button('取消','close-modal')+button(mode==='existing'?'添加项目':mode==='clone'?'开始克隆':'创建项目','submit-project','primary'));
@@ -7389,7 +7370,7 @@ const projectImportMock={existingFiles:['README.md','.git']};
 function projectInitializationFiles(options={}){
  const basic=options.basic??options.template==='basic',agent=options.agent??options.template==='basic';
  return [...(basic?['README.md','.editorconfig']:[]),
-  ...(agent?['AGENTS.md','.agents/notes/dev-log.md',...(options.commitRules!==false?['.agents/rules/git-commit-message.md']:[])]:[]),
+  ...(agent?['AGENTS.md','.agents/notes/dev-log.md']:[]),
   ...(options.git?['.gitignore','.git']:[])];
 }
 function submitProject(){

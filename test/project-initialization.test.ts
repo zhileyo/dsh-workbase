@@ -14,8 +14,8 @@ import { defaultProjectInitialization, projectInitializationSchema } from '../sr
 
 const completionOptions = () => ({
   ...defaultProjectInitialization(),
-  create: { enabled: true, basic: true, agent: true, git: true, commitRules: true },
-  existing: { enabled: true, basic: true, agent: true, git: true, commitRules: true },
+  create: { enabled: true, basic: true, agent: true, git: true },
+  existing: { enabled: true, basic: true, agent: true, git: true },
 });
 
 test('C13补齐失败后同步不加入项目，原路径复用已登记工作区继续补齐', async () => {
@@ -113,10 +113,10 @@ test('导入补齐保留现有文件与工作树Git指针，只补缺失内容�
     };
     for (const [file, data] of Object.entries(existing)) await writeFile(path.join(root, file), data);
     const result = await hostModule.completeProjectDirectory(root, '导入项目', completionOptions());
-    assert.deepEqual(result.created.sort(), ['.editorconfig', '.agents/rules/git-commit-message.md'].sort());
+    assert.deepEqual(result.created, ['.editorconfig']);
     assert.deepEqual(result.preserved.sort(), Object.keys(existing).sort());
     for (const [file, data] of Object.entries(existing)) assert.equal(await readFile(path.join(root, file), 'utf8'), data);
-    assert.equal(await readFile(path.join(root, '.agents/rules/git-commit-message.md'), 'utf8'), completionOptions().commitRuleContent);
+    await assert.rejects(access(path.join(root, '.agents/rules/git-commit-message.md')));
     assert.deepEqual((await hostModule.completeProjectDirectory(root, '再次导入', completionOptions())).created, []);
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -209,7 +209,8 @@ test('补齐保留文件位置的符号链接和异常已有条目，不跟随�
     assert.equal(await readFile(external, 'utf8'), '外部原文');
     assert.deepEqual(await readdir(path.join(target, '.editorconfig')), []);
     await assert.rejects(access(path.join(target, 'AGENTS.md')));
-    assert.ok(result.created.includes('.agents/rules/git-commit-message.md'));
+    assert.ok(result.created.includes('.agents/notes/dev-log.md'));
+    assert.ok(!result.created.includes('.agents/rules/git-commit-message.md'));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
@@ -258,14 +259,12 @@ test('补齐开启时能力缺失或目录不可用拒绝绑定，不降级为�
 test('三个分组独立生成文件，关闭的分组没有文件或悬空引用', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'wb-groups-'));
   try {
-    for (const basic of [false, true]) for (const agent of [false, true]) for (const git of [false, true]) for (const commitRules of [false, true]) {
-      const options = { ...defaultProjectInitialization(),
-        create: { enabled: basic || agent || git, basic, agent, git, commitRules },
-        commitRuleContent: '# 自定义提交规范\n\n使用 feat / fix，正文可选。\n' };
-      const dir = await create(root, `project-${Number(basic)}${Number(agent)}${Number(git)}${Number(commitRules)}`, options);
+    for (const basic of [false, true]) for (const agent of [false, true]) for (const git of [false, true]) {
+      const options = { ...defaultProjectInitialization(), create: { enabled: basic || agent || git, basic, agent, git } };
+      const dir = await create(root, `project-${Number(basic)}${Number(agent)}${Number(git)}`, options);
       for (const [file, included] of [
         ['README.md', basic], ['.editorconfig', basic], ['.gitignore', git], ['.git', git],
-        ['AGENTS.md', agent], ['.agents/notes/dev-log.md', agent], ['.agents/rules/git-commit-message.md', agent && commitRules],
+        ['AGENTS.md', agent], ['.agents/notes/dev-log.md', agent], ['.agents/rules/git-commit-message.md', false],
       ] as const) {
         assert.equal(await access(path.join(dir, file)).then(() => true, () => false), included, file);
       }
@@ -276,9 +275,8 @@ test('三个分组独立生成文件，关闭的分组没有文件或悬空引�
       if (agent) {
         const agents = await readFile(path.join(dir, 'AGENTS.md'), 'utf8');
         assert.equal(agents.includes('[README.md]'), basic);
-        assert.equal(agents.includes('.agents/rules/git-commit-message.md'), commitRules);
+        assert.equal(agents.includes('.agents/rules/git-commit-message.md'), false);
       }
-      if (agent && commitRules) assert.equal(await readFile(path.join(dir, '.agents/rules/git-commit-message.md'), 'utf8'), options.commitRuleContent);
     }
   } finally { await rm(root, { recursive: true, force: true }); }
 });
@@ -292,8 +290,8 @@ test('新建服务使用最新已保存分组，打开已有目录不执行初�
     createDirectory: async (...args: unknown[]) => { calls.push(args); return `/configured/${args[1]}`; },
     register: async directory => ({ workspaceId: directory, path: directory, title: '项目', available: true, sessionIds: [] }),
   }, () => `p-${calls.length}`);
-  const initialization = { ...defaultProjectInitialization(), commitRuleContent: '# 定制规则\n',
-    create: { enabled: true, basic: false, agent: true, git: false, commitRules: true } };
+  const initialization = { ...defaultProjectInitialization(),
+    create: { enabled: true, basic: false, agent: true, git: false } };
   await service.saveSettings('follow', {}, { home: state.preferences.home, root: '/configured', projectInitialization: initialization });
   await service.addProject('/ignored', 'new');
   assert.deepEqual(calls[0]?.[2], initialization);
@@ -305,38 +303,42 @@ test('新建服务使用最新已保存分组，打开已有目录不执行初�
   assert.deepEqual(calls[1]?.[2], next);
 });
 
-test('自定义提交规则按生成条件校验空白及长度，非法配置不创建目录', async () => {
+test('旧版提交规则字段读取时丢弃，非法分组仍拒绝且不创建目录', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'wb-rule-validation-'));
   try {
-    const group = { enabled: true, basic: false, agent: true, git: false, commitRules: true };
-    const options = { ...defaultProjectInitialization(), create: group };
-    for (const content of ['  \n', 'x'.repeat(10001)]) {
-      await assert.rejects(create(root, 'invalid', { ...options, commitRuleContent: content }));
-      assert.deepEqual(await readdir(root), []);
-    }
-    await create(root, 'disabled', { ...options, create: { ...group, commitRules: false }, commitRuleContent: '' });
+    const legacy = {
+      ...defaultProjectInitialization(), commitRuleContent: '旧规则内容',
+      create: { enabled: true, basic: false, agent: true, git: false, commitRules: true },
+      existing: { enabled: false, basic: false, agent: false, git: false, commitRules: true },
+    };
+    assert.deepEqual(projectInitializationSchema.parse(legacy), {
+      create: { enabled: true, basic: false, agent: true, git: false },
+      existing: { enabled: false, basic: false, agent: false, git: false },
+    });
+    await assert.rejects(create(root, 'invalid', {
+      ...defaultProjectInitialization(), create: { enabled: true, basic: false, agent: true, git: false, extra: true },
+    } as never));
+    assert.deepEqual(await readdir(root), []);
+    const dir = await create(root, 'legacy', legacy);
+    await assert.rejects(access(path.join(dir, '.agents/rules/git-commit-message.md')));
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 
 const create = createProjectDirectory;
 const basic = { template: 'basic' as const, git: false };
 
-test('基础协作模板包含代理入口、提交规则及开发记录，默认创建仍为空目录', async () => {
+test('基础协作模板包含代理入口及开发记录，不再生成提交规则，默认创建仍为空目录', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'wb-init-'));
   try {
     const empty = await create(root, '空项目');
     assert.deepEqual(await readdir(empty), []);
     const dir = await create(root, '中文 项目', basic);
-    for (const file of ['README.md', 'AGENTS.md', '.editorconfig',
-      '.agents/rules/git-commit-message.md', '.agents/notes/dev-log.md']) {
+    for (const file of ['README.md', 'AGENTS.md', '.editorconfig', '.agents/notes/dev-log.md']) {
       assert.ok((await readFile(path.join(dir, file), 'utf8')).length > 0, file);
     }
     const agents = await readFile(path.join(dir, 'AGENTS.md'), 'utf8');
-    assert.match(agents, /\.agents\/rules\/git-commit-message\.md/);
-    const rule = await readFile(path.join(dir, '.agents/rules/git-commit-message.md'), 'utf8');
-    assert.match(rule, /原因分析/);
-    assert.match(rule, /修改方法/);
-    assert.doesNotMatch(rule, /semantic-release|dsh-workbase|DSH|release\.config/);
+    assert.doesNotMatch(agents, /git-commit-message\.md/);
+    await assert.rejects(access(path.join(dir, '.agents/rules/git-commit-message.md')));
     assert.match(await readFile(path.join(dir, 'README.md'), 'utf8'), /中文 项目/);
     await assert.rejects(access(path.join(dir, '.git')));
     await assert.rejects(access(path.join(dir, '.gitignore')));

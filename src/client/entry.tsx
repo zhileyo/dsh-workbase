@@ -393,7 +393,8 @@ export function apply(ctx: Context) {
       const response = await fetchTodoResource('todo-attachment/content', query, { signal }, '附件读取失败');
       return response.blob();
     },
-    renderMarkdown: text => <MarkdownText text={text} labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }}/>,
+    renderMarkdown: (text, pathImages) => <MarkdownText text={text} pathImages={pathImages}
+      labels={{ code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }}/>,
     async uploadTodoImage(todo, file) {
       const query = new URLSearchParams({ projectId: todo.projectId, id: todo.id, expectedVersion: String(todo.version) });
       const response = await fetchTodoResource('todo-image', query,

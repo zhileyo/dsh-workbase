@@ -845,7 +845,7 @@ test('市场来源仅提供内置开关，失败保留原值，成功即时保�
 });
 
 // 直接执行真实组件的事件处理；不把回调断言当作浏览器视觉或焦点验收。
-async function harness(entry: string, component: string, props: any, runtime: { setTimeout?: any; clearTimeout?: any; setInterval?: any; clearInterval?: any; effects?: boolean; portal?: boolean; modules?: Record<string, any>; footer?: string; sessionStorage?: unknown } = {}) {
+async function harness(entry: string, component: string, props: any, runtime: { setTimeout?: any; clearTimeout?: any; setInterval?: any; clearInterval?: any; effects?: boolean; portal?: boolean; modules?: Record<string, any>; footer?: string; sessionStorage?: unknown; open?: (url: string, target?: string, features?: string) => unknown } = {}) {
   const output = await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'cjs',
     jsx: 'automatic', write: false, external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/*', '@xterm/xterm', '@xterm/addon-fit', '@xterm/xterm/css/xterm.css'],
     loader: { '.css': 'text' },
@@ -866,7 +866,7 @@ async function harness(entry: string, component: string, props: any, runtime: { 
     setInterval: runtime.setInterval ?? setInterval, clearInterval: runtime.clearInterval ?? clearInterval, crypto: { randomUUID: () => 'new-rule' },
     document: { activeElement: null, getElementById: () => null },
     window: { setInterval: runtime.setInterval ?? setInterval, clearInterval: runtime.clearInterval ?? clearInterval,
-      addEventListener() {}, removeEventListener() {} }, HTMLElement: class {}, MutationObserver: class { observe() {} disconnect() {} },
+      open: runtime.open ?? (() => null), addEventListener() {}, removeEventListener() {} }, HTMLElement: class {}, MutationObserver: class { observe() {} disconnect() {} },
     queueMicrotask: (callback: () => void) => queueMicrotask(callback),
     requestAnimationFrame: (callback: () => void) => callback(),
     cancelAnimationFrame() {},
@@ -2109,54 +2109,25 @@ test('规则项目多选点击保持展开，单选仍关闭菜单', async () =>
   }
 });
 
-test('项目分组配置直接编辑提交规则，跨分类保留草稿，空白阻止保存，关闭后可恢复编辑', async () => {
+test('初始化设置保存两组开关且不再提供提交规则配置', async () => {
   const { snapshot } = fixture();
   const calls: any[] = [];
-  let ok = false, closed = false;
   const h = await harness('src/client/Settings.tsx', 'Settings', { snapshot, busy: false,
-    preview() {}, save: async (command: any) => { calls.push(command); return ok; },
-    onClose() { closed = true; }, pickDirectory: async () => null });
+    preview() {}, save: async (command: any) => { calls.push(command); return true; },
+    onClose() {}, pickDirectory: async () => null });
   const input = (label: string) => h.render().find(n => n.props?.['aria-label'] === label)!;
-  const commitRule = () => h.render().find(n => n.props?.label === '提交规则内容')!;
   const toggle = (label: string, checked: boolean) => input(label).props.onChange({ target: { checked } });
   const submit = async () => { h.render().find(n => n.type === 'form')!.props.onSubmit({ preventDefault() {} }); await flush(); };
-  const editor = () => h.render().find(n => n.props?.className === 'project-commit-rules')!;
-  assert.equal(editor().props.hidden, true, '两组都关闭时不显示提交规则编辑器');
   toggle('创建新项目时生成初始化内容', true);
   toggle('新建项目：项目基础文件', true); toggle('新建项目：Agent 协作规范', true); toggle('新建项目：Git 初始化', true);
-  assert.equal(editor().type, 'div');
-  assert.equal(editor().props.hidden, false);
-  assert.equal(h.render().some(n => n.type === 'button' && n.props.children === '恢复默认提交规则'), false);
   toggle('添加已有项目时补齐缺失内容', true);
-  commitRule().props.onChange('# 自定义规则\n使用 fix。\n');
-  h.render().find(n => n.props?.id === 'wb-settings-tab-appearance')!.props.onClick();
-  h.render().find(n => n.props?.id === 'wb-settings-tab-project')!.props.onClick();
-  assert.equal(commitRule().props.value, '# 自定义规则\n使用 fix。\n');
+  assert.equal(h.render().some(n => n.props?.['aria-label'] === '新建项目：生成提交规则'), false);
+  assert.equal(h.render().some(n => n.props?.label === '提交规则内容'), false);
   await submit();
   assert.deepEqual(JSON.parse(JSON.stringify(calls[0].options.projectInitialization)), {
-    commitRuleContent: '# 自定义规则\n使用 fix。\n',
-    create: { enabled: true, basic: true, agent: true, git: true, commitRules: true },
-    existing: { enabled: true, basic: false, agent: false, git: false, commitRules: true },
+    create: { enabled: true, basic: true, agent: true, git: true },
+    existing: { enabled: true, basic: false, agent: false, git: false },
   });
-  assert.equal(closed, false);
-  assert.deepEqual(snapshot.preferences.projectInitialization, defaultProjectInitialization());
-  commitRule().props.onChange(' \n');
-  await submit(); assert.equal(calls.length, 1);
-  assert.equal(h.render().find(n => n.props?.type === 'submit')!.props.disabled, true);
-  toggle('新建项目：生成提交规则', false);
-  assert.equal(editor().props.hidden, true);
-  assert.equal(commitRule().props.disabled, true);
-  await submit();
-  assert.equal(calls[1].options.projectInitialization.create.commitRules, false);
-  assert.equal(calls[1].options.projectInitialization.commitRuleContent, ' \n');
-  toggle('新建项目：生成提交规则', true);
-  assert.equal(editor().props.hidden, false);
-  assert.equal(commitRule().props.value, ' \n');
-  commitRule().props.onChange('# 修改后的提交规则');
-  ok = true;
-  await submit();
-  assert.equal(calls[2].options.projectInitialization.commitRuleContent, '# 修改后的提交规则');
-  assert.equal(closed, false, '保存成功后保留抽屉，方便继续修改');
 });
 
 test('清空侧栏名称再隐藏入口仍能保存其他设置，恢复显示时继续校验草稿', async () => {
@@ -2419,6 +2390,7 @@ test('MCP 手动添加连接使用官方字段并提交官方草稿', async () =
 test('官方连接器详情读取官方详情文档并显示账号与组件', async () => {
   const calls: any[] = [];
   let rendered = '';
+  let detailImage = '';
   const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {},
     officialConnectors: [{ id: 'feishu', packageName: '@deepseek-ai/dsh-feishu', state: 'enabled', version: '0.3.0-rc.2',
       title: '飞书', description: '飞书官方说明',
@@ -2432,7 +2404,11 @@ test('官方连接器详情读取官方详情文档并显示账号与组件', as
       calls.push(command);
       return command.method === 'officialDetail' ? detail : snapshot;
     },
-    renderMarkdown: (text: string) => { rendered = text; return text; },
+    renderMarkdown: (text: string, images?: { resolve(value: string): string | undefined }) => {
+      rendered = text;
+      detailImage = images?.resolve('preview.zh.svg') ?? '';
+      return text;
+    },
   };
   const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
     { setInterval() { return 1; }, clearInterval() {}, effects: true });
@@ -2448,12 +2424,107 @@ test('官方连接器详情读取官方详情文档并显示账号与组件', as
   assert.ok(tree.some(n => n.props?.children === '飞书官方说明'));
   assert.ok(calls.some(command => command.module === 'mcp' && command.method === 'officialDetail'
     && command.input.packageName === '@deepseek-ai/dsh-feishu'));
-  assert.ok(rendered.includes('/api/plugin-manager/detail-file'));
-  assert.ok(rendered.includes('bundle=%40deepseek-ai%2Fdsh-feishu'));
+  assert.ok(detailImage.includes('/api/plugin-manager/detail-file'));
+  assert.ok(detailImage.includes('bundle=%40deepseek-ai%2Fdsh-feishu'));
   assert.ok(tree.some(n => n.props?.children === '飞书组件说明'));
   assert.ok(tree.some(n => n.props?.children === '账号详情'));
   assert.ok(tree.some(n => n.props?.children === '授权说明'));
   assert.ok(tree.some(n => n.type === 'button' && [].concat(n.props.children).join('').includes('连接飞书')));
+});
+
+test('未安装官方连接器详情显示内联图片且不报读取失败', async () => {
+  let detailImage = '';
+  const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {},
+    officialConnectors: [{ id: 'feishu', packageName: '@deepseek-ai/dsh-feishu', state: 'missing',
+      title: '飞书', description: '飞书官方说明' }] };
+  const detail = { status: 'found', path: 'docs/DETAIL.zh.md', markdown: '![预览](preview.zh.svg)',
+    images: { 'preview.zh.svg': 'data:image/svg+xml;base64,PHN2Zy8=' } };
+  const api = {
+    call: async (command: any) => {
+      if (command.method === 'officialDetail') return detail;
+      return snapshot;
+    },
+    renderMarkdown: (text: string, images?: { resolve(value: string): string | undefined }) => {
+      detailImage = images?.resolve('preview.zh.svg') ?? '';
+      return text;
+    },
+  };
+  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
+    { setInterval() { return 1; }, clearInterval() {}, effects: true });
+  h.seedPanelSnapshot(3, api, 'mcp', snapshot);
+  h.render().find(n => n.type === 'button' && n.props?.title === '飞书')!.props.onClick();
+  h.render(); h.commitLayout();
+  await flush();
+  const tree = h.render();
+  assert.equal(detailImage, 'data:image/svg+xml;base64,PHN2Zy8=');
+  assert.ok(tree.some(n => n.props?.children === '飞书官方说明'));
+  assert.ok(!tree.some(n => n.props?.role === 'alert'));
+});
+
+test('官方连接启动后授权页晚到也会自动打开一次', async () => {
+  const opened: string[] = [];
+  const activation = { title: '连接飞书账号', body: '官方账号引导', connect: '连接飞书' };
+  const snapshotOf = (account: unknown) => ({ connections: [], sources: [], foreign: [], capabilities: {}, defaults: {},
+    officialConnectors: [{ id: 'feishu', packageName: '@deepseek-ai/dsh-feishu', state: 'enabled',
+      title: '飞书', description: '官方说明', account }] });
+  const initial = snapshotOf({ phase: 'disconnected', title: '飞书账号', activation, connectOperation: 'sign-in',
+    buttons: [{ label: '连接飞书', command: { kind: 'start', operation: 'sign-in' }, variant: 'primary' }] });
+  const api = {
+    call: async (command: any) => {
+      if (command.method === 'officialConnect') return { operationId: 'op-1' };
+      if (command.method === 'officialDetail') return { status: 'none' };
+      return initial;
+    },
+  };
+  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
+    { setInterval() { return 1; }, clearInterval() {}, effects: true, open: (url: string) => { opened.push(url); return null; } });
+  h.seedPanelSnapshot(3, api, 'mcp', initial);
+  h.render().find(n => n.type === 'button' && n.props?.title === '飞书')!.props.onClick();
+  h.render(); h.commitLayout(); await flush();
+  h.render().find(n => n.type === 'button' && [].concat(n.props.children).join('').includes('连接飞书'))!.props.onClick();
+  await flush();
+  assert.deepEqual(opened, []);
+  const arrived = snapshotOf({ phase: 'connecting', title: '飞书账号', activation, operationId: 'op-1',
+    authorizationUrl: 'https://example.org/authorize' });
+  h.seedPanelSnapshot(3, api, 'mcp', arrived);
+  h.render(); h.commitLayout();
+  h.render(); h.commitLayout();
+  assert.deepEqual(opened, ['https://example.org/authorize']);
+});
+
+test('连接弹窗点击授权后停留在等待态，授权页到达后直接打开并显示链接', async () => {
+  const opened: string[] = [];
+  const activation = { title: '连接飞书账号', body: '官方账号引导', connect: '连接飞书' };
+  const snapshotOf = (account: unknown, state = 'installed') => ({
+    connections: [], sources: [], foreign: [], capabilities: {}, defaults: {},
+    officialConnectors: [{ id: 'feishu', packageName: '@deepseek-ai/dsh-feishu', state, title: '飞书', description: '官方说明', account }],
+  });
+  const initial = snapshotOf({ phase: 'disconnected', title: '飞书账号', activation, connectOperation: 'sign-in' });
+  const api = {
+    call: async (command: any) => {
+      if (command.method === 'officialToggle') return { application: 'applied' };
+      if (command.method === 'officialConnect') return { operationId: 'op-1' };
+      return initial;
+    },
+  };
+  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
+    { setInterval() { return 1; }, clearInterval() {}, effects: true, open: (url: string) => { opened.push(url); return null; } });
+  h.seedPanelSnapshot(3, api, 'mcp', initial);
+  h.render().find(n => n.type?.name === 'Toggle' && String(n.props?.label).includes('飞书'))!.props.onChange();
+  await flush(); h.render(); h.commitLayout(); await flush();
+  const title = () => h.render().find(n => n.type?.name === 'ModalFlow')?.props.detail?.props?.title;
+  assert.equal(title(), '连接飞书账号');
+  h.render().find(n => n.type === 'button' && [].concat(n.props.children).join('').includes('连接飞书'))!.props.onClick();
+  await flush(); h.render(); h.commitLayout();
+  assert.equal(title(), '连接飞书账号', '等待授权页时保留连接弹窗，不先退回我的连接列表');
+  assert.ok(h.render().some(n => n.props?.children === '正在打开授权页面…'));
+  const arrived = snapshotOf({ phase: 'connecting', title: '飞书账号', activation, operationId: 'op-1',
+    authorizationUrl: 'https://example.org/authorize' }, 'enabled');
+  h.seedPanelSnapshot(3, api, 'mcp', arrived);
+  h.render(); h.commitLayout(); h.render(); h.commitLayout();
+  assert.deepEqual(opened, ['https://example.org/authorize']);
+  assert.equal(title(), '连接飞书账号');
+  assert.ok(h.render().some(n => n.type === 'a' && n.props?.href === 'https://example.org/authorize'));
 });
 
 test('MCP 本地命令表单按官方字段提交参数、环境变量与工作目录', async () => {

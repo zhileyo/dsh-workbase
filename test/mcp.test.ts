@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot';
 import type { Context } from '@deepseek-ai/cordis';
 import { McpManager, type McpServices } from '../src/server/mcp.js';
+import { readNpmConnectorDetail } from '../src/server/official-detail.js';
 import type { JsonRecord } from '../src/server/mcp-form.js';
 import type { McpConnectionView, McpSnapshot } from '../src/shared/mcp.js';
 
@@ -72,6 +73,30 @@ test('快照把官方自定义行映射成旧面板连接，继承行与仅管�
   assert.equal(snapshot.capabilities.sessionIsolation, false);
   assert.match(snapshot.capabilities.issue, /按会话隔离，连接器以全局作用域管理/);
   assert.equal(snapshot.defaults.timeoutSeconds, 30);
+});
+
+test('已启用的官方连接器不把同名托管服务器重复列为只读外来连接', async () => {
+  const { port } = connectors([
+    { id: 'notion-row', name: 'notion', state: 'on', inherited: true },
+    { id: 'mcp-server-custom', name: 'custom', state: 'on', raw: { transport: 'http', url: 'https://example.org/mcp' } },
+  ]);
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [{
+      name: '@deepseek-ai/dsh-notion', installed: true, enabled: true,
+      rows: [{ rowId: 'notion', moduleName: '@deepseek-ai/dsh-notion', entryId: 'notion' }],
+    }],
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const manager = new McpManager({ services: { connectors: port, plugins, manager: { list: () => [
+    { name: 'notion', configured: true, status: { state: 'waiting-authorization' } },
+    connected('custom'),
+  ] } } });
+  const snapshot = await manager.snapshot();
+  assert.equal(snapshot.officialConnectors.find(item => item.id === 'notion')?.state, 'enabled');
+  assert.deepEqual(snapshot.foreign, []);
+  assert.deepEqual(snapshot.connections.map(item => item.name), ['custom']);
+  await manager.dispose();
 });
 
 test('HTTP 官方条目映射出 bearer 与 api-key 认证视图，引用保持占位而不泄露明文', async () => {
@@ -158,6 +183,74 @@ test('汇总按旧面板口径统计已连接数与异常数', async () => {
     { name: 'wait', configured: true, status: { state: 'waiting-credentials', lastError: '缺少令牌' } },
   ] } } });
   assert.deepEqual(await manager.summary(), { count: 1, detail: '3 个配置 · 2 个异常', errors: 2 });
+});
+
+test('汇总统计已连接的官方连接器数量', async () => {
+  const activation = { title: '连接 Notion 账号', body: '连接后使用 Notion', connect: '连接 Notion' };
+  const accounts: NonNullable<McpServices['accounts']> = {
+    watch: async function* () {
+      yield { accounts: [{
+        key: 'notion', packageName: '@deepseek-ai/dsh-notion', copy: { activation },
+        display: { phase: 'connected', connect: { operation: 'sign-in' } },
+      }] };
+      await new Promise(() => {});
+    },
+    start: async () => 'op',
+  };
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [{
+      name: '@deepseek-ai/dsh-notion', installed: true, enabled: true,
+      rows: [{ rowId: 'notion', moduleName: '@deepseek-ai/dsh-notion', entryId: 'notion' }],
+    }],
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const manager = new McpManager({ services: { plugins, accounts } });
+  assert.deepEqual(await manager.summary(), { count: 1, detail: '1 个配置', errors: 0 });
+  await manager.dispose();
+});
+
+test('启用官方连接器遇到 incompatible-version 时按当前宿主版本重装后启用', async () => {
+  const calls: string[] = [];
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [{
+      name: '@deepseek-ai/dsh-feishu', installed: true, enabled: false, version: '0.3.0-rc.2',
+      installTarget: { spec: '@deepseek-ai/dsh-feishu@0.3.0-rc.3', version: '0.3.0-rc.3' },
+      rows: [{ rowId: 'feishu', moduleName: '@deepseek-ai/dsh-feishu', entryId: 'feishu' }],
+    }],
+    setBundleEnabled: async () => { calls.push('toggle'); return { application: 'failed', error: { code: 'incompatible-version' } }; },
+    removeBundle: async (name) => { calls.push(`remove:${name}`); return { application: 'applied' }; },
+    installBundle: async (spec, options) => {
+      calls.push(`install:${spec}:${String(options?.enabled)}`);
+      return { application: 'applied' };
+    },
+  };
+  const manager = new McpManager({ services: { plugins } });
+  assert.deepEqual(await manager.handle('officialToggle', { packageName: '@deepseek-ai/dsh-feishu', enabled: true }), { restartRequired: false });
+  assert.deepEqual(calls, ['toggle', 'remove:@deepseek-ai/dsh-feishu', 'install:@deepseek-ai/dsh-feishu@0.3.0-rc.3:true']);
+  await manager.dispose();
+});
+
+test('官方连接器重装失败时恢复旧版本并报告启用失败', async () => {
+  const calls: string[] = [];
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [{
+      name: '@deepseek-ai/dsh-notion', installed: true, enabled: false, version: '0.3.0-rc.2',
+      installTarget: { spec: '@deepseek-ai/dsh-notion@0.3.0-rc.3', version: '0.3.0-rc.3' },
+      rows: [{ rowId: 'notion', moduleName: '@deepseek-ai/dsh-notion', entryId: 'notion' }],
+    }],
+    setBundleEnabled: async () => ({ application: 'failed', error: { code: 'incompatible-version' } }),
+    removeBundle: async () => { calls.push('remove'); return { application: 'applied' }; },
+    installBundle: async (spec, options) => {
+      calls.push(`install:${spec}:${String(options?.enabled)}`);
+      if (spec.endsWith('@0.3.0-rc.3')) return { application: 'failed', error: { code: 'operation-error', diagnostic: 'registry down' } };
+      return { application: 'applied' };
+    },
+  };
+  const manager = new McpManager({ services: { plugins } });
+  await assert.rejects(manager.handle('officialToggle', { packageName: '@deepseek-ai/dsh-notion', enabled: true }), /启用官方连接器失败：registry down/);
+  assert.deepEqual(calls, ['remove', 'install:@deepseek-ai/dsh-notion@0.3.0-rc.3:true', 'install:@deepseek-ai/dsh-notion@0.3.0-rc.2:false']);
+  await manager.dispose();
 });
 
 test('保存把官方草稿原样交给官方连接器服务，并返回旧面板视图', async () => {
@@ -472,7 +565,7 @@ test('官方连接器按官方账号状态给出连接引导，并转发起官�
   const snapshot = await manager.snapshot();
   assert.equal(snapshot.officialConnectors.find(item => item.id === 'feishu')?.account?.phase, 'disconnected');
   assert.deepEqual(await manager.handle('officialConnect', { packageName: '@deepseek-ai/dsh-feishu' }),
-    { authorizationUrl: 'https://example.org/authorize' });
+    { operationId: 'op-1', authorizationUrl: 'https://example.org/authorize' });
   assert.deepEqual(started, [['feishu-account', 'link-app']]);
   await manager.dispose();
 });
@@ -509,6 +602,132 @@ test('官方连接器详情读取官方文档并带出官方组件', async () =>
   }), { status: 'found', path: 'docs/DETAIL.zh.md', markdown: '![预览](preview.zh.svg)\n\n正文' });
   assert.deepEqual(seen, [['@deepseek-ai/dsh-feishu', 'zh-CN']]);
   await manager.dispose();
+});
+
+test('官方连接启动后先返回操作标识，稍后到达的授权页由快照带出', async () => {
+  let operation: { id: string; authorizationUrl?: string } | undefined;
+  let changed: (() => void) | undefined;
+  const wake = () => { const resume = changed; changed = undefined; resume?.(); };
+  const activation = {
+    title: '连接飞书账号', body: '连接你的飞书账号', connect: '连接飞书',
+  };
+  const accounts: NonNullable<McpServices['accounts']> = {
+    watch: async function* () {
+      for (;;) {
+        yield { accounts: [{
+          key: 'feishu-account', packageName: '@deepseek-ai/dsh-feishu',
+          copy: { activation }, display: { phase: 'disconnected', connect: { operation: 'link-app' } },
+          ...(operation ? { operation } : {}),
+        }] };
+        await new Promise<void>(resolve => { changed = resolve; });
+      }
+    },
+    start: async () => {
+      operation = { id: 'op-late' };
+      wake();
+      return 'op-late';
+    },
+  };
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [{ name: '@deepseek-ai/dsh-feishu', installed: true, enabled: true }],
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const manager = new McpManager({ services: { plugins, accounts } });
+  assert.deepEqual(await manager.handle('officialConnect', { packageName: '@deepseek-ai/dsh-feishu' }),
+    { operationId: 'op-late' });
+  operation = { id: 'op-late', authorizationUrl: 'https://example.org/authorize' };
+  wake();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  const account = (await manager.snapshot()).officialConnectors
+    .find(item => item.id === 'feishu')?.account;
+  assert.equal(account?.operationId, 'op-late');
+  assert.equal(account?.authorizationUrl, 'https://example.org/authorize');
+  await manager.dispose();
+});
+
+test('未安装的官方连接器用本地目录文案展示，缺少宿主详情文档不算读取失败', async () => {
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [],
+    readBundleDetail: async () => {
+      const error = new Error('No such bundle: @deepseek-ai/dsh-feishu') as Error & { code: string };
+      error.code = 'plugin-manager/unknown-bundle';
+      throw error;
+    },
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const fetchStub = (async () => new Response('not found', { status: 404 })) as typeof fetch;
+  const manager = new McpManager({ services: { plugins, fetch: fetchStub } });
+  const snapshot = await manager.snapshot();
+  const view = snapshot.officialConnectors.find(item => item.id === 'feishu');
+  assert.equal(view?.state, 'missing');
+  assert.deepEqual(view?.title, { zh: '飞书', en: 'Feishu' });
+  assert.deepEqual(view?.description, {
+    zh: '在对话中使用飞书文档、消息及其他已授权的功能。',
+    en: 'Use Feishu documents, messages, and other authorized features in conversations.',
+  });
+  assert.deepEqual(await manager.handle('officialDetail', {
+    packageName: '@deepseek-ai/dsh-feishu', language: 'zh-CN',
+  }), { status: 'none' });
+  await manager.dispose();
+});
+
+test('未安装官方连接器从 npm CDN 读取详情并内联图片', async () => {
+  const seen: string[] = [];
+  const fetchStub = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    seen.push(url);
+    if (url.endsWith('/locale/zh.json')) return new Response(JSON.stringify({ meta: { detail: 'docs/DETAIL.zh.md' } }), { status: 200 });
+    if (url.endsWith('/docs/DETAIL.zh.md')) return new Response('![预览](preview.zh.svg)\n\n正文', { status: 200 });
+    if (url.endsWith('/docs/preview.zh.svg')) return new Response('<svg/>', { status: 200, headers: { 'content-type': 'image/svg+xml' } });
+    return new Response('not found', { status: 404 });
+  }) as typeof fetch;
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [],
+    readBundleDetail: async () => {
+      const error = new Error('No such bundle: @deepseek-ai/dsh-feishu') as Error & { code: string };
+      error.code = 'plugin-manager/unknown-bundle';
+      throw error;
+    },
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const manager = new McpManager({ services: { plugins, fetch: fetchStub } });
+  const detail = await manager.handle('officialDetail', {
+    packageName: '@deepseek-ai/dsh-feishu', language: 'zh-CN',
+  }) as { status: string; path?: string; markdown?: string; images?: Record<string, string> };
+  assert.equal(detail.status, 'found');
+  assert.equal(detail.path, 'docs/DETAIL.zh.md');
+  assert.equal(detail.markdown, '![预览](preview.zh.svg)\n\n正文');
+  assert.equal(detail.images?.['preview.zh.svg'],
+    `data:image/svg+xml;base64,${Buffer.from('<svg/>').toString('base64')}`);
+  assert.ok(seen.some(url => url.includes('@deepseek-ai/dsh-feishu@')));
+  assert.ok(seen.some(url => url.endsWith('/docs/preview.zh.svg')));
+  await manager.dispose();
+});
+
+test('npm CDN 详情拒绝越界文档与图片路径，并在没有 locale 时回退 README', async () => {
+  const fetchBad = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    if (url.endsWith('/locale/en.json')) return new Response(JSON.stringify({ meta: { detail: '../secret.md' } }), { status: 200 });
+    return new Response('not found', { status: 404 });
+  }) as typeof fetch;
+  await assert.rejects(readNpmConnectorDetail('@deepseek-ai/x', '1.0.0', 'en', fetchBad), /meta\.detail/);
+  const seen: string[] = [];
+  const fetchReadme = (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    seen.push(url);
+    if (url.endsWith('/README.md')) return new Response('![越界](../x.svg)![正常](img/a.svg)', { status: 200 });
+    if (url.endsWith('/img/a.svg')) return new Response('<svg/>', { status: 200 });
+    return new Response('not found', { status: 404 });
+  }) as typeof fetch;
+  const detail = await readNpmConnectorDetail('@deepseek-ai/x', '1.0.0', 'en', fetchReadme);
+  assert.equal(detail.status, 'found');
+  assert.equal(detail.path, 'README.md');
+  assert.ok(detail.images?.['img/a.svg']?.startsWith('data:image/svg+xml;base64,'));
+  assert.equal(detail.images?.['../x.svg'], undefined);
+  assert.ok(!seen.some(url => url.endsWith('/x.svg')));
 });
 
 test('官方账号服务每次解析为新代理时仍只保留一个监听', async () => {

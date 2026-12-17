@@ -334,9 +334,11 @@ header:has(>[data-conversation-header-leading] .wb-return) [data-conversation-he
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:nth-child(3){grid-area:1/2/2/3;display:flex;align-items:center;justify-content:flex-end;gap:8px;height:72px;padding:0 24px 0 10px;border-bottom:1px solid var(--dsw-alias-border-l2,#e3e7eb)}
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child{grid-area:2/2/3/3;padding:24px 28px;overflow-y:auto}
   /* 宿主与第三方设置页都按 800px 弹窗把内容根节点收敛成 720–760px 的居中窄列；抽屉变宽后让这一层跟内容区一起铺开。 */
+  html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child>*{max-width:none!important;margin-inline:0}
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child>div>*{max-width:none!important;margin-inline:0}
-  /* 插件页这类二级 section 也带 760px 上限；凡宿主插槽容器下的内容根都放开。 */
+  /* 插件页这类二级 section 也带 760px 上限；凡宿主插槽容器下的内容根都放开，穿过 display:contents 的插槽包装层。 */
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child [data-slot]>*{max-width:none!important;margin-inline:0}
+  html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child [data-slot] [data-plugin]>*{max-width:none!important;margin-inline:0}
   /* 控件宽度按设置行对齐：下拉与文本输入共用 240px，不再随文案长短伸缩。 */
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child :is(select,input[type="text"],input[type="password"],input[type="number"],input[type="url"],input[type="email"],input[type="search"]){box-sizing:border-box;width:240px;min-width:240px;max-width:100%}
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child button[aria-haspopup="menu"]{box-sizing:border-box;width:240px;min-width:240px;max-width:100%;justify-content:space-between;gap:8px}
@@ -367,11 +369,10 @@ header:has(>[data-conversation-header-leading] .wb-return) [data-conversation-he
   }
 }
 
-/* 官方连接器详情：状态行、说明、官方文档与账号/组件共用同一内容列，避免各块宽度不一致。 */
-.wb-official-summary{max-width:792px;margin:0 auto;padding-inline:16px}
-.wb-official-detail{display:flex;flex-direction:column;gap:18px;width:100%;max-width:760px;margin:0 auto}
+/* 官方连接器详情：说明、官方文档与账号/组件沿用技能详情的左对齐内容列，不居中限宽。 */
+.wb-official-detail{display:flex;flex-direction:column;gap:18px;min-width:0;text-align:left}
 .wb-official-detail>.integration-description{max-width:none;margin:0}
-.wb-official-detail-markdown{font:14px/1.8 var(--font-ui, inherit);color:var(--text, inherit);overflow-wrap:anywhere}
+.wb-official-detail-markdown{font:14px/1.8 var(--font-ui, inherit);color:var(--text, inherit);overflow-wrap:anywhere;text-align:left}
 .wb-official-detail-markdown :is(img,table){max-width:100%;height:auto}
 .wb-official-detail-markdown img{border-radius:12px}
 .wb-official-account,.wb-official-components{padding-top:18px;border-top:1px solid var(--line, var(--dsw-alias-border-l2, #e3e7eb))}

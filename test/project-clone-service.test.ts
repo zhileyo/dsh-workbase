@@ -14,7 +14,7 @@ async function fixture(options: { complete?: boolean; clone?: HostPort['cloneRep
   const parent = await mkdtemp(path.join(tmpdir(), 'wb-clone-service-'));
   let state = initialState();
   if (options.complete) state.preferences.projectInitialization = { ...defaultProjectInitialization(),
-    existing: { enabled: true, basic: true, agent: true, git: false, commitRules: true } };
+    existing: { enabled: true, basic: true, agent: true, git: false } };
   const workspaces: Awaited<ReturnType<HostPort['workspaces']>> = [];
   const calls: { url: string; target: string; progress: CloneProgress[] }[] = [];
   let completed = 0;

@@ -19,6 +19,14 @@ test('连接器面板所有原型职责类均有实际样式，不自造开关�
   assert.doesNotMatch(panel, /integration-(switch|tabs|search|detail-content|add")/);
 });
 
+test('官方连接器详情与技能详情共用左对齐内容列，不居中限宽', () => {
+  const styles = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8');
+  assert.match(panel, /detail\.kind === 'official' && official && <div className="todo-detail-summary skill-detail-summary"><div className="todo-detail-meta">/);
+  assert.doesNotMatch(panel, /wb-official-summary/);
+  assert.doesNotMatch(styles, /\.wb-official-(?:summary|detail)[^{]*\{[^}]*margin:\s*0\s+auto/);
+  assert.match(styles, /\.wb-official-detail\{[^}]*min-width:0[^}]*text-align:left/);
+});
+
 test('连接器写入后通知首页统计卡重读，不等下一轮 15 秒轮询', () => {
   assert.match(panel, /import \{ extensionChanged \} from '\.\/extension-summary\.js';/);
   assert.match(panel, /const value = await call\(method, input\);\s*\n\s*committed = true;\s*\n\s*[^\n]*\n\s*extensionChanged\(\);/);

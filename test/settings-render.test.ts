@@ -54,9 +54,11 @@ test('其他组件默认显示通用组件，语音二级菜单仅在组件开�
   const general = html(false).split('id="wb-settings-tools-panel-general"')[1]!.split('id="wb-settings-tools-panel-speech"')[0]!;
   assert.match(general, /插件更新/);
   assert.match(general, /终端扩展/);
-  assert.match(general, /aria-label="语音播报"/);
-  // 宿主设置弹窗开关排在终端扩展之后、语音播报之前。
-  assert.match(general, /终端扩展[\s\S]*aria-label="宿主设置弹窗"[\s\S]*aria-label="语音播报"/);
+  assert.match(general, /aria-label="语音朗读"/);
+  // 宿主设置弹窗开关排在终端扩展之后、语音朗读之前。
+  assert.match(general, /终端扩展[\s\S]*aria-label="统一设置弹窗样式"[\s\S]*aria-label="语音朗读"/);
+  assert.match(general, /当前宿主不支持该样式，无法启用。/);
+  assert.match(source, /开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。/);
 });
 
 test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内', () => {
@@ -74,7 +76,9 @@ test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内
   assert.ok(block.includes('[data-shortcut-modal="settings"]>nav{grid-area:2/1/3/2;'));
   assert.ok(block.includes('[data-shortcut-modal="settings"]>:last-child{grid-area:2/2/3/3;padding:24px 28px;'));
   // 宿主与第三方设置页的内容根节点常带 720–760px 的居中窄列，抽屉里要一起铺开。
+  assert.ok(block.includes('>:last-child>*{max-width:none!important;margin-inline:0}'));
   assert.ok(block.includes('>:last-child>div>*{max-width:none!important;margin-inline:0}'));
+  assert.ok(block.includes('>:last-child [data-slot] [data-plugin]>*{max-width:none!important;margin-inline:0}'));
   assert.ok(block.includes('>:last-child [data-slot]>*{max-width:none!important;margin-inline:0}'));
   // 下拉与输入框统一宽度，模型卡片展开表单固定两栏，插件列表按宽度自动铺。
   assert.ok(block.includes('>:last-child button[aria-haspopup="menu"]{box-sizing:border-box;width:240px;min-width:240px'));
@@ -103,7 +107,7 @@ test('更新期间显隐开关禁用，自动更新为子设置且其他配置�
 
 test('设置包含可访问分类及外观布局、项目、私人订制子分类', () => {
   const html = render();
-  for (const label of ['通用配置', '外观布局', '项目配置', '私人订制', '通用组件', '语音播报', '伙伴档案', '用户档案', '行为准则', '记忆进化', '备份恢复', '其他组件', '主题配色', '首页模块', '统计卡片', '全局设置', '初始化设置', '项目规则', '数据备份', '数据恢复', '执行状态']) {
+  for (const label of ['通用配置', '外观布局', '项目配置', '私人订制', '通用组件', '语音朗读', '伙伴档案', '用户档案', '行为准则', '记忆进化', '备份恢复', '其他组件', '主题配色', '首页模块', '统计卡片', '全局设置', '初始化设置', '项目规则', '数据备份', '数据恢复', '执行状态']) {
     assert.ok(html.includes(`>${label}</button>`), label);
   }
   assert.doesNotMatch(html, />全局配置<\/button>|>项目初始化<\/button>/);
@@ -184,10 +188,10 @@ test('关闭统计隐藏统计子菜单，设置默认进入通用配置', () =>
   assert.ok(!html.includes('required=""'), '隐藏分类不应被原生必填校验拦截');
 });
 
-test('项目初始化二级菜单包含两组开关及导入补齐，全局页只保留根目录与权限', () => {
+test('项目初始化二级菜单只保留基础文件、Agent 规范与 Git，不再提供提交规则', () => {
   for (const enabled of [false, true]) {
     const preferences = initialState().preferences;
-    const group = { enabled, basic: enabled, agent: enabled, git: enabled, commitRules: enabled };
+    const group = { enabled, basic: enabled, agent: enabled, git: enabled };
     preferences.projectInitialization = { ...preferences.projectInitialization, create: group, existing: group };
     const snapshot: Snapshot = { preferences, revision: 0, syncedAt: 0, projects: [], conflicts: [], sessionMarks: {} };
     const html = renderToStaticMarkup(createElement(Settings, {
@@ -211,12 +215,7 @@ test('项目初始化二级菜单包含两组开关及导入补齐，全局页�
       assert.equal(checkbox.includes('disabled=""'), false);
       assert.equal(checkbox.includes('checked=""'), enabled);
     }
-    assert.match(global, /aria-label="提交规则内容"/);
-    assert.match(global, /rules-md-field/);
-    assert.match(global, /rules-md-preview/);
-    assert.match(global, /maxLength="10000"/);
-    assert.doesNotMatch(global, /<details|<summary|自定义提交规则|恢复默认提交规则/);
-    assert.doesNotMatch(global, /<label[^>]*>提交规则内容<\/label>/);
+    assert.doesNotMatch(global, /生成提交规则|提交规则内容|project-commit-rules|git-commit-message/);
   }
 });
 

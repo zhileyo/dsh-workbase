@@ -18,6 +18,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { parserOpts } from './release.config.mjs';
 
 const root = new URL('./', import.meta.url);
 const file = name => fileURLToPath(new URL(name, root));
@@ -34,13 +35,50 @@ const HIGHLIGHTS_LIMIT = 5;
 /** 只有这几类提交进弹窗；文档、编译与样式属于内部改动，写进去只是噪声。 */
 const NOTE_TYPES = ['新增文件', '问题修复', '代码重构'];
 
+/**
+ * semantic-release 传给插件的原始提交只有 message，没有解析后的 type／subject；
+ * 测试替身可能直接给已解析字段，两种形状都接受，否则发版会静默落入兜底文案。
+ */
+function headerOf(commit) {
+  if (typeof commit?.type === 'string' && typeof commit?.subject === 'string')
+    return { type: commit.type, subject: commit.subject };
+  const message = typeof commit?.message === 'string' ? commit.message : '';
+  const line = message.split(/\r?\n/, 1)[0] ?? '';
+  const match = parserOpts.headerPattern.exec(line);
+  return match ? { type: match[1], subject: match[3] } : undefined;
+}
+
+/**
+ * 提交正文按约定写「2.修改方法：」后跟 `1）2）` 编号项时，优先把这些用户可感修改点
+ * 逐条收进更新弹窗；没有编号项再退回提交标题。避免一条汇总提交只能生成一句笼统说明。
+ */
+function highlightsOf(commit) {
+  const message = typeof commit?.message === 'string' ? commit.message : '';
+  const items = [];
+  if (message) {
+    const lines = message.split(/\r?\n/).slice(1);
+    let inMethod = false;
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (/^2[.、]\s*修改方法\s*[：:]?/.test(trimmed)) { inMethod = true; continue; }
+      if (inMethod && /^[123][.、]\s*(?:原因分析|修改方法)/.test(trimmed)) { inMethod = false; continue; }
+      if (!inMethod) continue;
+      const match = /^(?:\d+[）)]|[（(]\d+[）)])\s*(.+)$/.exec(trimmed);
+      if (match?.[1]) items.push(match[1].trim());
+    }
+  }
+  return items.length > 0 ? items : [String(headerOf(commit)?.subject ?? '').replace(/^v?\d+\.\d+\.\d+\s*/, '').trim()];
+}
+
 /** 提交标题常带版本号前缀（`1.3.7 修好…`），进弹窗前去掉；没有可感提交时给一句兜底。 */
 export function releaseNoteEntry(version, commits, date) {
   const highlights = [];
-  for (const type of NOTE_TYPES) for (const commit of commits ?? []) {
+  for (const type of NOTE_TYPES) for (const raw of commits ?? []) {
+    const commit = headerOf(raw);
     if (commit?.type !== type) continue;
-    const text = String(commit.subject ?? '').replace(/^v?\d+\.\d+\.\d+\s*/, '').trim();
-    if (text && !highlights.includes(text)) highlights.push(text);
+    for (const item of highlightsOf(raw)) {
+      if (item && !highlights.includes(item)) highlights.push(item);
+    }
   }
   return {
     version,

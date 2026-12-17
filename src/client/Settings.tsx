@@ -4,7 +4,7 @@ import type { Preferences, Snapshot } from '../shared/model.js';
 import { Icon, IconButton, Modal, ModalFlow, Picker, preventImeSubmit, type ModalState } from './ui.js';
 import { DirectoryInput } from './DirectoryInput.js';
 import { BackupSettings } from './BackupSettings.js';
-import { defaultProjectInitialization, usesRules, type InitializationGroup } from '../shared/project-initialization.js';
+import { defaultProjectInitialization, type InitializationGroup } from '../shared/project-initialization.js';
 import { defaultProjectRules } from '../shared/project-rules.js';
 import { ProjectRuleDetail, ProjectRulesSettings, RulesEditor } from './ProjectRulesSettings.js';
 import { RulesSave } from './rules-save.js';
@@ -42,21 +42,19 @@ function useEditableState<T>(initial: T, edited: () => void) {
   const [value, setValue] = useState(initial);
   return [value, (next: SetStateAction<T>) => { edited(); setValue(next); }] as const;
 }
-type InitializationFlag = 'basic' | 'agent' | 'commitRules' | 'git';
+type InitializationFlag = 'basic' | 'agent' | 'git';
 /** 两组初始化开关只差文案：新建项目是「生成」，添加已有项目是「补齐」。 */
 const INITIALIZATION_COPY = {
   create: {
     prefix: '新建项目',
     basic: { label: '项目基础文件', help: '生成 README.md 和 .editorconfig。' },
     agent: { label: 'Agent 协作规范', help: '生成 AGENTS.md 和 .agents/notes/dev-log.md。' },
-    commitRules: { label: '生成提交规则', help: '写入 .agents/rules/git-commit-message.md，并在 AGENTS.md 中引用。' },
     git: { label: 'Git 初始化', help: '创建 main 分支空仓库和 .gitignore，不自动提交。' },
   },
   existing: {
     prefix: '已有项目',
     basic: { label: '项目基础文件', help: '补齐 README.md 和 .editorconfig。' },
     agent: { label: 'Agent 协作规范', help: '补齐 AGENTS.md 和 .agents/notes/dev-log.md。' },
-    commitRules: { label: '生成提交规则', help: '补齐 .agents/rules/git-commit-message.md，并在 AGENTS.md 中引用。' },
     git: { label: 'Git 初始化', help: '补建 main 分支空仓库和 .gitignore，不自动提交。' },
   },
 } as const;
@@ -69,12 +67,7 @@ function initializationRows(scope: 'create' | 'existing', value: InitializationG
       <input type="checkbox" aria-label={`${copy.prefix}：${copy[flag].label}`} checked={value[flag]} disabled={busy}
         onChange={event => onFlag(flag, event.target.checked)}/></label>
   );
-  return [
-    row('basic'),
-    row('agent'),
-    <div className="setting-dependent" key="commitRules" hidden={!value.agent}>{row('commitRules')}</div>,
-    row('git'),
-  ];
+  return [row('basic'), row('agent'), row('git')];
 }
 export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, save, call, onClose, pickDirectory, dark = false, onRestored, describedBy, renderMarkdown, registerCloseGuard, embedded = true, onModalState, initialExtension, notify }: {
   snapshot: Snapshot; busy: boolean; preview(theme: Preferences['theme']): void;
@@ -206,9 +199,6 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
     savedValue: rulesSave.saved,
     renderMarkdown, saveStatus: rulesStatus, saveError: rulesSave.error ? errorText(rulesSave.error) : '', saving: rulesSave.saving,
     retry: () => { void rulesSave.retry(); } };
-  const ruleErrorId = useId();
-  const rulesVisible = usesRules(initialization.create) || usesRules(initialization.existing);
-  const ruleInvalid = rulesVisible && !initialization.commitRuleContent.trim();
   const setGroup = (key: 'create' | 'existing', patch: Partial<InitializationGroup>) =>
     setInitialization(current => ({ ...current, [key]: { ...current[key], ...patch } }));
   const content = useRef<HTMLDivElement>(null);
@@ -234,7 +224,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
     e.preventDefault();
     if (busy || picking || restoreBusy || personalSave.busy || speechSave.busy
       || (task.current.lock && task.current.lock !== 'rules')) return;
-    if (nameInvalid || ruleInvalid) return;
+    if (nameInvalid) return;
     if (!extensionConfigSchema.safeParse(extensionConfig).success) {
       setTab('extensions');
       requestAnimationFrame(() => content.current?.querySelector<HTMLInputElement>('[name="extension-mcp-timeout"]')?.focus());
@@ -380,13 +370,6 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
             {initializationRows('existing', initialization.existing, busy,
               (flag, checked) => setGroup('existing', { [flag]: checked } as Partial<InitializationGroup>))}
           </div>
-          <div className="project-commit-rules" hidden={!rulesVisible}>
-            <RulesEditor label="提交规则内容" maxLength={10000} showLabel={false} saveMode="settings"
-              invalid={ruleInvalid} errorId={ruleInvalid ? ruleErrorId : undefined} renderMarkdown={renderMarkdown}
-              value={initialization.commitRuleContent} disabled={busy || !rulesVisible}
-              onChange={commitRuleContent => setInitialization({ ...initialization, commitRuleContent })}/>
-          </div>
-          {ruleInvalid && <p id={ruleErrorId} className="wb-warning" role="alert">请填写提交规则内容。</p>}
           </div>
           <div className="settings-subpanel" role="tabpanel" id="wb-settings-project-panel-single" aria-labelledby="wb-settings-project-tab-single" hidden={projectTab !== 'single'}>
             <ProjectRulesSettings scope="projects" {...rulesProps} select={setSelectedRule}/>
@@ -413,7 +396,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
         <section className="settings-panel" role="tabpanel" id="wb-settings-panel-tools" aria-labelledby="wb-settings-tab-tools" hidden={tab !== 'tools'}>
           <h3>其他组件</h3><p className="dialog-description">简单实用的组件。</p>
           <SettingsSubtabs scope="tools" label="其他组件分类" value={toolsTab}
-            options={[{ value: 'general', label: '通用组件' }, { value: 'speech', label: '语音播报', hidden: !speechComponentEnabled }]}
+            options={[{ value: 'general', label: '通用组件' }, { value: 'speech', label: '语音朗读', hidden: !speechComponentEnabled }]}
             onChange={value => { setToolsTab(value); resetScroll(); }}/>
           <div className="settings-subpanel" role="tabpanel" id="wb-settings-tools-panel-general" aria-labelledby="wb-settings-tools-tab-general" hidden={toolsTab !== 'general'}>
           <label className="wb-setting-row setting-row"><div><strong>插件更新</strong><small>在插件页提供已安装插件的一键更新。</small></div>
@@ -422,11 +405,11 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
             <input type="checkbox" aria-label="开启自动更新" checked={pluginAutoUpdate} disabled={busy || !pluginUpdateVisible} onChange={e => setPluginAutoUpdate(e.target.checked)}/></label></div>
           <label className="wb-setting-row setting-row"><div><strong>终端扩展</strong><small>配置终端字体、字号、配色和 Shell，关闭后保留设置。</small></div>
             <input type="checkbox" aria-label="终端扩展" checked={terminalSettingsVisible} disabled={busy} onChange={e => setTerminalSettingsVisible(e.target.checked)}/></label>
-          <label className="wb-setting-row setting-row"><div><strong>宿主设置弹窗</strong><small>{hostShellSupported ? '换成与工作台一致的底部抽屉；宿主设置的内容与保存方式不变。' : '当前宿主不支持该布局，无法启用。'}</small></div>
-            <input type="checkbox" aria-label="宿主设置弹窗" checked={hostSettingsShell} disabled={busy || !hostShellSupported} onChange={e => setHostSettingsShell(e.target.checked)}/></label>
+          <label className="wb-setting-row setting-row"><div><strong>统一设置弹窗样式</strong><small>{hostShellSupported ? '开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。' : '当前宿主不支持该样式，无法启用。'}</small></div>
+            <input type="checkbox" aria-label="统一设置弹窗样式" checked={hostSettingsShell} disabled={busy || !hostShellSupported} onChange={e => setHostSettingsShell(e.target.checked)}/></label>
           {pluginUpdateBusy && <p className="settings-inline-note" role="status">插件正在检查或更新，完成后可调整入口显示。</p>}
-          <label className="wb-setting-row setting-row"><div><strong>语音播报</strong><small>保存后启用会话播报并同步启停官方语音朗读插件；关闭时停止播放，保留配置与密钥。</small></div>
-            <input type="checkbox" aria-label="语音播报" checked={speechComponentEnabled} disabled={busy || restoreBusy || speechSave.busy}
+          <label className="wb-setting-row setting-row"><div><strong>语音朗读</strong><small>保存后启用会话语音朗读，并同步启停官方语音朗读插件；关闭时停止播放，保留配置与密钥。</small></div>
+            <input type="checkbox" aria-label="语音朗读" checked={speechComponentEnabled} disabled={busy || restoreBusy || speechSave.busy}
               onChange={e => { setSpeechComponentEnabled(e.target.checked); if (!e.target.checked) setToolsTab('general'); }}/></label>
           </div>
           <div className="settings-subpanel" role="tabpanel" id="wb-settings-tools-panel-speech" aria-labelledby="wb-settings-tools-tab-speech" hidden={!speechComponentEnabled || toolsTab !== 'speech'}>
@@ -438,7 +421,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
     {saveError && <p className="wb-warning" role="alert">{errorText(saveError)}</p>}
     {closingRules && rulesSave.dirty && <div className="rules-close-warning"><p className="wb-warning" role="alert">规则仍有未保存修改，请完善内容或重试保存。</p>
       <button type="button" disabled={busy || rulesSave.saving} onClick={() => { edited(); rulesSave.discard(); onClose(); }}>放弃未保存规则并关闭</button></div>}
-    <footer className="dialog-footer"><span className="settings-save-note">{restoreBusy ? '恢复任务进行中，暂停保存设置' : nameInvalid ? '请填写通用配置中的侧栏入口名称' : ruleInvalid ? '请填写项目配置中的提交规则内容' : '规则自动保存 · 其余配置点击保存'}</span><button type="button" disabled={busy || picking || restoreBusy || personalSave.busy || speechSave.busy} onClick={cancel}>取消</button><button type="submit" className="wb-primary primary" disabled={busy || picking || personalSave.busy || speechSave.busy || restoreBusy || submitting || nameInvalid || ruleInvalid}>保存设置</button></footer>
+    <footer className="dialog-footer"><span className="settings-save-note">{restoreBusy ? '恢复任务进行中，暂停保存设置' : nameInvalid ? '请填写通用配置中的侧栏入口名称' : '规则自动保存 · 其余配置点击保存'}</span><button type="button" disabled={busy || picking || restoreBusy || personalSave.busy || speechSave.busy} onClick={cancel}>取消</button><button type="submit" className="wb-primary primary" disabled={busy || picking || personalSave.busy || speechSave.busy || restoreBusy || submitting || nameInvalid}>保存设置</button></footer>
   </form>
   </Modal>
   } detail={rule && <Modal title={rule.name || t('未命名规则')} onClose={closeRule} drawer className="rules-detail-dialog" busy={busy}

@@ -115,7 +115,7 @@ test('C08设置和20k中文消息走专用路径，规则版本冲突仍拒绝�
   await call({ op: 'settings', theme: 'follow', permissions: {}, options: {
     home: state.preferences.home, root: '', rules, expectedRules: defaultProjectRules(),
     projectInitialization: { ...defaultProjectInitialization(),
-      create: { enabled: true, basic: false, agent: true, git: false, commitRules: true }, commitRuleContent: '中'.repeat(10000) },
+      create: { enabled: true, basic: false, agent: true, git: false } },
   } });
   await assert.rejects(call({ op: 'rules-save', rules: defaultProjectRules(), expectedRules: defaultProjectRules() }), /其他窗口/);
   assert.deepEqual(state.preferences.rules, rules);

@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { prototypeIcons } from './prototype-icons.js';
 import type { ClientPort } from './api.js';
 import type { ExtensionModule } from '../shared/extensions.js';
-export type Notify = (message: string, tone?: 'success' | 'info') => void;
+export interface ToastAction { label: string; run(): void }
+export type Notify = (message: string, tone?: 'success' | 'info', action?: ToastAction) => void;
 export type ModalState = { busy: boolean; suspended: boolean; presentation?: { title: string; className?: string; leading?: React.ReactNode; onClose(): void } };
 const panelSnapshots = new WeakMap<ClientPort, Map<ExtensionModule, unknown>>();
 /** 同一连接重新进入管理页时先复用已读快照，后台刷新仍由面板负责。 */

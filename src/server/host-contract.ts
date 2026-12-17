@@ -71,7 +71,7 @@ export interface SessionHeader {
 export interface SessionRow { header: SessionHeader; revision?: string }
 
 export interface MaintenancePersistence {
-  /** 旧宿主（0.2.x）在服务实例上暴露后端名；0.3.0-rc.2 起只在插件导出，实例上没有。 */
+  /** 旧宿主（0.2.x）暴露后端名 'session-persistence-jsonl'；0.3.0-rc.2 起 Cordis Service 设为服务名 'sessionPersistence'。 */
   name?: string; root?: string; config?: { root?: string };
   list(): Promise<SessionRow[]>; stat(id: string): Promise<SessionRow | undefined>;
   locate(header: SessionHeader): { kind: string; path: string } | undefined;

@@ -151,7 +151,7 @@ export async function createProjectDirectory(root: string, name: string, initial
     throw error;
   }
   const owned = await lstat(directory);
-  try { await initializeProject(directory, name, groupFileOptions(settings.create, settings.commitRuleContent)); }
+  try { await initializeProject(directory, name, groupFileOptions(settings.create)); }
   catch (error) {
     let cleaned = false;
     try {
@@ -171,7 +171,7 @@ export async function completeProjectDirectory(directory: string, name: string, 
   if (!path.isAbsolute(directory)) throw new WorkbaseError('invalid-root', '请提供绝对路径项目目录');
   const canonical = await realpath(directory);
   if (!(await lstat(canonical)).isDirectory()) throw new WorkbaseError('invalid-root', '项目目录不是文件夹');
-  try { return await completeProjectInitialization(canonical, name, groupFileOptions(settings.existing, settings.commitRuleContent)); }
+  try { return await completeProjectInitialization(canonical, name, groupFileOptions(settings.existing)); }
   catch (error) {
     throw new WorkbaseError('initialization-failed', `项目初始化补齐失败：${error instanceof Error ? error.message : '目录不可用'}。已有内容已保留，请检查目录后重试：${canonical}`);
   }

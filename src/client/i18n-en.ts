@@ -133,6 +133,11 @@ export const english: Record<string, string> = Object.fromEntries(`
 档案目录必须为绝对路径|The profile directory must be an absolute path.
 官方文件服务无法访问档案目录|The official file service cannot access the profile directory.
 语音播报|Speech output
+语音朗读|Read aloud
+统一设置弹窗样式|Unify settings dialog style
+开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。|Use the same bottom-sheet style as Workbase for the host settings dialog; its items and save behavior stay unchanged.
+当前宿主不支持该样式，无法启用。|This host does not support this style, so it cannot be enabled.
+保存后启用会话语音朗读，并同步启停官方语音朗读插件；关闭时停止播放，保留配置与密钥。|Saving enables read-aloud in conversations and toggles the official read-aloud plugin; turning it off stops playback and keeps settings and credentials.
 通用组件|General components
 其他组件分类|Other component categories
 保存后启用会话播报；关闭时停止播放，保留配置与密钥。|Save to enable conversation speech. Disabling stops playback and keeps settings and credentials.
@@ -530,6 +535,7 @@ URL|URL
 正在读取官方详情…|Loading official details…
 官方详情为空。|The official details are empty.
 该连接器没有官方详情文档。|This connector has no official detail document.
+安装后可查看官方详情文档。|Install this official connector to view its official detail document.
 包含的组件|Included components
 共 {p0} 个|{p0} total
 未运行|Not running
@@ -1859,6 +1865,8 @@ Agent 使用终端和图片读取工具，并支持上下文压缩，适合测�
 移除项目？|Remove this project?
 空会话|Empty sessions
 空会话删除|Empty session deletion
+重试失败项（{p0}）|Retry failed items ({p0})
+正在打开授权页面…|Opening the authorization page…
 空会话尚未检查，请重新检查|Empty sessions have not been checked; check again
 立即备份|Back up now
 等待检查|Waiting for check

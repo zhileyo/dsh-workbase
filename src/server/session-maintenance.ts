@@ -23,7 +23,9 @@ export const sessionIdentity = (h: Header) => JSON.stringify([h.version, h.creat
 export function sessionStorageDirectory(p: Pick<Persistence, 'name' | 'root' | 'config'>,
   h: Header, location: { kind: string; path: string }): string | undefined {
   const root = p.root ?? p.config?.root;
-  if ((p.name !== undefined && p.name !== 'session-persistence-jsonl') || location.kind !== 'jsonl' || !root
+  // 0.3.0-rc.2 起 Cordis Service 把实例 name 设为服务名 sessionPersistence；旧宿主暴露后端名，两者都接受。
+  if ((p.name !== undefined && p.name !== 'session-persistence-jsonl' && p.name !== 'sessionPersistence')
+      || location.kind !== 'jsonl' || !root
       || !path.isAbsolute(root) || !path.isAbsolute(location.path) || !h.id
       || !/^session(?:\.v[1-9][0-9]*)?\.jsonl(?:\.zstd)?$/.test(path.basename(location.path))) return;
   if (h.cwd !== undefined && !h.cwd) return;

@@ -259,10 +259,12 @@ test('仅官方专属JSONL目录可清理，拒绝外部路径和未知后端', 
   assert.equal(sessionStorageDirectory(store, header, { kind: 'jsonl', path: '/outside/session.v4.jsonl' }), undefined);
   assert.equal(sessionStorageDirectory({ ...store, name: 'custom' }, header,
     { kind: 'jsonl', path: '/sessions/--project--/..~002Fforeign/session.v4.jsonl' }), undefined);
-  // 0.3.0-rc.2 起后端名只在插件导出，实例上没有 name；其余判据（root、kind、路径等值）仍须成立。
-  assert.equal(sessionStorageDirectory({ root: '/sessions' }, header,
-    { kind: 'jsonl', path: '/sessions/--project--/..~002Fforeign/session.v4.jsonl' }),
-  path.join(path.resolve('/sessions'), '--project--', '..~002Fforeign'));
+  // 0.3.0-rc.2 起 Cordis Service 把实例 name 设为服务名 sessionPersistence；路径归属判据仍须成立。
+  for (const candidate of [{ root: '/sessions' }, { root: '/sessions', name: 'sessionPersistence' },
+    { root: '/sessions', name: 'session-persistence-jsonl' }])
+    assert.equal(sessionStorageDirectory(candidate, header,
+      { kind: 'jsonl', path: '/sessions/--project--/..~002Fforeign/session.v4.jsonl' }),
+    path.join(path.resolve('/sessions'), '--project--', '..~002Fforeign'));
 });
 test('驱逐已加载的空闲会话需要显式evict，活动会话即使evict也拒绝', async () => {
   const f = await fixture();

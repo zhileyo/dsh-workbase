@@ -6,7 +6,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import { getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot';
 import { z } from 'zod';
 import {
-  builtinMcpSource, mcpDefaults, mcpOfficialConnectors, mcpRedactedConfig, mcpServerDraftSchema,
+  builtinMcpSource, mcpDefaults, mcpOfficialConnectorMeta, mcpOfficialConnectors, mcpRedactedConfig, mcpServerDraftSchema,
   type McpConfig, type McpConnectionView, type McpDraftRow, type McpImportOutcome, type McpImportPick,
   type McpImportSourceView, type McpLocalizedText, type McpOfficialConnectorAccountButton, type McpOfficialConnectorAccountView,
   type McpOfficialConnectorComponentView, type McpOfficialConnectorDetailView, type McpOfficialConnectorView,
@@ -18,6 +18,7 @@ import {
 } from './mcp-form.js';
 import { marketSourceAllowed } from './mcp-market.js';
 import { McpMarketCache } from './mcp-market-cache.js';
+import { readNpmConnectorDetail } from './official-detail.js';
 
 interface CustomServerPort {
   id: string; name: string; state: 'on' | 'off' | 'failed'; error?: string;
@@ -92,6 +93,7 @@ interface PluginManagerPort {
   installBundle(spec: string, options?: {
     enabled?: boolean; saveExact?: boolean; expected?: { name: string; version: string }; approvedBuilds?: string[];
   }): Promise<ChangeResultPort>;
+  removeBundle?(name: string): Promise<ChangeResultPort>;
   setBundleEnabled(name: string, enabled: boolean): Promise<ChangeResultPort>;
 }
 
@@ -102,6 +104,7 @@ export interface McpServices {
   credentials?: CredentialsPort;
   plugins?: PluginManagerPort;
   accounts?: ConnectorAccountsPort;
+  fetch?: typeof fetch;
 }
 export interface McpManagerOptions { ctx?: Context; services?: McpServices; home?: string }
 
@@ -435,6 +438,7 @@ export class McpManager {
     };
     if (entry.display.buttons?.length) view.buttons = entry.display.buttons.map(button => ({ ...button }));
     if (entry.display.connect?.operation) view.connectOperation = entry.display.connect.operation;
+    if (entry.operation?.id) view.operationId = entry.operation.id;
     if (entry.operation?.authorizationUrl) view.authorizationUrl = entry.operation.authorizationUrl;
     return view;
   }
@@ -449,13 +453,13 @@ export class McpManager {
     return this.officialAccountOf(packageName) ?? null;
   }
 
-  private async officialConnect(params: Record<string, unknown>): Promise<{ authorizationUrl?: string }> {
+  private async officialConnect(params: Record<string, unknown>): Promise<{ operationId?: string; authorizationUrl?: string }> {
     const packageName = z.string().parse(params.packageName);
     const requested = params.operation === undefined ? undefined : z.string().min(1).parse(params.operation);
     return this.startOfficialOperation(packageName, requested);
   }
 
-  private async startOfficialOperation(packageName: string, requested?: string): Promise<{ authorizationUrl?: string }> {
+  private async startOfficialOperation(packageName: string, requested?: string): Promise<{ operationId?: string; authorizationUrl?: string }> {
     if (!mcpOfficialConnectors.some(item => item.packageName === packageName)) throw new Error('未知的官方连接器');
     const accounts = this.startAccountsWatch();
     if (!accounts) throw new Error('当前宿主没有提供官方连接器账号服务');
@@ -473,13 +477,14 @@ export class McpManager {
     } catch (error) {
       throw new Error(`发起连接失败：${messageOf(error)}`);
     }
+    // 授权页可能在启动后很久才由 CLI 或远端返回；只确认操作已登记，URL 由客户端按快照跟踪并自动打开一次。
     await this.waitForAccounts(() => {
       const current = this.accountView.find(item => item.packageName === packageName);
-      return (current?.operation?.id === id && !!current.operation.authorizationUrl) || current?.result?.id === id;
-    }, 5000);
+      return current?.operation?.id === id || current?.result?.id === id;
+    }, 1500);
     const current = this.accountView.find(item => item.packageName === packageName);
     const authorizationUrl = current?.operation?.id === id ? current.operation.authorizationUrl : undefined;
-    return authorizationUrl ? { authorizationUrl } : {};
+    return { operationId: id, ...(authorizationUrl ? { authorizationUrl } : {}) };
   }
 
   private async officialAccountAction(params: Record<string, unknown>): Promise<{ authorizationUrl?: string }> {
@@ -514,7 +519,22 @@ export class McpManager {
       if (detail.status !== 'found') return { status: 'none' };
       return { status: 'found', ...(detail.path !== undefined ? { path: detail.path } : {}), markdown: detail.markdown ?? '' };
     } catch (error) {
-      throw new Error(`官方连接器详情读取失败：${messageOf(error)}`);
+      // 宿主只列出已安装或随安装提供的组合包；未安装时按官方 plugin-detail 规则从 npm CDN 读取。
+      const unknown = (error as { code?: string })?.code === 'plugin-manager/unknown-bundle'
+        || /^No such bundle:/.test(messageOf(error));
+      if (!unknown) throw new Error(`官方连接器详情读取失败：${messageOf(error)}`);
+      let installed = true;
+      try {
+        installed = (await plugins.listBundles({ names: [packageName] })).some(entry => entry.name === packageName);
+      } catch { /* 列表也读不到时保留原始失败，不把损坏安装当作未安装去读 CDN。 */ }
+      if (installed) throw new Error(`官方连接器详情读取失败：${messageOf(error)}`);
+      let version: string;
+      try { version = getDshRuntimeVersion(); } catch { return { status: 'none' }; }
+      try {
+        return await readNpmConnectorDetail(packageName, version, language, this.options.services?.fetch ?? fetch);
+      } catch (cdnError) {
+        throw new Error(`官方连接器详情读取失败：${messageOf(cdnError)}`);
+      }
     }
   }
 
@@ -607,8 +627,9 @@ export class McpManager {
         const state: McpOfficialConnectorView['state'] = bundle?.installed !== true ? 'missing' : bundle.enabled ? 'enabled' : 'installed';
         const view: McpOfficialConnectorView = { id: item.id, packageName: item.packageName, state };
         if (bundle?.version !== undefined) view.version = bundle.version;
-        if (bundle?.meta?.title !== undefined) view.title = bundle.meta.title;
-        const description = bundle?.meta?.description ?? bundle?.description;
+        const meta = mcpOfficialConnectorMeta[item.id];
+        view.title = bundle?.meta?.title ?? meta.title;
+        const description = bundle?.meta?.description ?? bundle?.description ?? meta.description;
         if (description !== undefined) view.description = description;
         if (bundle?.rows?.length) {
           view.components = bundle.rows.map<McpOfficialConnectorComponentView>(row => ({
@@ -647,11 +668,17 @@ export class McpManager {
     const managerReady = manager !== undefined && managerIssue === '';
     const byName = new Map(managed.map(item => [item.name, item]));
     const connections: McpConnectionView[] = [];
+    this.startAccountsWatch();
+    const official = await this.officialConnectors(plugins);
+    // 官方连接器启用后由插件直接向 mcpManager 注册同名服务器；它们已经出现在官方连接器区，不再重复列为只读外来项。
+    const officialServerNames = new Set(official.views.flatMap(view => [
+      view.id, ...(view.components?.map(component => component.id) ?? []),
+    ]));
     const foreign: McpSnapshot['foreign'] = [];
     if (rows.available) {
       for (const row of rows.servers) {
         if (row.raw === undefined || row.inherited) {
-          foreign.push({ name: row.name, source: '官方连接器', readonly: true });
+          if (!officialServerNames.has(row.name)) foreign.push({ name: row.name, source: '官方连接器', readonly: true });
           continue;
         }
         connections.push(viewOf(row, rows.revision, byName.get(row.name), managerReady, managerIssue));
@@ -659,10 +686,10 @@ export class McpManager {
     }
     const rowNames = new Set(rows.servers.map(row => row.name));
     for (const item of managed) {
-      if (!rowNames.has(item.name)) foreign.push({ name: item.name, source: '官方连接器', readonly: true });
+      if (!rowNames.has(item.name) && !officialServerNames.has(item.name)) {
+        foreign.push({ name: item.name, source: '官方连接器', readonly: true });
+      }
     }
-    this.startAccountsWatch();
-    const official = await this.officialConnectors(plugins);
     const officialViews = official.views.map(view => {
       const account = this.officialAccountOf(view.packageName);
       return account ? { ...view, account } : view;
@@ -693,11 +720,17 @@ export class McpManager {
   async summary(): Promise<{ count: number; detail: string; errors: number }> {
     const snapshot = await this.snapshot();
     const errors = snapshot.connections.filter(item =>
-      item.state === 'error' || item.state === 'auth' || item.state === 'unavailable').length;
-    const count = snapshot.connections.filter(item => item.state === 'connected').length;
+      item.state === 'error' || item.state === 'auth' || item.state === 'unavailable').length
+      + snapshot.officialConnectors.filter(item =>
+        item.account?.phase === 'unavailable' || item.account?.failure !== undefined).length;
+    // 统计已建立连接的服务：自定义连接器按运行时状态，官方连接器按账号已连接状态。
+    const count = snapshot.connections.filter(item => item.state === 'connected').length
+      + snapshot.officialConnectors.filter(item => item.account?.phase === 'connected').length;
+    const configured = snapshot.connections.length
+      + snapshot.officialConnectors.filter(item => item.state !== 'missing').length;
     return {
       count,
-      detail: `${snapshot.connections.length} 个配置${errors ? ` · ${errors} 个异常` : ''}`,
+      detail: `${configured} 个配置${errors ? ` · ${errors} 个异常` : ''}`,
       errors,
     };
   }
@@ -938,14 +971,66 @@ export class McpManager {
     return this.bundleResult(result, '安装');
   }
 
-  private async officialEnable(plugins: PluginManagerPort, packageName: string, enabled: boolean): Promise<{ restartRequired: boolean }> {
-    let result: ChangeResultPort;
+  private async officialEnable(plugins: PluginManagerPort, packageName: string, enabled: boolean): Promise<{ restartRequired: boolean; pendingBuilds?: string[] }> {
+    const action = enabled ? '启用' : '停用';
+    let result: ChangeResultPort | undefined;
+    let failure: unknown;
     try { result = await plugins.setBundleEnabled(packageName, enabled); }
-    catch (error) { throw new Error(`${enabled ? '启用' : '停用'}官方连接器失败：${messageOf(error)}`); }
-    return this.bundleResult(result, enabled ? '启用' : '停用');
+    catch (error) { failure = error; }
+    const incompatible = result !== undefined
+      ? result.application === 'failed' && result.error?.code === 'incompatible-version'
+      : messageOf(failure).includes('incompatible-version');
+    // 宿主升级后 profile 里可能残留旧版官方连接器；启用时按当前宿主版本重装，再启用。
+    if (enabled && incompatible && plugins.removeBundle) return this.reinstallOfficialConnector(plugins, packageName);
+    if (failure !== undefined) throw new Error(`${action}官方连接器失败：${messageOf(failure)}`);
+    return this.bundleResult(result!, action);
   }
 
-  private async officialToggle(params: Record<string, unknown>): Promise<{ restartRequired: boolean }> {
+  private async reinstallOfficialConnector(plugins: PluginManagerPort, packageName: string): Promise<{ restartRequired: boolean; pendingBuilds?: string[] }> {
+    let bundle: BundlePort | undefined;
+    try { bundle = (await plugins.listBundles({ names: [packageName] }))[0]; }
+    catch (error) { throw new Error(`启用官方连接器失败：${messageOf(error)}`); }
+    const previous = bundle?.version;
+    const target = bundle?.installTarget;
+    if (!bundle?.installed || !previous || !target || target.version === previous) {
+      throw new Error('启用官方连接器失败：incompatible-version');
+    }
+    let removed: ChangeResultPort;
+    try { removed = await plugins.removeBundle!(packageName); }
+    catch (error) { throw new Error(`启用官方连接器失败：${messageOf(error)}`); }
+    if (removed.application === 'failed' || removed.application === 'cancelled') this.bundleResult(removed, '更新');
+    let installed: ChangeResultPort;
+    try {
+      installed = await plugins.installBundle(target.spec, {
+        enabled: true, saveExact: true, expected: { name: packageName, version: target.version },
+      });
+    } catch (error) {
+      await this.restoreOfficialConnector(plugins, packageName, previous);
+      throw new Error(`启用官方连接器失败：${messageOf(error)}`);
+    }
+    if (installed.application === 'failed' || installed.application === 'cancelled') {
+      if (installed.packageResult?.kind === 'build-blocked' && installed.pendingBuilds?.length) {
+        return { restartRequired: false, pendingBuilds: [...installed.pendingBuilds] };
+      }
+      await this.restoreOfficialConnector(plugins, packageName, previous);
+      this.bundleResult(installed, '启用');
+    }
+    const done = this.bundleResult(installed, '启用');
+    return {
+      restartRequired: removed.application === 'restart-required' || done.restartRequired,
+      ...(done.pendingBuilds?.length ? { pendingBuilds: done.pendingBuilds } : {}),
+    };
+  }
+
+  private async restoreOfficialConnector(plugins: PluginManagerPort, packageName: string, version: string) {
+    try {
+      await plugins.installBundle(`${packageName}@${version}`, {
+        enabled: false, saveExact: true, expected: { name: packageName, version },
+      });
+    } catch { /* 恢复旧版本失败时保留原始错误 */ }
+  }
+
+  private async officialToggle(params: Record<string, unknown>): Promise<{ restartRequired: boolean; pendingBuilds?: string[] }> {
     const packageName = z.string().parse(params.packageName);
     if (!mcpOfficialConnectors.some(item => item.packageName === packageName)) throw new Error('未知的官方连接器');
     const enabled = z.boolean().parse(params.enabled);

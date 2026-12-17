@@ -11,14 +11,12 @@ function projectFiles(name: string, options: ProjectFileOptions): Map<string, Bu
   const title = name.replace(/[#`*<>[\]]/g, '').trim() || '新项目';
   return new Map([
     ['README.md', `# ${title}\n\n## 项目介绍\n\n在此说明项目用途与使用场景。\n\n## 安装与使用\n\n按实际技术栈补充安装、启动与验证命令。\n${options.agent ? '\n## 开发协作\n\n代理协作约定见 [AGENTS.md](AGENTS.md)。\n' : ''}`],
-    ['AGENTS.md', `# AGENTS.md\n\n本文件是本项目的代理协作入口。${options.basic ? '面向人的介绍与使用说明见 [README.md](README.md)。' : ''}\n\n## 工作约定\n\n- 开始修改前读取相关源码，沿用现有项目结构与风格。\n- 命令与技术栈以实际项目配置为准，不把示例命令当作已经可用。\n- 修改后执行与变更相关的验证，如实说明未验证范围。\n- 不覆盖无关修改；不将凭据、密钥或本机绝对路径写入源码。\n- Python 项目使用 uv 管理环境。\n- 未经用户明确要求，不提交、推送或发布。\n\n## 规则与记录\n\n${options.commitRules ? '- 执行 Git 提交前，读取并遵循 [提交规范](.agents/rules/git-commit-message.md)。\n' : ''}- 记录重要决策前，读取 [开发日志](.agents/notes/dev-log.md) 中的记录约定；在同一文件记录背景、决策、证据与遗留，避免复制代码和待办清单。\n\n## 首次开发与项目说明\n\n首次开发时先核实源码、依赖清单与构建配置，在本文件补充技术栈、构建／测试／启动命令及主要目录职责。${options.basic ? '面向人的环境要求与安装使用说明同步补充到 README.md。' : ''}无法确认的内容标为待核实，不编造命令或宣称已经验证。\n`],
+    ['AGENTS.md', `# AGENTS.md\n\n本文件是本项目的代理协作入口。${options.basic ? '面向人的介绍与使用说明见 [README.md](README.md)。' : ''}\n\n## 工作约定\n\n- 开始修改前读取相关源码，沿用现有项目结构与风格。\n- 命令与技术栈以实际项目配置为准，不把示例命令当作已经可用。\n- 修改后执行与变更相关的验证，如实说明未验证范围。\n- 不覆盖无关修改；不将凭据、密钥或本机绝对路径写入源码。\n- Python 项目使用 uv 管理环境。\n- 未经用户明确要求，不提交、推送或发布。\n\n## 规则与记录\n\n- 记录重要决策前，读取 [开发日志](.agents/notes/dev-log.md) 中的记录约定；在同一文件记录背景、决策、证据与遗留，避免复制代码和待办清单。\n\n## 首次开发与项目说明\n\n首次开发时先核实源码、依赖清单与构建配置，在本文件补充技术栈、构建／测试／启动命令及主要目录职责。${options.basic ? '面向人的环境要求与安装使用说明同步补充到 README.md。' : ''}无法确认的内容标为待核实，不编造命令或宣称已经验证。\n`],
     ['.gitignore', `.DS_Store\nThumbs.db\n.env\n.env.*\n!.env.example\n*.pem\n*.key\nnode_modules/\ndist/\nbuild/\ncoverage/\n.venv/\n__pycache__/\n*.py[cod]\n.pytest_cache/\n.ruff_cache/\n`],
     ['.editorconfig', `root = true\n\n[*]\ncharset = utf-8\nend_of_line = lf\ninsert_final_newline = true\nindent_style = space\nindent_size = 2\ntrim_trailing_whitespace = true\n\n[*.py]\nindent_size = 4\n\n[Makefile]\nindent_style = tab\nindent_size = tab\n\n[*.md]\ntrim_trailing_whitespace = false\n`],
-    ['.agents/rules/git-commit-message.md', options.commitRuleContent],
     ['.agents/notes/dev-log.md', `# 开发日志\n\n## 当前状态\n\n协作记录已初始化，项目实现与验证状态待核实。\n\n## 记录约定\n\n- 当前状态记录已核实的实现、限制与验证范围，随实际进展更新。\n- 日志按日期倒序，记录重要决策、理由、有信息量的排查过程与验证边界。\n- 证据注明命令、结果与必要的文件位置；未执行的验证明确说明。\n- 不复制代码、提交变更清单、原始运行日志或待办清单，不写入凭据与环境隐私。\n\n新增条目使用以下格式；日期与内容按实际填写，不把示例当作已完成记录。\n\n\`\`\`md\n### YYYY-MM-DD · 一句话标题\n\n**背景**：为什么需要这次修改。\n\n**决策**：采用什么方案、放弃什么方案及原因。\n\n**证据**：实际执行的命令、结果与可复现信息。\n\n**遗留**：未验证范围、已知限制与后续处理事项。\n\`\`\`\n\n## 日志\n`],
   ].filter(([file]) => file === 'README.md' || file === '.editorconfig' ? options.basic
-    : file === '.gitignore' ? options.git
-    : options.agent && (file !== '.agents/rules/git-commit-message.md' || options.commitRules))
+    : file === '.gitignore' ? options.git : options.agent)
     .map(([file, text]) => [file!, Buffer.from(text!, 'utf8')]));
 }
 
@@ -30,8 +28,7 @@ async function writeInitialization(directory: string, name: string, options: Pro
   const rootInfo = await lstat(directory);
   if (!rootInfo.isDirectory()) throw new WorkbaseError('initialization-failed', '初始化目录不可用');
   const files = projectFiles(name, options);
-  let dirs: string[] = options.agent
-    ? ['.agents', path.join('.agents', 'notes'), ...(options.commitRules ? [path.join('.agents', 'rules')] : [])] : [];
+  let dirs: string[] = options.agent ? ['.agents', path.join('.agents', 'notes')] : [];
   const parents = new Map<string, { ino: number; dev: number }>();
   const inspect = async (target: string) => {
     try { return await lstat(target); }

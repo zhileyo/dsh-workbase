@@ -111,6 +111,7 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
     refreshRequest.current = controller;
     const value = await api.call({ op: 'diagnose' }, controller.signal) as Diagnosis;
     if (mounted.current && !controller.signal.aborted) onReport(value);
+    return value;
   };
   const reload = async () => {
     if (lock.current || busy) return;
@@ -136,15 +137,21 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
       const result = await runDiagnosticRepair(api, kind, items,
         (done, total) => { if (mounted.current) setProgress({ done, total }); }, () => mounted.current);
       if (!mounted.current) return;
-      setFeedback({ kind, result });
-      try { await refresh(); }
+      setFeedback(result.failures.length ? { kind, result } : null);
+      let current: Diagnosis | undefined;
+      try { current = (await refresh()) as Diagnosis; }
       catch (reason) {
-        // 修复结果已通过 Toast 回执；持续区域只保留「重新检查失败」，供重试与对照上次结果。
-        if (mounted.current) {
-          notify?.('操作结果已保留');
-          setError(`重新检查失败：${reason instanceof Error ? reason.message : '读取失败'}`);
-        }
+        if (mounted.current) setError(`重新检查失败：${reason instanceof Error ? reason.message : '读取失败'}`);
       }
+      if (!mounted.current) return;
+      const retry = result.failures.length
+        ? candidate(current ?? report, kind, result.failures.map(f => f.sessionId)) : [];
+      const message = t('{p0}：成功 {p1} · 跳过 {p2} · 失败 {p3}', {
+        p0: t(repairOutcomeLabels[kind]),
+        p1: result.succeeded.length, p2: result.skipped.length, p3: result.failures.length,
+      });
+      notify?.(message, result.failures.length ? 'info' : 'success', retry.length
+        ? { label: t('重试失败项（{p0}）', { p0: retry.length }), run: () => { void repair(kind, retry); } } : undefined);
     } finally {
       lock.current = false;
       if (mounted.current) { setWorking(false); setProgress(null); }
@@ -185,14 +192,13 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
   const orphanIssues = report.issues.filter(i => i.kind === 'orphan');
   const knownSize = orphanIssues.reduce((sum, issue) => sum + (issue.sizeBytes ?? 0), 0);
   const unknownSize = orphanIssues.filter(i => i.sizeBytes === undefined).length;
-  const retryItems = feedback ? candidate(report, feedback.kind, feedback.result.failures.map(f => f.sessionId)) : [];
   const emptyState = diagnosticEmptyState(report);
   const incomplete = emptyState.title === t('检查未完成');
   return <>
     <div className="stats-page-header">
       <h3 className="stats-page-heading">项目诊断</h3>
       <button type="button" className="diagnostic-refresh" disabled={working || busy} onClick={() => void reload()}>
-        <Icon name="refresh"/>{working ? progress ? '处理中…' : '检查中…' : '重新检查'}
+        <Icon name="refresh"/>{working ? progress ? `处理中 ${progress.done} / ${progress.total}` : '检查中…' : '重新检查'}
       </button>
     </div>
     <p className="dialog-description stats-page-description">检查目录、列表缓存、孤儿子代理及空会话；缓存缺失的会话按需读取日志复核空会话状态。</p>
@@ -205,17 +211,10 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
     </div>}
     {!!orphanIssues.length && <p className="diagnostic-message">残留日志已知大小约 {(knownSize / 1024).toFixed(1)} KB{unknownSize ? `，另有 ${unknownSize} 项大小未知` : ''}；不包含附件及其他目录占用。</p>}
     {error && <p className="diagnostic-message" role="alert">{errorText(error)}</p>}
-    {progress && <p className="diagnostic-message" role="status">已处理 {progress.done} / {progress.total}</p>}
-    {feedback && <div className="diagnostic-feedback" role="status">
-      <p>{t('{p0}：成功 {p1} · 跳过 {p2} · 失败 {p3}', {
-        p0: t(repairOutcomeLabels[feedback.kind]),
-        p1: feedback.result.succeeded.length, p2: feedback.result.skipped.length, p3: feedback.result.failures.length,
-      })}</p>
-      {!!feedback.result.failures.length && <details><summary>失败详情</summary>
-        {feedback.result.failures.map(f => <p key={f.sessionId}>{f.sessionId}：{errorText(f.message)}</p>)}</details>}
-      {!!retryItems.length && <button type="button" disabled={working || busy}
-        onClick={() => requestRepair(feedback.kind, retryItems)}>重试失败项（{retryItems.length}）</button>}
-    </div>}
+    {feedback && <details className="diagnostic-feedback">
+      <summary>失败详情</summary>
+      {feedback.result.failures.map(f => <p key={f.sessionId}>{f.sessionId}：{errorText(f.message)}</p>)}
+    </details>}
     <StatsProjectPanel entries={entries} empty={working ? progress ? '正在处理…' : '正在检查…' : error ? '最近操作失败' : emptyState.title}
       emptyDetail={working ? '完成后将更新检查结果' : error ? '当前保留上次检查结果，请重新检查' : emptyState.detail}
       resultHeader={(category, count) => <div className="diagnostic-list-header">

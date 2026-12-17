@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DiagnosticsPanel, diagnosticEmptyState, diagnosticSummary, fallbackDiagnosis, runDiagnosticRepair } from '../src/client/DiagnosticsPanel.js';
@@ -29,8 +30,10 @@ test('空会话分类和一键删除通过确认后分批调用修复，排除�
   const data = { checkedAt: 42, issues, repair: { empty: true, cache: false, orphan: false },
     checks: ['directory', 'cache', 'orphan', 'empty'].map(kind => ({ kind, status: 'ok' })) };
   const calls: any[] = [];
+  const notices: any[][] = [];
   let refreshed = false;
   const props = { report: data, busy: false, openProject() {}, onReport() { refreshed = true; },
+    notify(...args: any[]) { notices.push(args); },
     api: { async call(command: any) {
       calls.push(command);
       return command.op === 'diagnose' ? { ...data, issues: [] }
@@ -58,6 +61,52 @@ test('空会话分类和一键删除通过确认后分批调用修复，排除�
   assert.deepEqual(calls.filter(c => c.op === 'repair-diagnostics').map(c => [c.kind, c.items.length]), [['empty', 20], ['empty', 1]]);
   assert.equal(calls.some(c => c.items?.some((i: any) => i.sessionId === 's21')), false);
   assert.equal(refreshed, true);
+  assert.deepEqual(notices.map(args => [args[0], args[1], args[2]]), [['空会话删除：成功 21 · 跳过 0 · 失败 0', 'success', undefined]]);
+});
+
+test('诊断修复结果走 Toast，失败项在 Toast 尾部提供重试文字按钮', async () => {
+  const result = await build({ entryPoints: ['src/client/DiagnosticsPanel.tsx'], bundle: true, platform: 'node', format: 'cjs',
+    jsx: 'automatic', write: false, external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/*'] });
+  const require = createRequire(import.meta.url), react = require('react');
+  let cursor = 0;
+  const hooks: any[] = [];
+  const module = { exports: {} as { DiagnosticsPanel(props: any): any } };
+  runInNewContext(result.outputFiles[0]!.text, {
+    module, exports: module.exports, AbortController, TextEncoder,
+    require: (id: string) => id === 'react' ? { ...react,
+      useEffect() {}, useRef: (current: unknown) => { const i = cursor++; return hooks[i] ??= { current }; },
+      useState(initial: unknown) { const i = cursor++; return [hooks[i] ??= typeof initial === 'function' ? initial() : initial, (v: unknown) => { hooks[i] = typeof v === 'function' ? v(hooks[i]) : v; }]; },
+    } : require(id),
+  });
+  const issue = { id: 'empty:0', kind: 'empty', title: '空会话', detail: '未开始对话',
+    projectId: 'p', projectTitle: '项目', path: '/p', sessionId: 's0', identity: 'i0' };
+  const data = { checkedAt: 42, issues: [issue], repair: { empty: true, cache: false, orphan: false },
+    checks: ['directory', 'cache', 'orphan', 'empty'].map(kind => ({ kind, status: 'ok' })) };
+  const notices: any[][] = [];
+  let calls = 0;
+  const props = { report: data, busy: false, openProject() {}, onReport() {}, notify(...args: any[]) { notices.push(args); },
+    api: { async call(command: any) {
+      calls++;
+      return command.op === 'diagnose' ? data : { succeeded: [], skipped: [], failures: [{ sessionId: 's0', message: '仍在运行' }] };
+    } } };
+  const render = () => { cursor = 0; return module.exports.DiagnosticsPanel(props); };
+  const nodes = (node: any): any[] => !node || typeof node !== 'object' ? []
+    : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
+  const panel = nodes(render()).find(n => n.props?.categories);
+  const header = panel.props.resultHeader('empty', 1);
+  nodes(header).find(n => n.type === 'button' && String(n.props.children).includes('删除全部')).props.onClick();
+  const confirmation = nodes(render()).find(n => n.props?.title === '删除空会话');
+  nodes(confirmation).find(n => n.type === 'button' && n.props.children === '永久删除').props.onClick();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  const notice = notices.at(-1)!;
+  assert.equal(notice[0], '空会话删除：成功 0 · 跳过 0 · 失败 1');
+  assert.equal(notice[1], 'info');
+  assert.equal(notice[2].label, '重试失败项（1）');
+  assert.equal(typeof notice[2].run, 'function');
+  const before = calls;
+  notice[2].run();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  assert.ok(calls > before, '点击 Toast 尾部文字按钮会重试失败项');
 });
 
 const report: Diagnosis = {
@@ -70,6 +119,12 @@ const report: Diagnosis = {
   ],
 };
 const api = {} as ClientPort;
+test('诊断处理进度显示在重新检查按钮内，不插入提示行导致列表跳动', () => {
+  const source = readFileSync(new URL('../src/client/DiagnosticsPanel.tsx', import.meta.url), 'utf8');
+  assert.match(source, /处理中 \$\{progress\.done\} \/ \$\{progress\.total\}/);
+  assert.doesNotMatch(source, /已处理 \{progress\.done\}/);
+});
+
 test('诊断空态自带 alert 兜底图与说明，不是无图标的一行文字', () => {
   const html = renderToStaticMarkup(createElement(DiagnosticsPanel,
     { report: { ...report, issues: [] }, busy: false, openProject() {}, onReport() {}, api }));
