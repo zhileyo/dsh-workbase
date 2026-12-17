@@ -1,3 +1,10 @@
+## [1.5.1](https://github.com/zhileyo/dsh-workbase/compare/v1.5.0...v1.5.1) (2026-12-17)
+
+
+### 问题修复
+
+* 1.5.1 修复官方连接器、诊断与会话删除问题 ([55d7eba](https://github.com/zhileyo/dsh-workbase/commit/55d7eba3d26faf07070f4e1699c3b8c6f51eeb8d))
+
 # [1.5.0](https://github.com/zhileyo/dsh-workbase/compare/v1.4.1...v1.5.0) (2026-12-16)
 
 
