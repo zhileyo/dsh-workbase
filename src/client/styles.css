@@ -8,6 +8,12 @@
 .wb-plugin-update-anchor{display:inline-flex;flex:none;align-items:center}
 .wb-plugin-update-trigger{gap:6px!important;white-space:nowrap}
 .wb-plugin-update-dialog.wb-plugin-update-dialog{width:min(860px,100%);height:min(620px,100%);max-height:100%;overflow:hidden;container:plugin-update/inline-size;color:var(--dsw-alias-label-primary)}
+/* 更新内容弹窗与插件一键更新弹窗同尺寸，内容列表吃满剩余高度并独立滚动。 */
+.wb .wb-dialog.wb-release-notes-dialog{width:min(860px,100%);height:min(620px,100%);max-height:100%;overflow:hidden;display:flex;flex-direction:column}
+.wb .wb-dialog.wb-release-notes-dialog>.dialog-head{flex:none}
+.wb .wb-dialog.wb-release-notes-dialog>.release-notes{display:flex;flex-direction:column;flex:1;min-height:0}
+.wb .wb-dialog.wb-release-notes-dialog .release-list{flex:1;min-height:0;max-height:none}
+.wb .wb-dialog.wb-release-notes-dialog .release-notes footer{flex:none;margin-top:16px}
 .wb-plugin-update-content{flex:1;min-height:0;overflow:hidden}
 .wb-plugin-update-content>div:first-child,.wb-plugin-update-dialog>div:last-child{flex:none}
 .wb-plugin-update-content>div:first-child h2{font-size:20px;font-weight:600}
@@ -159,7 +165,7 @@
 /* 基础层 v1 规则 .composer-actions button{margin-left:auto}（原为右推发送按钮）
    会命中 leading 里的 + 按钮把它推离最左；此处归零，对齐靠 space-between。 */
 .wb .composer-shell .composer-leading button{margin-left:0!important}
-.wb .composer-shell .composer-trailing{display:flex!important;flex:0 0 auto!important;align-items:center!important}
+.wb .composer-shell .composer-trailing{display:flex!important;flex:0 0 auto!important;align-items:center!important;gap:4px!important}
 .wb .composer-shell .composer-leading>.wb-icon{width:32px!important;height:32px!important;border:0!important;background:var(--hover)!important;color:var(--muted)!important;border-radius:50%!important;flex:none!important;display:inline-flex!important;align-items:center!important;justify-content:center!important}
 .wb .composer-shell .composer-leading>.wb-icon:hover{color:var(--text)!important}
 .wb .composer-shell .composer-leading>.wb-icon svg{width:16px!important;height:16px!important}

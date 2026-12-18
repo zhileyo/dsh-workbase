@@ -219,16 +219,17 @@ test('没有会话与活动数据时隐藏可选区域，保留零值统计和�
   assert.equal((html.match(/class="project-quick-new"/g) ?? []).length, 4);
 });
 
-test('项目宫格底部提供新对话入口，目录异常项目禁用并说明原因', t => {
+test('项目宫格底部提供新会话入口，目录异常项目禁用并说明原因', t => {
   serverWarnings(t);
   const s = fixture();
   s.projects[0]!.available = false;
   const html = render(s);
   const buttons = html.match(/<button[^>]*class="project-quick-new"[^>]*>/g) ?? [];
   assert.equal(buttons.length, 4);
-  const broken = buttons.find(button => button.includes('aria-label="在「项目0」中新建对话"'));
-  assert.ok(broken && broken.includes('disabled=""') && broken.includes('title="目录异常，无法开始对话"'));
-  const healthy = buttons.find(button => button.includes('aria-label="在「项目1」中新建对话"'));
+  assert.equal((html.match(/<span>新会话<\/span>/g) ?? []).length, 4);
+  const broken = buttons.find(button => button.includes('aria-label="在「项目0」中新建会话"'));
+  assert.ok(broken && broken.includes('disabled=""') && broken.includes('title="目录异常，无法开始会话"'));
+  const healthy = buttons.find(button => button.includes('aria-label="在「项目1」中新建会话"'));
   assert.ok(healthy && !healthy.includes('disabled='));
 });
 

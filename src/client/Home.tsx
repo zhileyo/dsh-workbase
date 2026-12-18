@@ -165,9 +165,9 @@ export function Home({ snapshot, api, memory, busy, mutate, navigate, rename, re
   };
   const quickNewButton = (p: Project) => {
     const starting = startingSession === p.projectId;
-    const reason = !p.available ? '目录异常，无法开始对话' : p.archived ? '项目已归档，无法开始对话' : '';
-    const label = `在「${p.title}」中新建对话`;
-    return <button type="button" className="project-quick-new" disabled={busy || !!reason || startingSession !== null} aria-busy={starting || undefined} title={reason || label} aria-label={label} onClick={() => void startSession(p)}><Icon name={starting ? 'refresh' : 'message-square-plus'} size={14}/><span>{starting ? '正在创建…' : '新对话'}</span></button>;
+    const reason = !p.available ? '目录异常，无法开始会话' : p.archived ? '项目已归档，无法开始会话' : '';
+    const label = `在「${p.title}」中新建会话`;
+    return <button type="button" className="project-quick-new" disabled={busy || !!reason || startingSession !== null} aria-busy={starting || undefined} title={reason || label} aria-label={label} onClick={() => void startSession(p)}><Icon name={starting ? 'refresh' : 'message-square-plus'} size={14}/><span>{starting ? '正在创建…' : '新会话'}</span></button>;
   };
   // 条目、顺序、分隔与危险态由 project-menu 统一决定；这里只声明首页有哪些动作。
   const menus = (p: Project) => projectMenuItems(p, {

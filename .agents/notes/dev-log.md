@@ -47,7 +47,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 全局与项目规则 | `server/project-rules`、`rules-save`及`ProjectRulesSettings/ProjectRuleDetail/RulesEditor`；官方AGENTS发现、全局及多项目命名规则、开关、多选范围、Markdown编辑与预览。规则详情共用设置外层，650ms防抖串行自动保存；其他设置统一点击保存。 |
 | 私人订制 | `server/personalization`、`personal-save`及设置四个子菜单；实际DSH主目录下的IDENTITY／USER／SOUL／MEMORY文件，官方fs优先、版本写入及限定目录授权，缺失时本机普通文件实现。官方systemPrompt独立section禁止插值，作用于后续提示词组装；部分成功逐文件推进，关闭不提交未保存档案。 |
 | 语音播报 | `server/speech-stream/speech-fetch/speech/speech-official`、`client/speech-stream-turns/speech-stream/speech-pcm/speech-playback/speech-session/SpeechControl/SpeechReply/SpeechSettings`；默认关闭，兼容完整回合后MP3。DeepSeek 官方播报优先走宿主官方 `textToSpeech` 服务（账号／API Key 鉴权与音色跟随官方语音朗读，自动播报与过滤 Markdown 开关仍由工作台控制）；宿主服务缺席时退回工作台密钥直连的逐句 WebSocket／PCM。顶部喇叭通过版本事务切换全局自动开关，关闭／启用使用不同图形；回复下方官方assistant-actions插槽按会话与messageId重播，当前会话播放时顶部与正在重播的回复声波动画，点击回复图标停止。关闭自动仍可显式manual播放，配置与owner校验不变。历史只更新正文索引，离会话释放索引、取消音频与该会话待播队列；手动期间遇到的实时attempt保持静音，防止抢占或从后缀续读。 |
-| 会话与快捷输入 | 导航、新建、改名、归档／恢复、永久删除；独立SessionProvider复用官方输入、项目／模式、模型／推理强度、附件及语音入口。跨项目／模式保留正文和引用，上传失败可重试，提交失败保留草稿。 |
+| 会话与快捷输入 | 导航、新建、改名、归档／恢复、永久删除；独立SessionProvider复用官方输入、项目／模式、模型／推理强度、附件及语音入口。模型控件镜像官方 `conversation.input.model` 及选项／设置子槽，子槽通过工作台别名转发，官方入口缺失时退回本地目录 Picker。跨项目／模式保留正文和引用，上传失败可重试，提交失败保留草稿。 |
 | 项目详情右栏 | `entry.tsx`、`ProjectSidebarController/ProjectSidebarHeader`；有可用会话才显示入口，只复用上次成功目标或最近候选，点击后才持有引用及展开。失效目标撤下，其他候选等待再次点击；服务契约不匹配不注册入口。 |
 | 待办与Agent | CRUD、快速／完整创建、添加与搜索共用输入、优先级筛选排序、描述Markdown、文件／旧图片兼容、会话草稿交接及5秒删除撤销。Agent工具保留当前会话／项目身份、归档及全局管理权限限制；RSS工具只读且不扩大待办授权。 |
 | 会话页项目待办 | `SessionTodoDock` 注册会话顶栏 `conversation.session.header.utilities`（order 20），`SessionTodoPanel` portal 到主会话 `[data-conversation-content]` 右侧，设置 `--dsh-chat-end-reserve:320px`；最大预留不足时按实际计算切换覆盖宽抽屉。顶栏入口不复用数量角标（数量保留悬停提示与面板副标题），与自动朗读按钮共用 `wb-header-icon-btn` 28px 方形、15px 二级色图标和 ghost 悬停色 `--dsw-alias-interactive-bg-hover`（与宿主更多按钮一致）。面板 `z-index:0` 低于宿主弹窗、菜单与输入区浮层，不遮挡其他弹窗。通用配置偏好 `sessionTodoVisible`（默认true）与 `sessionTodoPersistent`（默认false）控制入口显示与默认常驻展开，手动切换仅作用于当前会话。面板支持快速添加、完成／重开、删除、5秒状态／删除撤销、标题直达项目详情待办弹窗（`api.pendingTodo`）、底部打开项目；分组与项目详情共用 `preferences.detail[group]` 及互斥展开/隐藏组inert，无面板内收起按钮。数据复用快照RPC，15秒与焦点轮询，写入后本地更新并按 mutation 代次丢弃过期读取。 |
@@ -57,7 +57,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 扩展配置入口 | 七分类顺序为通用／外观／项目／私人／扩展／其他组件／备份；技能／连接器／订阅默认值统一保存。管理页设置图标直达对应子页，Settings持有扩展子页状态，跨一级分类保留草稿；概览外层保留管理内容并恢复滚动与焦点。历史停用目录仅在快照legacyStagedCount大于0时显示于技能来源。 |
 | 技能 | `server/skills*`及`SkillsPanel`；来源发现、名称校验、创建／编辑、Markdown／JSON／目录／公开GitHub多文件导入、市场详情及分页安装、作用域策略、官方registry生效检查。受限同宿主安装由`skills-sandbox`通过官方confine执行目录事务，保留二进制、回滚与恢复；状态写后异常读回确认。关闭来源隐藏其技能，项目分组只显示实际`.agents/skills`记录。 |
 | 技能市场 | 固定SkillHub／ClawHub，默认前者开、后者关，保留已有来源身份及开关。首批每源一页，按来源契约滚动续页；查询、来源或连接变化隔离迟到结果。安装状态依回执与已有记录匹配，不新增持久化市场身份。 |
-| 连接器 | `server/mcp.ts`、`server/mcp-form.ts`及`McpPanel`；界面沿用「我的连接／连接器市场」与扩展配置连接器页，添加弹窗用官方字段（名称、连接方式、URL／本地命令、认证、令牌、Client ID、Scope、请求头行、启动命令、参数、环境变量、工作目录），导入弹窗用官方 `scanImports`/`importServers`（Codex、Claude Code 配置来源）。我的连接列出官方 7 个连接器 bundle（`pluginManager.installBundle/setBundleEnabled`，宿主目录缺条目时按当前宿主版本拼 `name@version` 安装；构建脚本先返回 `pendingBuilds`，面板「确认安装」弹窗列出后带 `approvedBuilds` 重试）；官方连接器启用后插件向 `mcpManager` 注册的同名服务器不再重复列入只读外来连接；官方连接器名称可点击，在工作台自己的连接详情弹窗中显示官方 bundle 的本地化标题、说明与官方详情文档（已安装走 `readBundleDetail`，相对图片经 `detail-file` 路由；未安装时宿主不列该 bundle，按官方 plugin-detail 规则用当前宿主版本从 npm 文件 CDN 读取 `locale meta.detail`／README 并把相对图片内联为 data URL，图片经 `renderMarkdown` 的 pathImages 解析），详情摘要、说明、文档、账号与组件沿用技能详情的左对齐全宽内容列，不居中限宽；官方账号的完整状态、详情、提示、失败与 start／cancel／open 按钮（start 返回 `operationId`，客户端跟踪该操作并在授权地址晚到时自动打开一次），以及官方组件行及运行状态，不跳转官方插件页。列表还包含官方 `connectors` 的自定义行（`saveServer/removeServer/setServerEnabled`，带 revision），运行状态来自 `mcpManager` 并桥接 `restart/startAuthorization/cancelAuthorization/signOut`，凭据清理走 `credentials.unset`；明文请求头／环境变量／敏感参数经官方草稿保存到官方凭据库，不再读写 `workbase/mcp.json` 与自有 `WbMCP` 引用，`mcp-host.ts`、`mcp-oauth.ts` 已删除。连接器市场与来源管理保留原实现（读取来源、`mcp-market.json` 缓存）；工具级开关、按项目作用域、按会话注入不支持（保存时拒绝或返回说明）；官方服务缺失时 `capabilities.connection=false` 并说明，不回落到自实现。 |
+| 连接器 | `server/mcp.ts`、`server/mcp-form.ts`及`McpPanel`；界面沿用「我的连接／连接器市场」与扩展配置连接器页，添加弹窗用官方字段（名称、连接方式、URL／本地命令、认证、令牌、Client ID、Scope、请求头行、启动命令、参数、环境变量、工作目录），导入弹窗用官方 `scanImports`/`importServers`（Codex、Claude Code 配置来源）。我的连接列出官方 7 个连接器 bundle（`pluginManager.installBundle/setBundleEnabled`，宿主目录缺条目时按当前宿主版本拼 `name@version` 安装；构建脚本先返回 `pendingBuilds`，面板「确认安装」弹窗列出后带 `approvedBuilds` 重试）；官方连接器启用后插件向 `mcpManager` 注册的同名服务器不再重复列入只读外来连接；官方连接器名称可点击，在工作台自己的连接详情弹窗中显示官方 bundle 的本地化标题、说明与官方详情文档（已安装走 `readBundleDetail`，相对图片经 `detail-file` 路由；未安装时宿主不列该 bundle，按官方 plugin-detail 规则用当前宿主版本从 npm 文件 CDN 读取 `locale meta.detail`／README 并把相对图片内联为 data URL，图片经 `renderMarkdown` 的 pathImages 解析），详情摘要、说明、文档、账号与组件沿用技能详情的左对齐全宽内容列，不居中限宽；官方账号的完整状态、详情、提示、失败与 start／cancel／open 按钮（start 返回 `operationId`，客户端跟踪该操作并在授权地址晚到时自动打开一次），以及官方组件行及运行状态，不跳转官方插件页。列表还包含官方 `connectors` 的自定义行（`saveServer/removeServer/setServerEnabled`，带 revision），运行状态来自 `mcpManager` 并桥接 `restart/startAuthorization/cancelAuthorization/signOut`，凭据清理走 `credentials.unset`；明文请求头／环境变量／敏感参数经官方草稿保存到官方凭据库，不再读写 `workbase/mcp.json` 与自有 `WbMCP` 引用，`mcp-host.ts`、`mcp-oauth.ts` 已删除。连接器市场与来源管理保留原实现（读取来源、`mcp-market.json` 缓存）；工具级开关、按项目作用域、按会话注入不支持（保存时拒绝或返回说明）；官方服务缺失时 `capabilities.connection=false` 并说明，不回落到自实现。连接器卡片不显示版本号，只显示异常状态与账号连接状态：官方连接器由宿主 bundle 的 `error.code`／`availability`／`readOnlyReason` 映射版本不兼容、平台不支持、文件缺失、未运行、加载失败、无法管理，无异常时显示账号检查中／连接中／已连接／未连接／授权失败／账号不可用；自定义连接器显示连接中／已连接／需授权／连接失败／官方客户端不可用／状态未知（停用不显示）。 |
 | 连接器旧实现（已移除部分） | 2026-12-16：`mcp-host.ts`、`mcp-oauth.ts` 已删除，`workbase/mcp.json` 与 `WbMCP` 凭据引用不再读写；市场来源与目录缓存（`mcp-market.ts`、`mcp-market-cache.ts`、`mcp-market.json`）因用户要求恢复市场仍然保留。官方范围不含「按项目作用域」「按会话授权」与工具开关。 |
 | RSS | `server/rss*`、`RssNavigation/RssPanel`；RSS／Atom抓取、缓存、分组及来源排序／折叠、文章搜索阅读、静态原文提取、OPML、暂停及取消后30秒撤销。17条原生推荐来源保留双语元数据及MIT归因，浏览推荐不抓取。 |
 | 设置、主题与语言 | 七分类设置、入口／启动／布局偏好；柔和紫晶、清新森林、暖纸阅读、经典湛蓝、跟随平台，新用户默认violet，旧选择保留。独立语言偏好默认follow，构建期静态翻译及官方locale订阅，不改变用户内容或宿主语言。 |
@@ -94,7 +94,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 播报服务与队列 | 宿主无公开TTS输出服务；官方模式固定WebSocket接口及tts／bearer子协议，密钥不进URL、客户端、快照或导出。累计最多10000计费字符（汉字2）、64KiB、正文12000字符；全宿主仅一个合成，输出排队8MiB、总30分钟，浏览器提前量约4秒／首段80ms。连接15秒、输入空闲55秒，finish_text后改为音频空闲45秒；官方服务端ping由原生WebSocket自动pong，不发JSON心跳。工具、改写、失败或取消停止当前attempt，已读内容不能撤回；正文结束后取消仍停止音频，正常message＋step/end的空退休结算不停止。重连只建立静音基线，失败不续传、不重发、不切第三方。兼容HTTP保留45秒与8MiB、完整回复后三条队列及不跟随重定向；真实TTS与实际模型读取尚未验收。 |
 | 播报图标与手动重播 | 已从实际宿主源码核对官方`conversation.chat.assistant-actions`的list／session／messageId契约；按声明生命周期注册，不覆盖宿主消息或复制／反馈动作，旧宿主缺插槽时不注册。顶部仅一个自动开关、通过speech-save版本事务同步，保存不传密钥；手动以owner请求的manual标记使用关闭自动的已存配置，缺配置／密钥仍拒绝。图标沿用官方尺寸与颜色令牌，错误和缺配置原因在Tooltip；当前验收仅官方原子组件与会话／TTS模拟，真实宿主消息行仍待安装后验收。 |
 | 播报状态与动画 | 顶部关闭／启用分别读取视觉真源speaker-off／speaker；播放状态限定当前session，手动播放不改变全局自动开关。声波以错相透明度循环变化，停止恢复静态，prefers-reduced-motion禁用动画；宿主插槽在工作台作用域外，动画在styles.css适配。四组浏览器验证图形差异、真实动画透明度变化、空闲静态、其他回复静态、减少动态效果及停止恢复，证据在speech-actions-checks.json。 |
-| 语音组件总开关 | preferences.speechComponentEnabled默认false，与凭据库config.enabled自动播报开关独立；旧状态缺字段时默认停用，偏好补丁移除默认值，防止其他配置更新重置此开关。SpeechComponent只在启用时读取及轮询播报状态；关闭停止音频，SpeechControl／SpeechReply共享其可读状态并释放会话索引。设置中的条件语音页签复用SettingsSubtabs，停用不提交隐藏语音草稿。 |
+| 语音组件总开关 | 与官方`@deepseek-ai/dsh-read-aloud-bundle`共用同一启用状态：经`pluginManager.listBundles`读取、`setBundleEnabled`写入并监听`plugin-manager/changed`，任一侧切换立即双向同步；旧宿主或接口缺失时回落`preferences.speechComponentEnabled`镜像。SpeechComponent随该状态读取及轮询播报状态；关闭停止音频、释放会话索引，SpeechControl共享其可读状态。设置中的条件语音页签复用SettingsSubtabs，停用不提交隐藏语音草稿。 |
 | 本地同版本安装 | 宿主pnpm11.28.5／hoisted会保留同路径同版本tarball的旧安装文件，锁文件的新integrity不能证明node_modules更新。隔离复现普通add和add --force均返回旧内容，更换tarball路径后才更新。未发布构建用内容摘要后缀区分路径，安装后逐文件核对；不为绕缓存手改semantic-release版本号。 |
 | 正文搜索 | 仅官方实验套件启用且隔离组就绪时搜索正文；缺失、停用或未就绪只搜标题。套件确认可用且未默认隐藏才提示依赖，不接主索引、不修改其配置。最多20条，暂无消息精确定位及命中次数。 |
 | 技能保存与生效 | 创建／编辑走文件事务，启停只保存工作台策略，外部正文只读。官方snapshot确认路径、调用权限及完整性；shadowed／unavailable／pending分别反馈，pending不计错误。已保存不等于已生效，已加载上下文不能保证撤回；遗留journal阻断后续写入。 |
@@ -173,6 +173,80 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-18 · 连接器卡片移除版本号并只显示异常与账号连接状态
+
+**背景**：用户要求连接器卡片移除版本 `v0.3.0-rc.2`，并说明卡片只显示异常状态与账号连接状态（如版本不兼容）。
+
+**决策**：
+1. 官方连接器卡片副标题只保留「官方连接器」，不再拼接版本号；官方详情摘要仍保留版本。
+2. 服务端官方连接器快照新增 `issue`，根据宿主 `listBundles` 的 `error.code`、`availability`、`readOnlyReason` 和启用状态下是否有存活行，映射为版本不兼容、平台不支持、文件缺失、未运行、加载失败、无法管理；卡片优先显示异常，无异常时显示官方账号的检查中／连接中／已连接／未连接／授权失败／账号不可用，不显示未安装／已停用／已启用等正常生命周期状态。
+3. 自定义连接器卡片同样复用共享 `integration-state` 展示连接中／已连接／需授权／连接失败／官方客户端不可用／状态未知，停用不显示；保留 `issue` 告警图标和详情页完整状态。同步补齐英文词典、PRD、UI 规范与当前状态。
+
+**证据**：`src/shared/mcp.ts:168-181`、`src/server/mcp.ts:76-85,633-641`、`src/client/McpPanel.tsx:73-112,553-590`、`test/mcp.test.ts:78-99`、`test/ui-connectors.test.ts:217-242`。`npm run check` 通过（930 项测试中 917 通过／13 跳过／0 失败）；连续构建 `lib/client.js` 均 1893187 字节、SHA-256 `07FD442A16BB33D365545D4A7C6FA298891F41BCF29059D9EA2849C0F0B71E29`（幂等）；`npm run pack` 生成 `dsh-workbase-1.6.0-f43cd000.tgz`（1089435 字节，SHA-256 `F43CD00033C70FE5385C1BDF35AA4EA9FED6AFF9B1A2A13925E2A83E5D1CAE13`）并装进 `preview`。服务端映射单测覆盖六类异常与正常空状态，客户端单测覆盖无版本号、异常标签、官方账号标签与自定义连接标签。
+
+**遗留**：未提交或发布新版本；preview 卡片视觉与真实宿主下的实际状态尚未人工复看。
+
+### 2026-12-18 · 语音朗读开关与官方 read-aloud 组合包共用同一接口并双向同步
+
+**背景**：用户要求工作台的语音朗读开关与官方 `@deepseek-ai/dsh-read-aloud-bundle` 使用同一个接口，操作任意一侧开关另一侧都保持一致。
+
+**决策**：
+1. 客户端不再只在工作台偏好变化时单向调用 `setBundleEnabled`；新增 `ReadAloudControl`，启动时经 `pluginManager.listBundles({ names: ['@deepseek-ai/dsh-read-aloud-bundle'] })` 读取官方 `enabled` 状态，监听 `plugin-manager/changed` 与连接重置并重读，任一侧切换都更新工作台 `SpeechComponent` 与会话入口。官方状态已知后不再被旧的 `preferences.speechComponentEnabled` 快照覆盖；缺少官方插件管理接口时回退旧偏好镜像并继续在保存设置时写入镜像。
+2. 工作台设置中的「语音朗读」复选框改为直接显示并调用该控制接口，切换立即经 `pluginManager.setBundleEnabled` 生效；失败保留错误并回滚状态，不静默成功。说明文案、英文词典、PRD、UI 规范、宿主兼容表、原型文案与当前状态表同步。
+3. `pluginManager` 客户端端口补全 `listBundles({ names })` 与 `Bundle.enabled` 类型，`Change.error` 补可选 `message` 以便透出宿主拒绝原因。
+
+**证据**：`src/client/entry.tsx:126-216,356-359,582`、`src/client/Settings.tsx:121-172,436-441`、`src/client/api.ts:37-45`、`src/client/plugin-update.ts:3-26`、`test/client-entry.test.ts:27-91`、`test/settings-render.test.ts:62-78`。`npm run check` 通过（928 项测试中 915 通过／13 跳过／0 失败）；连续构建 `lib/client.js` 均 1891342 字节、SHA-256 `7F5BBF3262F82A5012A21606292F07DB18047A3F30C68D1E362F06B6CCBF73F8`（幂等）；`npm run pack` 生成 `dsh-workbase-1.6.0-9c2b7906.tgz`（1088867 字节，SHA-256 `9C2B7906DAB62E0DC625B27959AAFEF6AE623CA70E1F644384D4BD6B7173A997`）并装进 `preview`。真实 preview 验证：初始官方组合包启用时工作台「语音朗读」复选框为选中；在工作台取消勾选后，preview profile 的 `package.json` 移除 `@deepseek-ai/dsh-read-aloud-bundle`，官方插件页显示待启用；在官方插件页点启用后该组合包回到 profile 的 `bundles`，重新打开工作台设置复选框为选中。客户端集成测试同时覆盖 `plugin-manager/changed` 事件触发实时同步与 `setBundleEnabled` 失败回滚。
+
+**遗留**：未提交或发布新版本；preview 当前保留官方朗读组合包启用状态。真实桌面双窗口同时操作未单独截图，事件路径由客户端集成测试与当前宿主 API 核对。
+
+### 2026-12-18 · 快捷输入工具行按钮统一 32px
+
+**背景**：用户询问快捷输入框的按钮高度能否统一调整为 32px，与添加（+）按钮保持一致。
+
+**决策**：将快捷输入工具行的项目／模式选择器、模型选择器、语音空闲触发按钮与发送按钮统一为 32px 高，与既有 32px 添加按钮一致；发送按钮同步改为 32×32px 圆形，语音空闲触发按钮为 32×32px 方形，模型宽度上限与 4px 同组间距保持不变。
+
+**证据**：`docs/ui/ui-directions.html:448,456,467,469,471,489,1435`、`docs/UI-DESIGN.md:207,332`、`test/prototype-css.test.ts`。`npm run check` 通过（927 项测试中 914 通过／13 跳过／0 失败）；连续构建 `lib/client.js` 均 1889035 字节、SHA-256 `F812E4E75E7884B497C9281172D65024E388E52C2F466EA63655AC14A2ACB7D3`（幂等）；`npm run pack` 生成 `dsh-workbase-1.6.0-68289f3a.tgz`（1088174 字节，SHA-256 `68289F3A7ABA54B35A29C246BA81A55B1C68469E01D49FCD40D0FD38A55B0927`）并装进 `preview`。无头浏览器在 preview 桌面 1440px 实测项目、模式、模型、语音与发送按钮高度均为 32px，添加按钮为 32px，模型宽度 240px 不溢出，项目→模式、模型→语音、语音→发送间距均为 4px。
+
+**遗留**：未提交或发布新版本；窄面板下语音按钮挂载时的横向压缩排布未在本轮调整。
+
+### 2026-12-18 · 快捷输入语音按钮等高并将项目卡片入口改称新会话
+
+**背景**：用户要求快捷输入框的语音按钮高度与其他工具行控件保持一致，并把项目卡片「新对话」按钮文案改成「新会话」。
+
+**决策**：
+1. 快捷输入语音插槽的空闲触发按钮按工具行统一为 34px 方形；用 `:not([data-voice-activity] *)` 排除录音展开行内的官方操作按钮，保留其原有规格；空插槽隐藏规则不变。
+2. 项目卡片快捷入口的可见文案、无障碍名称与禁用提示统一改用「新会话」术语；英文词典同步为 `New session` 与 `cannot start a session`，移除旧「新对话」词条；PRD、UI 规范与原型同步。
+
+**证据**：`src/client/Home.tsx:168-170`、`src/client/i18n-en.ts`、`docs/ui/ui-directions.html:1435,2123`、`docs/UI-DESIGN.md:207,332,368,370`、`docs/PRD.md:75`、`test/home-render.test.ts`、`test/prototype-css.test.ts`。`npm run check` 通过（927 项测试中 914 通过／13 跳过／0 失败）；连续构建 `lib/client.js` 均 1888969 字节、SHA-256 `44E8441C402A820567AC6B88FB5D04BBF677DE9560A6F218C71FA0FE0BC6A3DC`（幂等）；`npm run pack` 生成 `dsh-workbase-1.6.0-46b24fc1.tgz`（1088168 字节，SHA-256 `46B24FC1AC07498DEA080D28FB7B9A5E2BFD1AE987F5EA696AFF96F826ED75CE`）并装进 `preview`。无头浏览器在 preview 实测两个项目卡片按钮的文本、aria-label 与 title 分别为「新会话」和「在「…」中新建会话」；语音空闲触发按钮匹配规则后计算尺寸为 34×34px，录音展开行内按钮不匹配该规则。
+
+**遗留**：未提交或发布新版本；preview 当前未挂载真实语音组件，语音按钮只完成规则与合成 DOM 尺寸验证，待实际启用语音输入后人工确认。
+
+### 2026-12-18 · 快捷输入模型选择器对齐工具行高度与间距
+
+**背景**：用户指出快捷输入模型选择器与模式、发送按钮不等高，且模型与发送紧贴，要求模型与发送的间距和工作区到模式的间距一致。
+
+**决策**：
+1. 快捷输入工具行的项目、模式、模型触发器和发送按钮统一为 34px 高（发送按钮已为 34px，选择器原为 28px），保持输入卡与工具行总高不变；模型区仍保留 240px（窄面板 120px）宽度上限。
+2. 给 `.wb-model-selector` 补 `min-width:0;max-width:100%;flex:0 1 auto`，并约束官方根节点和触发按钮宽度，修复 256.39px 模型按钮溢出 240px 容器、覆盖发送按钮的问题。
+3. 工作区与模式、模型与发送统一使用 4px 间距；官方语音活动容器即使没有组件也会留下空插槽边界，原 `:empty` 无法隐藏，改为按插槽内是否存在实际内容隐藏，避免空占位额外占用一份 flex 间距。
+
+**证据**：真源 `docs/ui/ui-directions.html:453,456,467,469,489,1429,1432` 与宿主覆盖 `src/client/styles.css:168` 更新，生成物 `src/client/prototype.css` 由构建同步；`test/prototype-css.test.ts` 增加不变量断言。`npm run check` 通过（secret-scan 0 命中、typecheck 通过、927 项测试中 914 通过／13 跳过／0 失败）；连续两次构建 `lib/client.js` 均 1888863 字节、SHA-256 `86EE476A0D7A0921A0863C314B9F8C11FA1A28DF69FFD700A0DF718E16FF4C7E`（幂等）；`npm run pack` 生成 `dsh-workbase-1.6.0-582f1315.tgz`（1088159 字节，SHA-256 `582F1315267A6DD5BF86E9BFC26359D599526287D010FCBA0F741E1DCE2187B4`）并安装到 `preview`。无头浏览器实测新 preview：1440px 与 500px 面板下项目／模式／模型／发送高度均为 34px，模型按钮宽度分别 240px／120px 且不溢出，工作区→模式 4px、模型→发送 4px。
+
+**遗留**：未提交或发布新版本；仍需在 preview 人工确认主题与语音活动展开状态下的视觉效果。
+
+### 2026-12-18 · 快捷输入复用官方模型选择器并修正聊天模式翻译与更新内容弹窗
+
+**背景**：用户反馈聊天模式菜单没有英文、更新内容弹窗尺寸与一键更新弹窗不一致，并询问快捷输入框的模型弹窗能否复用官方控件。
+
+**决策**：
+1. 在 `i18n-en.ts` 补齐「聊天模式」名称与说明，菜单随界面语言完整翻译。
+2. 更新内容弹窗使用 `wb-release-notes-dialog`，外框尺寸对齐官方插件一键更新弹窗（860×620px 且不超过宿主可用空间），版本列表在内容区独立滚动、标题与底栏固定。
+3. 恢复 `conversation.input.model` 官方模型选择器镜像：通过 `workbase.model-selector` 渲染官方 `ModelSelect`，用自有别名子槽（label／options／pane）转发官方子槽渲染并同步镜像官方选项与设置面板条目；官方入口缺失时保留本地模型目录 Picker 兜底，发送就绪与繁忙状态仍由官方目录 store 驱动。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、typecheck 通过、927 项测试中 914 通过／13 跳过／0 失败）；`npm run build` 连续两次 `lib/client.js` 均为 1888168 字符、SHA-256 `99BEF4FE4BF5E034F27C1A6A8E6DAE21CD248DF0C97444203692509F7A4039D9`（幂等）；`npm run pack` 生成 `dsh-workbase-1.6.0-30012a51.tgz`（1088035 字节，SHA-256 `30012A51FC155F2B98319F5580CB58A623D4F5A3E2260D5F67B8981E6A973893`）并装进 `preview`。隔离无头浏览器实测：快捷输入输入文字后 `.wb-model-selector` 正常渲染，点击后菜单显示「模型 DeepSeek-V4.1-Flash 1214 / 推理等级 High / 智能体团队协作 关闭」，发送按钮可用。
+
+**遗留**：需在 preview 人工确认官方模型弹窗定位与切换、英文聊天模式文案和更新内容弹窗尺寸。未提交或发布新版本。
 
 ### 2026-12-18 · 修正待办面板层级并对齐更多按钮悬停样式
 

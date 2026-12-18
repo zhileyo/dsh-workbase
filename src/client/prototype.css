@@ -441,15 +441,15 @@ textarea::placeholder{color:var(--muted);opacity:1}
 }
 
 
-/* Harness 0.2.0-rc.2 InputBar：28px 面板、28px 选择器、34px 发送。 */
+/* 快捷输入工具行：选择器、语音与发送按钮统一 32px 高，与添加按钮一致；同组控件间距 4px。 */
 :scope .home-main .home-composer{border:0;border-radius:28px;background:var(--surface);padding:8px 8px 6px;box-shadow:0 0 0 1px var(--line),0 4px 18px #00000006}
 :scope .home-main .home-composer textarea{height:52px;min-height:52px;max-height:180px;padding:8px 16px 4px;resize:none;line-height:1.7;border:0;border-radius:0;background:transparent;outline:none}
 :scope .home-composer textarea::placeholder{color:var(--muted)}
 :scope .home-composer .composer-actions{display:flex;justify-content:space-between;flex-wrap:nowrap;border:0;padding:2px 8px 0;margin-top:12px;gap:12px}
-.composer-leading,.composer-trailing{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+.composer-leading,.composer-trailing{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
 .composer-trailing{margin-left:auto}
 @container workbase (min-width:601px){:scope .home-composer .composer-actions{flex-wrap:nowrap}.composer-leading{flex:1}.composer-trailing{flex:0 1 auto}}
-:scope .home-composer .composer-picker{position:relative;display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:8px;color:var(--text);font-size:13px;min-width:0;cursor:pointer}
+:scope .home-composer .composer-picker{position:relative;display:flex;align-items:center;gap:6px;height:32px;padding:0 8px;border-radius:8px;color:var(--text);font-size:13px;min-width:0;cursor:pointer}
 .composer-picker:hover{background:var(--hover)}
 .composer-picker:focus-within{outline:none}
 .composer-picker:has(select:disabled){opacity:.5;cursor:not-allowed}
@@ -458,14 +458,13 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .composer-project-picker{max-width:240px;flex:0 1 auto;min-width:0}
 .composer-mode-picker{flex:none}
 .composer-model-picker{max-width:240px}
-/* 快捷模型位复用官方控件；仅限制工具行占用宽度，浮层仍由宿主 portal 定位。 */
+/* 快捷模型位复用官方控件；与同排选择器、发送按钮等高，宽度受父容器约束，浮层仍由宿主 portal 定位。 */
 :scope .home-composer .wb-composer-model{display:flex;align-items:center;min-width:0;max-width:240px}
-:scope .home-composer .wb-composer-model>div{min-width:0;max-width:100%}
-:scope .home-composer .wb-composer-model>div>button{max-width:100%;margin:0}
+:scope .home-composer .wb-model-selector{display:flex;min-width:0;max-width:100%;flex:0 1 auto}
 :scope .home-composer .wb-model-selector>div{min-width:0;max-width:100%}
-:scope .home-composer .wb-model-selector>div>button{max-width:100%;margin:0}
+:scope .home-composer .wb-model-selector>div>button{height:32px;min-width:0;max-width:100%;margin:0}
 :scope .home-composer .composer-picker select{position:absolute;inset:0;width:100%;height:100%;min-width:0;max-width:none;opacity:0;padding:0;border:0;cursor:inherit}
-:scope .home-composer #composer-send{width:34px;height:34px;border-radius:50%;padding:0;margin:0;flex:none;background:#4d6bfe;border-color:#4d6bfe;color:white}
+:scope .home-composer #composer-send{width:32px;height:32px;border-radius:50%;padding:0;margin:0;flex:none;background:#4d6bfe;border-color:#4d6bfe;color:white}
 :scope .home-composer #composer-send:disabled{background:var(--hover);border-color:transparent;color:var(--muted);opacity:1}
 .composer-error,.composer-notice{margin:8px 16px 6px;font-size:12px}
 @container workbase (max-width:750px){:scope .home-composer .composer-actions{gap:8px}.composer-project-picker{max-width:180px}}
@@ -483,7 +482,7 @@ textarea::placeholder{color:var(--muted);opacity:1}
 :scope .search-foot{gap:8px;flex-wrap:wrap}
 :scope{color-scheme:light}:scope.dark{color-scheme:dark}
 :scope .home-composer .composer-picker:has(.composer-trigger){padding:0}
-:scope .home-composer .composer-trigger{display:flex;gap:6px;border:0;border-radius:8px;background:transparent;padding:0 8px;height:28px;font-size:13px;color:var(--text);min-width:0;max-width:100%;margin:0}
+:scope .home-composer .composer-trigger{display:flex;gap:6px;border:0;border-radius:8px;background:transparent;padding:0 8px;height:32px;font-size:13px;color:var(--text);min-width:0;max-width:100%;margin:0}
 :scope .home-composer .composer-trigger:hover,:scope .home-composer .composer-trigger[aria-expanded=true]{background:var(--hover)}
 .composer-trigger svg{width:14px;height:14px;color:var(--muted)}
 @container workbase (max-width:600px){
@@ -1423,11 +1422,13 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .composer-shell .composer-body[data-file-drag="true"]{box-shadow:inset 0 0 0 2px var(--accent)}
 :scope .composer-shell .composer-actions{display:flex!important;justify-content:space-between!important;padding-top:2px}
 :scope .composer-shell .composer-leading{display:flex!important;flex:1 1 auto!important;justify-content:flex-start!important;align-items:center!important;gap:4px!important;min-width:0}
-:scope .composer-shell .composer-trailing{display:flex!important;flex:0 0 auto!important;align-items:center!important}
-/* 官方语音活动：保留组件自身按钮与波形规格，只适配工作台工具栏空间。 */
-:scope .composer-shell .wb-composer-activity:empty{display:none}
+:scope .composer-shell .composer-trailing{display:flex!important;flex:0 0 auto!important;align-items:center!important;gap:4px!important}
+/* 官方语音活动：保留组件自身按钮与波形规格，只适配工作台工具栏空间。
+   插槽边界即使没有组件也会留下空节点，不能只靠 :empty 隐藏，否则空占位会多吃一份 flex 间距。 */
+:scope .composer-shell .wb-composer-activity:not(:has(> :not([data-slot]))):not(:has([data-slot] > *)){display:none}
 :scope .composer-shell .wb-composer-activity{display:flex;align-items:center;min-width:0}
 :scope .composer-shell .wb-composer-activity button{margin-left:0!important}
+:scope .composer-shell .wb-composer-activity button:not([data-voice-activity] *){width:32px;height:32px;padding:0!important}
 :scope .composer-shell .composer-actions[data-voice-active="true"]>.composer-leading{display:none!important}
 :scope .composer-shell .composer-actions[data-voice-active="true"]>.composer-trailing{flex:1 1 auto!important;width:100%;max-width:100%;margin-left:0}
 :scope .composer-shell .composer-actions[data-voice-active="true"] .wb-composer-model{display:none!important}

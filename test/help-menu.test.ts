@@ -118,4 +118,8 @@ test('顶栏在设置之后、项目侧栏之前插入帮助入口，更新内�
   assert.ok(settings > 0 && help > settings && sidebar > help, '帮助入口没有落在设置与侧栏之间');
   assert.match(workbase, /notes: '更新内容'/);
   assert.match(workbase, /case 'notes': return <ReleaseNotes onClose=\{close\}\/>;/);
+  assert.match(workbase, /dialog\.kind === 'notes' \? 'wb-release-notes-dialog' : undefined/);
+  const styles = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8');
+  assert.match(styles, /\.wb \.wb-dialog\.wb-release-notes-dialog\{[^}]*width:min\(860px,100%\);height:min\(620px,100%\)/);
+  assert.match(styles, /\.wb \.wb-dialog\.wb-release-notes-dialog \.release-list\{flex:1;min-height:0;max-height:none\}/);
 });

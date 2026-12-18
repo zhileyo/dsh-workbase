@@ -42,7 +42,7 @@ test('原型样式生成、剪枝与响应式不变量', () => {
       // 更早版本入口靠左，关闭按钮留在右侧。
       assert.match(css, /\.release-more\{[^}]*margin-right:auto/);
     }],
-    ['项目卡片底部新对话入口沿用卡片底栏与主题样式，忙碌时图标旋转', () => {
+    ['项目卡片底部新会话入口沿用卡片底栏与主题样式，忙碌时图标旋转', () => {
       assert.match(css, /\.project-summary-footer\{[^}]*border-top:1px solid var\(--line\)[^}]*margin-top:auto/);
       assert.match(css, /\.project-summary-latest\{[^}]*flex:1/);
       assert.match(css, /:scope \.project-quick-new\{[^}]*height:32px[^}]*border-radius:var\(--control-radius\)/);
@@ -55,6 +55,19 @@ test('原型样式生成、剪枝与响应式不变量', () => {
       assert.match(css, /@scope \(\.wb\)/);
       assert.match(css, /@container workbase \(max-width:1100px\)/);
       assert.match(css, /\.composer-shell/);
+    }],
+    ['快捷输入工具行按钮统一 32px，模型不溢出且两组间距同为 4px', () => {
+      assert.match(css, /:scope \.home-composer \.composer-picker\{[^}]*height:32px/);
+      assert.match(css, /:scope \.home-composer \.composer-trigger\{[^}]*height:32px/);
+      assert.match(css, /:scope \.home-composer \.wb-model-selector>div>button\{[^}]*height:32px[^}]*min-width:0[^}]*max-width:100%/);
+      assert.match(css, /:scope \.home-composer #composer-send\{width:32px;height:32px/);
+      assert.match(css, /:scope \.composer-leading>\.wb-icon\{width:32px!important;height:32px!important/);
+      assert.match(css, /:scope \.home-composer \.wb-model-selector\{[^}]*min-width:0[^}]*max-width:100%/);
+      assert.match(css, /:scope \.composer-shell \.wb-composer-activity:not\(:has\(> :not\(\[data-slot\]\)\)\):not\(:has\(\[data-slot\] > \*\)\)\{display:none\}/);
+      assert.match(css, /\.composer-leading,\.composer-trailing\{[^}]*gap:4px/);
+      assert.match(css, /:scope \.composer-shell \.composer-trailing\{[^}]*gap:4px!important/);
+      assert.match(adapter, /\.wb \.composer-shell \.composer-trailing\{[^}]*gap:4px!important/);
+      assert.match(css, /:scope \.composer-shell \.wb-composer-activity button:not\(\[data-voice-activity\] \*\)\{width:32px;height:32px;padding:0!important\}/);
     }],
     ['宽度断点全部转成容器查询，视口能力查询仍留在 @media', () => {
       assert.doesNotMatch(css, /@media[^{]*\((?:max|min)-width/);

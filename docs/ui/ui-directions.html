@@ -445,15 +445,15 @@ textarea::placeholder{color:var(--muted);opacity:1}
 }
 </style>
 <style>
-/* Harness 0.2.0-rc.2 InputBar：28px 面板、28px 选择器、34px 发送。 */
+/* 快捷输入工具行：选择器、语音与发送按钮统一 32px 高，与添加按钮一致；同组控件间距 4px。 */
 .app .home-main .home-composer{border:0;border-radius:28px;background:var(--surface);padding:8px 8px 6px;box-shadow:0 0 0 1px var(--line),0 4px 18px #00000006}
 .app .home-main .home-composer textarea{height:52px;min-height:52px;max-height:180px;padding:8px 16px 4px;resize:none;line-height:1.7;border:0;border-radius:0;background:transparent;outline:none}
 .app .home-composer textarea::placeholder{color:var(--muted)}
 .app .home-composer .composer-actions{display:flex;justify-content:space-between;flex-wrap:nowrap;border:0;padding:2px 8px 0;margin-top:12px;gap:12px}
-.composer-leading,.composer-trailing{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+.composer-leading,.composer-trailing{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
 .composer-trailing{margin-left:auto}
 @media(min-width:601px){.app .home-composer .composer-actions{flex-wrap:nowrap}.composer-leading{flex:1}.composer-trailing{flex:0 1 auto}}
-.app .home-composer .composer-picker{position:relative;display:flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:8px;color:var(--text);font-size:13px;min-width:0;cursor:pointer}
+.app .home-composer .composer-picker{position:relative;display:flex;align-items:center;gap:6px;height:32px;padding:0 8px;border-radius:8px;color:var(--text);font-size:13px;min-width:0;cursor:pointer}
 .composer-picker:hover{background:var(--hover)}
 .composer-picker:focus-within{outline:none}
 .composer-picker:has(select:disabled){opacity:.5;cursor:not-allowed}
@@ -462,14 +462,13 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .composer-project-picker{max-width:240px;flex:0 1 auto;min-width:0}
 .composer-mode-picker{flex:none}
 .composer-model-picker{max-width:240px}
-/* 快捷模型位复用官方控件；仅限制工具行占用宽度，浮层仍由宿主 portal 定位。 */
+/* 快捷模型位复用官方控件；与同排选择器、发送按钮等高，宽度受父容器约束，浮层仍由宿主 portal 定位。 */
 .app .home-composer .wb-composer-model{display:flex;align-items:center;min-width:0;max-width:240px}
-.app .home-composer .wb-composer-model>div{min-width:0;max-width:100%}
-.app .home-composer .wb-composer-model>div>button{max-width:100%;margin:0}
+.app .home-composer .wb-model-selector{display:flex;min-width:0;max-width:100%;flex:0 1 auto}
 .app .home-composer .wb-model-selector>div{min-width:0;max-width:100%}
-.app .home-composer .wb-model-selector>div>button{max-width:100%;margin:0}
+.app .home-composer .wb-model-selector>div>button{height:32px;min-width:0;max-width:100%;margin:0}
 .app .home-composer .composer-picker select{position:absolute;inset:0;width:100%;height:100%;min-width:0;max-width:none;opacity:0;padding:0;border:0;cursor:inherit}
-.app .home-composer #composer-send{width:34px;height:34px;border-radius:50%;padding:0;margin:0;flex:none;background:#4d6bfe;border-color:#4d6bfe;color:white}
+.app .home-composer #composer-send{width:32px;height:32px;border-radius:50%;padding:0;margin:0;flex:none;background:#4d6bfe;border-color:#4d6bfe;color:white}
 .app .home-composer #composer-send:disabled{background:var(--hover);border-color:transparent;color:var(--muted);opacity:1}
 .composer-error,.composer-notice{margin:8px 16px 6px;font-size:12px}
 @media(max-width:750px){.app .home-composer .composer-actions{gap:8px}.composer-project-picker{max-width:180px}}
@@ -487,7 +486,7 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .app .search-foot{gap:8px;flex-wrap:wrap}
 .app{color-scheme:light}.app.dark{color-scheme:dark}
 .app .home-composer .composer-picker:has(.composer-trigger){padding:0}
-.app .home-composer .composer-trigger{display:flex;gap:6px;border:0;border-radius:8px;background:transparent;padding:0 8px;height:28px;font-size:13px;color:var(--text);min-width:0;max-width:100%;margin:0}
+.app .home-composer .composer-trigger{display:flex;gap:6px;border:0;border-radius:8px;background:transparent;padding:0 8px;height:32px;font-size:13px;color:var(--text);min-width:0;max-width:100%;margin:0}
 .app .home-composer .composer-trigger:hover,.app .home-composer .composer-trigger[aria-expanded=true]{background:var(--hover)}
 .composer-trigger svg{width:14px;height:14px;color:var(--muted)}
 @media(max-width:600px){
@@ -1427,11 +1426,13 @@ body:has(.app[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 .app .composer-shell .composer-body[data-file-drag="true"]{box-shadow:inset 0 0 0 2px var(--accent)}
 .app .composer-shell .composer-actions{display:flex!important;justify-content:space-between!important;padding-top:2px}
 .app .composer-shell .composer-leading{display:flex!important;flex:1 1 auto!important;justify-content:flex-start!important;align-items:center!important;gap:4px!important;min-width:0}
-.app .composer-shell .composer-trailing{display:flex!important;flex:0 0 auto!important;align-items:center!important}
-/* 官方语音活动：保留组件自身按钮与波形规格，只适配工作台工具栏空间。 */
-.app .composer-shell .wb-composer-activity:empty{display:none}
+.app .composer-shell .composer-trailing{display:flex!important;flex:0 0 auto!important;align-items:center!important;gap:4px!important}
+/* 官方语音活动：保留组件自身按钮与波形规格，只适配工作台工具栏空间。
+   插槽边界即使没有组件也会留下空节点，不能只靠 :empty 隐藏，否则空占位会多吃一份 flex 间距。 */
+.app .composer-shell .wb-composer-activity:not(:has(> :not([data-slot]))):not(:has([data-slot] > *)){display:none}
 .app .composer-shell .wb-composer-activity{display:flex;align-items:center;min-width:0}
 .app .composer-shell .wb-composer-activity button{margin-left:0!important}
+.app .composer-shell .wb-composer-activity button:not([data-voice-activity] *){width:32px;height:32px;padding:0!important}
 .app .composer-shell .composer-actions[data-voice-active="true"]>.composer-leading{display:none!important}
 .app .composer-shell .composer-actions[data-voice-active="true"]>.composer-trailing{flex:1 1 auto!important;width:100%;max-width:100%;margin-left:0}
 .app .composer-shell .composer-actions[data-voice-active="true"] .wb-composer-model{display:none!important}
@@ -2119,7 +2120,7 @@ function projectCard(p){
  const f=projectFields.grid,data=projectSummaryData(p),{latest}=data,state=projectState(p);
  const metrics=[...(f.recent?[['近期活跃',data.recent,'recent']]:[]),...(f.pending?[['待办',data.pending,'pending']]:[]),...(f.archived?[['归档',data.archived,'archived']]:[])];
  const meta=[f.path?button(`<span class="directory-name">${icon('path-dots')}<span class="directory-label">${esc(folderName(p.path))}</span></span>`,'copy-project-path','path path-copy',`data-field="path" data-id="${p.id}" aria-label="点击复制${esc(p.name)}的完整路径" title="${esc(p.path)}"`):'',f.activity?`<span class="activity" data-field="activity" title="项目最近活动：${esc(p.activity||'暂无')}">最近活动：${esc(p.activity||'暂无')}</span>`:''].join('');
- return `<article class="project project-summary" data-project="${p.id}" data-action="open-project" data-id="${p.id}"><div class="project-summary-head"><span class="project-icon state-${state.tone}" aria-hidden="true" title="${esc(state.label)}">${projectStateIcon(state)}</span><div class="project-summary-title">${button(esc(p.name),'open-project','project-open',`data-id="${p.id}" aria-label="${esc(p.name+'，'+state.label+'，目录 '+p.path)}" title="${esc(p.name+' · '+p.path+' · '+state.label)}"`)}${entityMarks(p)}${f.status?status(p):''}</div>${button(icon('more'),'project-menu','more',`data-id="${p.id}" aria-label="${esc(p.name)}的更多操作"`)}${meta?`<div class="project-summary-meta">${meta}</div>`:''}</div>${metrics.length?`<div class="project-summary-metrics" data-columns="${metrics.length}">${metrics.map(([label,value,key])=>`<div class="project-summary-metric ${key==='pending'&&value?'has-pending':''}" data-field="${key}" title="${key==='recent'?'最近7天更新的未归档会话':key==='pending'?'未完成待办':'已归档会话'}"><strong>${value}</strong><small>${label}</small></div>`).join('')}</div>`:''}<div class="project-summary-footer">${f.latest?`<div class="project-summary-latest" data-field="latest">${latest?button(`<span>${esc(latest.title)}</span>`,'project-card-session','',`data-id="${latest.id}" data-project-id="${p.id}" aria-label="打开${esc(p.name)}的最近会话：${esc(latest.title)}" title="${esc(latest.title)}${latest.archived?' · 已归档':''}"`):'<span class="no-session">暂无会话</span>'}</div>`:''}${button(`${icon('message-square-plus')}<span>新对话</span>`,'new-project-chat','project-quick-new',`data-id="${p.id}" data-project-id="${p.id}"${state.tone==='error'||state.tone==='archived'?' disabled':''} aria-label="在${esc(p.name)}中新建对话" title="${esc('在「'+p.name+'」中新建对话')}"`)}</div></article>`;
+ return `<article class="project project-summary" data-project="${p.id}" data-action="open-project" data-id="${p.id}"><div class="project-summary-head"><span class="project-icon state-${state.tone}" aria-hidden="true" title="${esc(state.label)}">${projectStateIcon(state)}</span><div class="project-summary-title">${button(esc(p.name),'open-project','project-open',`data-id="${p.id}" aria-label="${esc(p.name+'，'+state.label+'，目录 '+p.path)}" title="${esc(p.name+' · '+p.path+' · '+state.label)}"`)}${entityMarks(p)}${f.status?status(p):''}</div>${button(icon('more'),'project-menu','more',`data-id="${p.id}" aria-label="${esc(p.name)}的更多操作"`)}${meta?`<div class="project-summary-meta">${meta}</div>`:''}</div>${metrics.length?`<div class="project-summary-metrics" data-columns="${metrics.length}">${metrics.map(([label,value,key])=>`<div class="project-summary-metric ${key==='pending'&&value?'has-pending':''}" data-field="${key}" title="${key==='recent'?'最近7天更新的未归档会话':key==='pending'?'未完成待办':'已归档会话'}"><strong>${value}</strong><small>${label}</small></div>`).join('')}</div>`:''}<div class="project-summary-footer">${f.latest?`<div class="project-summary-latest" data-field="latest">${latest?button(`<span>${esc(latest.title)}</span>`,'project-card-session','',`data-id="${latest.id}" data-project-id="${p.id}" aria-label="打开${esc(p.name)}的最近会话：${esc(latest.title)}" title="${esc(latest.title)}${latest.archived?' · 已归档':''}"`):'<span class="no-session">暂无会话</span>'}</div>`:''}${button(`${icon('message-square-plus')}<span>新会话</span>`,'new-project-chat','project-quick-new',`data-id="${p.id}" data-project-id="${p.id}"${state.tone==='error'||state.tone==='archived'?' disabled':''} aria-label="在${esc(p.name)}中新建会话" title="${esc('在「'+p.name+'」中新建会话')}"`)}</div></article>`;
 }
 function eligibleProjects(){return projects.filter(p=>!p.archived&&!p.merged&&!p.removed&&!(scene==='path'&&p.id==='p1'))}
 const composerModes=[{id:'standard',name:'标准模式'},{id:'ptc',name:'PTC 模式'},{id:'minimal',name:'极简模式'},{id:'creator',name:'创造模式'}];
@@ -7185,7 +7186,7 @@ function workspaceSettings(){
  <div class="settings-subtabs" role="tablist" aria-label="其他组件分类"><button type="button" id="settings-tools-tab-general" data-tools-subtab="general" role="tab" aria-selected="true" aria-controls="settings-tools-panel-general">通用组件</button><button type="button" id="settings-tools-tab-speech" data-tools-subtab="speech" role="tab" aria-selected="false" tabindex="-1" aria-controls="settings-tools-panel-speech" ${homepage.speechComponentEnabled?'':'hidden'}>语音朗读</button></div>
  <div class="settings-subpanel" id="settings-tools-panel-general" data-tools-subpanel="general" role="tabpanel" aria-labelledby="settings-tools-tab-general">
  ${row('plugin-update-visible','插件更新','在插件页提供已安装插件的一键更新。',homepage.pluginUpdateVisible)}<div class="setting-dependent" id="plugin-update-options">${row('plugin-auto-update','开启自动更新','启动时后台更新插件，保存后下次启动生效。',homepage.pluginAutoUpdate)}</div>${row('terminal-settings-visible','终端扩展','配置终端字体、字号、配色和 Shell，关闭后保留设置。',homepage.terminalSettingsVisible)}
- ${row('speech-component-enabled','语音朗读','保存后启用会话语音朗读；关闭时停止播放，保留配置与密钥。',homepage.speechComponentEnabled)}</div>
+ ${row('speech-component-enabled','语音朗读','与官方语音朗读插件共用同一开关，切换立即生效；关闭时停止播放，保留配置与密钥。',homepage.speechComponentEnabled)}</div>
  <div class="settings-subpanel" id="settings-tools-panel-speech" data-tools-subpanel="speech" role="tabpanel" aria-labelledby="settings-tools-tab-speech" hidden>${speech}</div>`;
  const backupTabs=[['backup','数据备份'],['restore','数据恢复'],['status','执行状态']];
  const backup=`<h3>备份恢复</h3><p class="dialog-description">管理数据备份、恢复与执行状态。</p>
