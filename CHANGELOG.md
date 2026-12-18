@@ -1,3 +1,31 @@
+# [1.6.0](https://github.com/zhileyo/dsh-workbase/compare/v1.5.1...v1.6.0) (2026-12-18)
+
+
+### 新功能
+
+* 1.6.0 会话页新增项目待办侧栏与通用配置 ([80cfb67](https://github.com/zhileyo/dsh-workbase/commit/80cfb675bdd63c0c93ab604348738d0881a5d5c6))
+* 1.6.0 项目宫格新增新对话快捷入口 ([c1745e3](https://github.com/zhileyo/dsh-workbase/commit/c1745e358c78b8f5fbce340f2b4dbf28129ae791))
+
+
+### 问题修复
+
+* 1.6.0 修复会话永久删除误报参数不合法与未落盘失败提示 ([556e70e](https://github.com/zhileyo/dsh-workbase/commit/556e70e282ac1302cfabed6e19bc43d27daba768))
+
+
+### 代码重构
+
+* 1.6.0 拆分并整理 UI 交互测试 ([635280f](https://github.com/zhileyo/dsh-workbase/commit/635280fa75a4cb5098b2201c4d7c6c0b2caf4f19))
+
+
+### CI/CD
+
+* 1.6.0 发布类型改用全局规范并支持 CI/CD 与破坏性升级 ([2fd604b](https://github.com/zhileyo/dsh-workbase/commit/2fd604b46e882a3906c2df4ecc0351e85d4376df))
+
+
+### 文档
+
+* 1.6.0 同步需求、UI 规范与开发日志 ([3c668d4](https://github.com/zhileyo/dsh-workbase/commit/3c668d43b42d33291bfe71a589eb4cb1ecbb34b6))
+
 ## [1.5.1](https://github.com/zhileyo/dsh-workbase/compare/v1.5.0...v1.5.1) (2026-12-17)
 
 
