@@ -75,6 +75,9 @@ interface BundleRowPort {
 }
 interface BundlePort {
   name: string; installed?: boolean; enabled?: boolean; version?: string;
+  availability?: 'installation' | 'profile' | 'missing';
+  readOnlyReason?: string;
+  error?: { code?: string; diagnostic?: string };
   installTarget?: { spec: string; version: string };
   meta?: { title?: McpLocalizedText; description?: McpLocalizedText };
   description?: string;
@@ -627,6 +630,15 @@ export class McpManager {
         const state: McpOfficialConnectorView['state'] = bundle?.installed !== true ? 'missing' : bundle.enabled ? 'enabled' : 'installed';
         const view: McpOfficialConnectorView = { id: item.id, packageName: item.packageName, state };
         if (bundle?.version !== undefined) view.version = bundle.version;
+        const rows = bundle?.rows ?? [];
+        const error = bundle?.error;
+        let issue: McpOfficialConnectorView['issue'];
+        if (error?.code === 'incompatible-version') issue = 'incompatible-version';
+        else if (error?.code === 'unsupported-platform') issue = 'unsupported-platform';
+        else if (bundle?.installed && bundle.availability === 'missing') issue = 'missing-files';
+        else if (error) issue = bundle?.enabled && rows.every(row => row.entryId === undefined) ? 'not-running' : 'load-error';
+        else if (bundle?.readOnlyReason) issue = 'read-only';
+        if (issue !== undefined) view.issue = issue;
         const meta = mcpOfficialConnectorMeta[item.id];
         view.title = bundle?.meta?.title ?? meta.title;
         const description = bundle?.meta?.description ?? bundle?.description ?? meta.description;

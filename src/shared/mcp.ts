@@ -165,10 +165,14 @@ export interface McpOfficialConnectorDetailView {
   /** 未安装连接器从 npm CDN 读取时，文档内相对图片的内联数据地址。 */
   images?: Record<string, string>;
 }
+export type McpOfficialConnectorIssue =
+  | 'incompatible-version' | 'unsupported-platform' | 'missing-files' | 'load-error' | 'not-running' | 'read-only';
 export interface McpOfficialConnectorView {
   id: McpOfficialConnectorId; packageName: string;
   state: 'missing' | 'installed' | 'enabled';
   version?: string; installSpec?: string;
+  /** 官方宿主报告的异常状态；正常时为空。 */
+  issue?: McpOfficialConnectorIssue;
   /** 官方 bundle 的本地化标题与说明，用于工作台自身的连接详情。 */
   title?: McpLocalizedText; description?: McpLocalizedText;
   /** 官方详情页列出的 bundle 内插件行。 */

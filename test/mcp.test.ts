@@ -75,6 +75,27 @@ test('快照把官方自定义行映射成旧面板连接，继承行与仅管�
   assert.equal(snapshot.defaults.timeoutSeconds, 30);
 });
 
+test('官方连接器快照映射异常状态，正常组合包不附带状态', async () => {
+  const plugins: NonNullable<McpServices['plugins']> = {
+    listBundles: async () => [
+      { name: '@deepseek-ai/dsh-feishu', installed: true, enabled: false, availability: 'profile', error: { code: 'incompatible-version' } },
+      { name: '@deepseek-ai/dsh-wecom', installed: true, enabled: false, availability: 'profile', error: { code: 'unsupported-platform' } },
+      { name: '@deepseek-ai/dsh-dingtalk', installed: true, enabled: false, availability: 'missing' },
+      { name: '@deepseek-ai/dsh-tencent-meeting', installed: true, enabled: true, availability: 'profile', error: { code: 'operation-error' } },
+      { name: '@deepseek-ai/dsh-notion', installed: true, enabled: false, availability: 'profile', error: { code: 'operation-error' } },
+      { name: '@deepseek-ai/dsh-tencent-docs', installed: true, enabled: false, availability: 'profile', readOnlyReason: 'unaddressable' },
+      { name: '@deepseek-ai/dsh-linear', installed: true, enabled: true, availability: 'profile' },
+    ],
+    installBundle: async () => ({ application: 'applied' }),
+    setBundleEnabled: async () => ({ application: 'applied' }),
+  };
+  const snapshot = await new McpManager({ services: { plugins } }).snapshot();
+  assert.deepEqual(Object.fromEntries(snapshot.officialConnectors.map(item => [item.id, item.issue])), {
+    feishu: 'incompatible-version', wecom: 'unsupported-platform', dingtalk: 'missing-files',
+    'tencent-meeting': 'not-running', notion: 'load-error', 'tencent-docs': 'read-only', linear: undefined,
+  });
+});
+
 test('已启用的官方连接器不把同名托管服务器重复列为只读外来连接', async () => {
   const { port } = connectors([
     { id: 'notion-row', name: 'notion', state: 'on', inherited: true },

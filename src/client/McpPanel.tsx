@@ -70,6 +70,46 @@ function accountPhaseLabel(phase: McpOfficialConnectorAccountView['phase']): str
   return phase === 'connected' ? t('已连接') : phase === 'connecting' ? t('连接中')
     : phase === 'checking' ? t('检查中') : phase === 'disconnected' ? t('未连接') : t('不可用');
 }
+type CardStatus = { label: string; tone: '' | 'ok' | 'error'; icon: 'check-circle' | 'alert' | 'clock' | 'plug'; title?: string };
+function cardStatus(label: string, tone: CardStatus['tone'], icon: CardStatus['icon'], title?: string): CardStatus {
+  return { label, tone, icon, ...(title ? { title } : {}) };
+}
+function officialIssueStatus(issue: NonNullable<McpOfficialConnectorView['issue']>): CardStatus {
+  switch (issue) {
+    case 'incompatible-version': return cardStatus(t('版本不兼容'), 'error', 'alert');
+    case 'unsupported-platform': return cardStatus(t('平台不支持'), 'error', 'alert');
+    case 'missing-files': return cardStatus(t('文件缺失'), 'error', 'alert');
+    case 'not-running': return cardStatus(t('未运行'), 'error', 'alert');
+    case 'read-only': return cardStatus(t('无法管理'), 'error', 'alert');
+    default: return cardStatus(t('加载失败'), 'error', 'alert');
+  }
+}
+function officialCardStatus(record: McpOfficialConnectorView): CardStatus | undefined {
+  if (record.issue) return officialIssueStatus(record.issue);
+  const account = record.account;
+  if (!account) return undefined;
+  if (account.failure) return cardStatus(t('授权失败'), 'error', 'alert', localizedText(account.failure.text));
+  const label = localizedText(account.status);
+  if (account.phase === 'connected') return cardStatus(label || accountPhaseLabel(account.phase), 'ok', 'check-circle');
+  if (account.phase === 'checking' || account.phase === 'connecting') return cardStatus(label || accountPhaseLabel(account.phase), '', 'clock');
+  if (account.phase === 'disconnected') return cardStatus(label || accountPhaseLabel(account.phase), '', 'plug');
+  return cardStatus(label || accountPhaseLabel(account.phase), 'error', 'alert');
+}
+/** 自定义连接器只显示实际连接状态与异常，不展示停用生命周期。 */
+function customCardStatus(record: McpConnectionView): CardStatus | undefined {
+  switch (record.state) {
+    case 'connected': return cardStatus(t(mcpStateLabels.connected), 'ok', 'check-circle');
+    case 'connecting': return cardStatus(t(mcpStateLabels.connecting), '', 'clock');
+    case 'auth': return cardStatus(t(mcpStateLabels.auth), 'error', 'alert');
+    case 'error': return cardStatus(t(mcpStateLabels.error), 'error', 'alert');
+    case 'unavailable': return cardStatus(t(mcpStateLabels.unavailable), 'error', 'alert');
+    case 'unknown': return cardStatus(t(mcpStateLabels.unknown), '', 'clock');
+    default: return undefined;
+  }
+}
+function CardStatusTag({ status }: { status: CardStatus }) {
+  return <span className="integration-state" data-state={status.tone || undefined} title={status.title}><Icon name={status.icon}/>{status.label}</span>;
+}
 function openAuthorizationPage(url: string): void {
   try {
     const parsed = new URL(url);
@@ -511,12 +551,14 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
             }}>
               {tab === 'connections' && (!activeGroup || activeGroup === 'global') && snapshot?.officialConnectors?.map(record => {
                 const name = officialTitle(record);
+                const status = officialCardStatus(record);
                 return <article className="integration-record" key={`official:${record.packageName}`} data-i-row={`official:${record.packageName}`}>
                   <span className="integration-record-icon"><Icon name="plug"/></span><div className="integration-record-copy">
                   <div className="integration-record-title">
                     <button type="button" title={name} onClick={() => openOfficial(record.packageName)}>{name}</button>
+                    {status && <CardStatusTag status={status}/>}
                   </div>
-                    <p title={record.packageName}>{t('官方连接器')}{record.version ? ` · ${record.version}` : ''}</p>
+                    <p title={record.packageName}>{t('官方连接器')}</p>
                   </div><div className="integration-record-actions">
                     {record.state === 'missing'
                       ? <button type="button" className="primary" disabled={busy} onClick={() => {
@@ -535,15 +577,18 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
                         }); }}/>}
                   </div></article>;
               })}
-              {tab === 'connections' && filtered.map(record => <article className="integration-record" key={record.id} data-i-row={record.id}>
+              {tab === 'connections' && filtered.map(record => {
+                const status = customCardStatus(record);
+                return <article className="integration-record" key={record.id} data-i-row={record.id}>
                 <span className="integration-record-icon"><Icon name="plug"/></span><div className="integration-record-copy">
                   <div className="integration-record-title"><button type="button" title={record.name} onClick={() => show(record)}>{record.name}</button>
+                    {status && <CardStatusTag status={status}/>}
                     {record.issue && <span className="integration-card-warning" role="img" title={errorText(record.issue)} aria-label={errorText(record.issue)}><Icon name="alert"/></span>}</div>
                   <p title={record.description || '连接器'}>{record.description || '连接器'}</p>
                 </div><div className="integration-record-actions">
                   <Toggle label={`${record.enabled ? '停用' : '启用'} ${record.name}`} checked={record.enabled} disabled={busy}
-                    onChange={() => { void act('toggle', { id: record.id, enabled: !record.enabled }); }}/></div>
-              </article>)}
+                    onChange={() => { void act('toggle', { id: record.id, enabled: !record.enabled }); }} /></div>
+              </article>; })}
               {tab === 'connections' && snapshot?.foreign.map(record => <div className="integration-record" key={`foreign:${record.name}`}>
                 <span className="integration-record-icon"><Icon name="plug"/></span><div className="integration-record-copy">
                   <div className="integration-record-title"><strong>{record.name}</strong></div><p>{t(record.source)} · 只读，未接管</p></div>

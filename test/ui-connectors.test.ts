@@ -214,6 +214,31 @@ test('官方连接器详情读取官方详情文档并显示账号与组件', as
   assert.ok(tree.some(n => n.type === 'button' && [].concat(n.props.children).join('').includes('连接飞书')));
 });
 
+test('连接器卡片不显示版本号，只显示异常状态与账号连接状态', async () => {
+  const row = { id: 'm', name: 'AKShare', transport: 'http', url: 'https://example.org/mcp', state: 'connected', enabled: true,
+    description: '', timeoutSeconds: 30, autoReconnect: true, args: [], env: {}, headers: {}, tools: [], credentialRefs: [],
+    scope: 'global', projectIds: [] };
+  const snapshot = { connections: [row], sources: [], foreign: [], capabilities: {}, defaults: {},
+    officialConnectors: [
+      { id: 'feishu', packageName: '@deepseek-ai/dsh-feishu', state: 'installed', version: '0.3.0-rc.2', title: '飞书', issue: 'incompatible-version' },
+      { id: 'wecom', packageName: '@deepseek-ai/dsh-wecom', state: 'enabled', version: '0.3.0-rc.2', title: '企业微信',
+        account: { phase: 'connected', activation: { title: '连接企业微信', body: '', connect: '连接' } } },
+      { id: 'notion', packageName: '@deepseek-ai/dsh-notion', state: 'installed', version: '0.3.0-rc.2', title: 'Notion' },
+    ] };
+  const api = { call: async () => snapshot };
+  const h = await harness('src/client/McpPanel.tsx', 'McpPanel', { api, projects: [], embedded: true, onClose() {} },
+    { setInterval() { return 1; }, clearInterval() {}, effects: true });
+  h.seedPanelSnapshot(3, api, 'mcp', snapshot);
+  const tree = h.render();
+  assert.ok(!tree.some(n => typeof n.props?.children === 'string' && n.props.children.includes('0.3.0-rc.2')));
+  const statuses = tree.filter(n => n.type?.name === 'CardStatusTag').map(n => n.props.status);
+  assert.deepEqual(statuses.map((status: any) => ({ label: status.label, tone: status.tone })), [
+    { label: '版本不兼容', tone: 'error' },
+    { label: '已连接', tone: 'ok' },
+    { label: '已连接', tone: 'ok' },
+  ]);
+});
+
 test('未安装官方连接器详情显示内联图片且不报读取失败', async () => {
   let detailImage = '';
   const snapshot = { connections: [], sources: [], foreign: [], capabilities: {}, defaults: {},
