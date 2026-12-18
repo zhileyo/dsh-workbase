@@ -52,44 +52,46 @@ test('其他组件默认显示通用组件，语音二级菜单仅在组件开�
   assert.match(html(false), /id="wb-settings-tools-tab-speech"[^>]*hidden=""/);
   assert.doesNotMatch(html(true), /id="wb-settings-tools-tab-speech"[^>]*hidden=""/);
   const general = html(false).split('id="wb-settings-tools-panel-general"')[1]!.split('id="wb-settings-tools-panel-speech"')[0]!;
-  assert.match(general, /插件更新/);
-  assert.match(general, /终端扩展/);
-  assert.match(general, /aria-label="语音朗读"/);
+  for (const text of ['插件更新', '终端扩展', 'aria-label="语音朗读"', '当前宿主不支持该样式，无法启用。'])
+    assert.ok(general.includes(text), text);
   // 宿主设置弹窗开关排在终端扩展之后、语音朗读之前。
   assert.match(general, /终端扩展[\s\S]*aria-label="统一设置弹窗样式"[\s\S]*aria-label="语音朗读"/);
-  assert.match(general, /当前宿主不支持该样式，无法启用。/);
-  assert.match(source, /开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。/);
+  assert.ok(source.includes('开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。'));
 });
 
 test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内', () => {
   const css = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8');
   const block = css.slice(css.indexOf('@supports selector(:has(*))'));
   // 宿主设置经 document portal 挂载：body > div[data-document-portal]（display:contents）> overlay > [data-shortcut-modal="settings"]。
-  assert.ok(block.includes('html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])'));
+  const required = [
+    'html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])',
+    '[data-shortcut-modal="settings"]>nav button[aria-current="true"]',
+    '[data-shortcut-modal="settings"]>div:first-child{grid-area:1/1/2/2;',
+    '[data-shortcut-modal="settings"]>nav{grid-area:2/1/3/2;',
+    '[data-shortcut-modal="settings"]>:last-child{grid-area:2/2/3/3;padding:24px 28px;',
+    // 宿主与第三方设置页的内容根节点常带 720–760px 的居中窄列，抽屉里要一起铺开。
+    '>:last-child>*{max-width:none!important;margin-inline:0}',
+    '>:last-child>div>*{max-width:none!important;margin-inline:0}',
+    '>:last-child [data-slot] [data-plugin]>*{max-width:none!important;margin-inline:0}',
+    '>:last-child [data-slot]>*{max-width:none!important;margin-inline:0}',
+    // 下拉与输入框统一宽度，模型卡片展开表单固定两栏，插件列表按宽度自动铺。
+    '>:last-child button[aria-haspopup="menu"]{box-sizing:border-box;width:240px;min-width:240px',
+    'input[type="text"]',
+    'width:240px;min-width:240px',
+    'grid-template-columns:repeat(2,minmax(0,1fr))',
+    'grid-template-columns:repeat(auto-fill,minmax(320px,1fr))',
+    'ul:has([data-slot="settings.models.provider-card"])',
+    'ul:has([data-plugin-entry])',
+    // 模型卡片内的输入框不受 240px 限制；下拉菜单至少与触发按钮同宽。
+    'ul:has([data-slot="settings.models.provider-card"]) input[type]{box-sizing:border-box;width:100%',
+    '[role="menu"]{min-width:anchor-size(width)}',
+  ];
+  for (const fragment of required) assert.ok(block.includes(fragment), fragment);
   assert.ok(!block.includes('body>div:has(>[data-shortcut-modal="settings"])'));
-  assert.ok(block.includes('[data-shortcut-modal="settings"]>nav button[aria-current="true"]'));
   // 宿主 CSS Modules 类名会被构建改写，锚点只能用语义属性与结构选择器。
   assert.doesNotMatch(block, /\.(navTitle|navCell|options|panel)\b/);
   // 宿主的 grid-template-areas 名同样被模块化改写（AnXs9G_title），所以只能按行列线定位四个子节点。
   assert.doesNotMatch(block, /grid-template-areas:\s*"/);
-  assert.ok(block.includes('[data-shortcut-modal="settings"]>div:first-child{grid-area:1/1/2/2;'));
-  assert.ok(block.includes('[data-shortcut-modal="settings"]>nav{grid-area:2/1/3/2;'));
-  assert.ok(block.includes('[data-shortcut-modal="settings"]>:last-child{grid-area:2/2/3/3;padding:24px 28px;'));
-  // 宿主与第三方设置页的内容根节点常带 720–760px 的居中窄列，抽屉里要一起铺开。
-  assert.ok(block.includes('>:last-child>*{max-width:none!important;margin-inline:0}'));
-  assert.ok(block.includes('>:last-child>div>*{max-width:none!important;margin-inline:0}'));
-  assert.ok(block.includes('>:last-child [data-slot] [data-plugin]>*{max-width:none!important;margin-inline:0}'));
-  assert.ok(block.includes('>:last-child [data-slot]>*{max-width:none!important;margin-inline:0}'));
-  // 下拉与输入框统一宽度，模型卡片展开表单固定两栏，插件列表按宽度自动铺。
-  assert.ok(block.includes('>:last-child button[aria-haspopup="menu"]{box-sizing:border-box;width:240px;min-width:240px'));
-  assert.ok(block.includes('input[type="text"]') && block.includes('width:240px;min-width:240px'));
-  assert.ok(block.includes('grid-template-columns:repeat(2,minmax(0,1fr))'));
-  assert.ok(block.includes('grid-template-columns:repeat(auto-fill,minmax(320px,1fr))'));
-  assert.ok(block.includes('ul:has([data-slot="settings.models.provider-card"])'));
-  assert.ok(block.includes('ul:has([data-plugin-entry])'));
-  // 模型卡片内的输入框不受 240px 限制；下拉菜单至少与触发按钮同宽。
-  assert.ok(block.includes('ul:has([data-slot="settings.models.provider-card"]) input[type]{box-sizing:border-box;width:100%'));
-  assert.ok(block.includes('[role="menu"]{min-width:anchor-size(width)}'));
 });
 
 test('更新期间显隐开关禁用，自动更新为子设置且其他配置可继续编辑', () => {
@@ -105,18 +107,33 @@ test('更新期间显隐开关禁用，自动更新为子设置且其他配置�
   assert.match(html(true), /aria-label="开启自动更新"/);
 });
 
+test('通用配置提供会话页待办按钮与常驻子设置', () => {
+  const snapshot: Snapshot = { preferences: initialState().preferences, revision: 0, syncedAt: 0, projects: [], conflicts: [], sessionMarks: {} };
+  const html = (visible: boolean, persistent: boolean) => renderToStaticMarkup(createElement(Settings, {
+    snapshot: { ...snapshot, preferences: { ...snapshot.preferences, sessionTodoVisible: visible, sessionTodoPersistent: persistent } },
+    busy: false, preview: () => {}, save: async () => true, onClose: () => {}, pickDirectory: async () => null,
+  }));
+  const general = html(true, false).split('id="wb-settings-panel-general"')[1]!.split('id="wb-settings-panel-backup"')[0]!;
+  assert.match(general, /aria-label="会话页待办按钮"[^>]*checked=""/);
+  assert.match(general, /待办栏常驻显示/);
+  assert.match(general, /class="setting-dependent"[^>]*><label[^>]*>.*?待办栏常驻显示/);
+  assert.doesNotMatch(general, /aria-label="待办栏常驻显示"[^>]*checked=""/);
+  assert.match(general, /aria-label="会话页待办按钮"[^>]*>[\s\S]*?aria-label="待办栏常驻显示"/);
+  const enabled = html(true, true).split('id="wb-settings-panel-general"')[1]!.split('id="wb-settings-panel-backup"')[0]!;
+  assert.match(enabled, /aria-label="待办栏常驻显示"[^>]*checked=""/);
+  const hidden = html(false, true).split('id="wb-settings-panel-general"')[1]!.split('id="wb-settings-panel-backup"')[0]!;
+  assert.match(hidden, /class="setting-dependent"[^>]*hidden=""/);
+  assert.doesNotMatch(hidden, /aria-label="会话页待办按钮"[^>]*checked=""/);
+});
+
 test('设置包含可访问分类及外观布局、项目、私人订制子分类', () => {
   const html = render();
   for (const label of ['通用配置', '外观布局', '项目配置', '私人订制', '通用组件', '语音朗读', '伙伴档案', '用户档案', '行为准则', '记忆进化', '备份恢复', '其他组件', '主题配色', '首页模块', '统计卡片', '全局设置', '初始化设置', '项目规则', '数据备份', '数据恢复', '执行状态']) {
     assert.ok(html.includes(`>${label}</button>`), label);
   }
   assert.doesNotMatch(html, />全局配置<\/button>|>项目初始化<\/button>/);
-  assert.ok(html.includes('添加规则'));
-  assert.ok(html.includes('插件更新'));
-  assert.ok(html.includes('显示快捷会话'));
-  assert.ok(html.includes('显示数据统计'));
-  assert.ok(html.includes('显示运行统计'));
-  assert.ok(html.includes('允许 Agent 管理待办'));
+  for (const text of ['添加规则', '插件更新', '显示快捷会话', '显示数据统计', '显示运行统计', '允许 Agent 管理待办'])
+    assert.ok(html.includes(text), text);
   assert.ok(!html.includes('允许 Agent 修改待办状态'));
   assert.ok(html.indexOf('theme-mode-note') < html.indexOf('theme-choices'));
 });

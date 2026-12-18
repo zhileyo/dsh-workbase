@@ -7,6 +7,7 @@ import { initialState, stateSchema } from '../src/shared/model.js';
 import { WorkbaseService } from '../src/server/service.js';
 import { dispatch } from '../src/server/rpc.js';
 import { MIGRATION_UNDO_ACTIVE, MIGRATION_UNDO_MS, migrationRecordSchema } from '../src/shared/migration.js';
+import { canSymlink, symlinkSkip } from './capabilities.js';
 
 async function fixture(t: { after(fn: () => Promise<void>): void }) {
   const root = await mkdtemp(join(tmpdir(), 'dsh-migration-'));
@@ -52,9 +53,11 @@ test('预览识别已有目标、归档及符号链接同目录，源项目运�
   assert.equal(preview.kind, 'merge'); assert.equal(preview.target.projectId, 'p2');
   assert.equal(preview.blockers.includes('源项目有运行中的会话，停止后再迁移'), true, '运行中的会话搬不动，整单迁移会回滚');
   assert.ok(preview.blockers.includes('目标项目已归档'));
-  const alias = join(f.root, 'alias'); await symlink(f.source, alias);
-  preview = await f.service.previewMigration({ projectId: 'p1', directory: alias }, new AbortController().signal);
-  assert.ok(preview.blockers.includes('目标目录与原目录相同'));
+  if (canSymlink) {
+    const alias = join(f.root, 'alias'); await symlink(f.source, alias);
+    preview = await f.service.previewMigration({ projectId: 'p1', directory: alias }, new AbortController().signal);
+    assert.ok(preview.blockers.includes('目标目录与原目录相同'));
+  }
 });
 
 test('迁移 RPC 拒绝非所有者、取消和无效目录，旧状态无记录', async t => {
@@ -159,7 +162,7 @@ test('源目录已丢失但绑定有效时仍预览保留内容，不把缺失�
   assert.ok(invalid.blockers.includes('源项目目录不可用或关联失效'));
 });
 
-test('迁移预览按真实路径核对绑定，保留真实宿主不可用阻断并去重结果数量', async t => {
+test('迁移预览按真实路径核对绑定，保留真实宿主不可用阻断并去重结果数量', { skip: symlinkSkip }, async t => {
   const f = await fixture(t), signal = new AbortController().signal;
   const alias = join(f.root, 'source-alias'); await symlink(f.source, alias);
   f.state().bindings.push({ ...f.state().bindings[0]!, projectId: 'p2', workspaceId: 'w2', path: f.target });

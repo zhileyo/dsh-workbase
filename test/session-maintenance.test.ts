@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { canSymlink } from './capabilities.js';
 import assert from 'node:assert/strict';
 import type { Context } from '@deepseek-ai/cordis';
 import { mkdtemp, mkdir, writeFile, readFile, rm, access, symlink } from 'node:fs/promises';
@@ -245,11 +246,13 @@ test('活会话刷盘失败不能detach或删除，目录链接不能递归删�
     assert.ok(f.live.has('fork'));
     await access(f.locations.get('fork')!);
     f.live.clear();
-    const target = path.dirname(f.locations.get('child')!), outside = path.join(f.root, 'outside');
-    await mkdir(outside); await writeFile(path.join(outside, 'keep'), '保留');
-    await rm(target, { recursive: true }); await symlink(outside, target);
-    await assert.rejects(f.maintenance.deleteSession('parent'), /符号链接/);
-    assert.equal(await readFile(path.join(outside, 'keep'), 'utf8'), '保留');
+    if (canSymlink) {
+      const target = path.dirname(f.locations.get('child')!), outside = path.join(f.root, 'outside');
+      await mkdir(outside); await writeFile(path.join(outside, 'keep'), '保留');
+      await rm(target, { recursive: true }); await symlink(outside, target);
+      await assert.rejects(f.maintenance.deleteSession('parent'), /符号链接/);
+      assert.equal(await readFile(path.join(outside, 'keep'), 'utf8'), '保留');
+    }
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 test('仅官方专属JSONL目录可清理，拒绝外部路径和未知后端', () => {

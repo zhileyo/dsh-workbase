@@ -12,6 +12,7 @@ import { RestoreManager } from '../src/server/restore.js';
 import { initialState, stateSchema, todoSchema } from '../src/shared/model.js';
 import { WorkbaseService } from '../src/server/service.js';
 import { dispatch } from '../src/server/rpc.js';
+import { symlinkSkip } from './capabilities.js';
 import { saveRuleFiles } from '../src/server/project-rules.js';
 import { defaultProjectRules } from '../src/shared/project-rules.js';
 
@@ -170,7 +171,7 @@ test('恢复预览通过真实RPC传给管理器，默认与指定密钥均可�
       new AbortController().signal)).ok, true);
   }
 });
-test('最近备份与回滚列表排除链接，取消预览销毁确认令牌', async t => {
+test('最近备份与回滚列表排除链接，取消预览销毁确认令牌', { skip: symlinkSkip }, async t => {
   const f = await fixture(t);
   await symlink(f.archive, path.join(f.out, 'link.tar.age'));
   assert.equal((await f.manager.catalog()).length, 1);

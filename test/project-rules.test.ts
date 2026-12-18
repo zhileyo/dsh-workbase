@@ -9,6 +9,7 @@ import { initialState } from '../src/shared/model.js';
 import { WorkbaseService } from '../src/server/service.js';
 import { commandSchema } from '../src/shared/commands.js';
 import { dispatch } from '../src/server/rpc.js';
+import { canSymlink } from './capabilities.js';
 
 test('规则独立保存不改变其他偏好，拒绝旧版本及非所有者，存储失败回滚', async () => {
   let state = initialState(), writes = 0, rollbacks = 0, fail = false;
@@ -73,10 +74,12 @@ test('所有目标预检，外部区块改动与符号链接阻断；回滚不�
     const rules = defaultProjectRules(); rules.global = { enabled: true, content: '旧规则' };
     rules.projects = [{ id: 'r1', name: '规范', enabled: true, projectIds: ['a'], content: '正文' }];
     await writeFile(path.join(root, 'external'), '外部');
-    await symlink(path.join(root, 'external'), path.join(a, 'AGENTS.md'));
-    await assert.rejects(saveRuleFiles(root, defaultProjectRules(), rules, [{ projectId: 'a', path: a }]), /符号链接/);
-    await assert.rejects(readFile(path.join(root, 'AGENTS.md')), { code: 'ENOENT' });
-    await rm(path.join(a, 'AGENTS.md'));
+    if (canSymlink) {
+      await symlink(path.join(root, 'external'), path.join(a, 'AGENTS.md'));
+      await assert.rejects(saveRuleFiles(root, defaultProjectRules(), rules, [{ projectId: 'a', path: a }]), /符号链接/);
+      await assert.rejects(readFile(path.join(root, 'AGENTS.md')), { code: 'ENOENT' });
+      await rm(path.join(a, 'AGENTS.md'));
+    }
     const receipt = await saveRuleFiles(root, defaultProjectRules(), rules, [{ projectId: 'a', path: a }]);
     await receipt.rollback();
     await assert.rejects(readFile(path.join(root, 'AGENTS.md')), { code: 'ENOENT' });

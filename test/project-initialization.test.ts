@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm, readdir, access, symlink } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, rmdir, readdir, access, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -11,6 +11,7 @@ import { WorkbaseService, type HostPort } from '../src/server/service.js';
 import { initialState } from '../src/shared/model.js';
 import { dispatch } from '../src/server/rpc.js';
 import { defaultProjectInitialization, projectInitializationSchema } from '../src/shared/project-initialization.js';
+import { canSymlink, directoryLinkSkip, symlinkSkip } from './capabilities.js';
 
 const completionOptions = () => ({
   ...defaultProjectInitialization(),
@@ -147,16 +148,26 @@ test('导入补齐保留完整已有Git仓库，不调用Git；缺失Git时创�
   }
 });
 
-test('补齐拒绝越过父目录符号链接，Git不可用时保留已有内容且不落盘新文件', async () => {
+test('补齐拒绝越过父目录符号链接', { skip: directoryLinkSkip }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'wb-complete-safe-'));
-  const previous = process.env.PATH;
+  let target = '';
   try {
-    const external = path.join(root, '外部'), target = path.join(root, '项目');
+    const external = path.join(root, '外部'); target = path.join(root, '项目');
     await mkdir(external); await mkdir(target); await writeFile(path.join(target, 'README.md'), '保留');
-    await symlink(external, path.join(target, '.agents'), process.platform === 'win32' ? 'junction' : 'dir');
+    await symlink(external, path.join(target, '.agents'), canSymlink ? 'dir' : 'junction');
     await assert.rejects(hostModule.completeProjectDirectory(target, '项目', completionOptions()), /子目录|符号链接/);
     assert.deepEqual(await readdir(external), []);
     assert.deepEqual((await readdir(target)).sort(), ['.agents', 'README.md']);
+  } finally {
+    if (target) await rmdir(path.join(target, '.agents')).catch(() => {});
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('补齐在 Git 不可用时保留已有内容且不落盘新文件', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'wb-complete-safe-'));
+  const previous = process.env.PATH;
+  try {
     const failure = path.join(root, '失败'); await mkdir(failure); await writeFile(path.join(failure, 'README.md'), '保留');
     process.env.PATH = '';
     await assert.rejects(hostModule.completeProjectDirectory(failure, '失败', completionOptions()), /Git|git/);
@@ -195,15 +206,16 @@ test('导入补齐读取已存开关，跳过重复及归档项目，失败不�
   await service.addProject('/no-groups'); assert.equal(calls.length, previousCalls);
 });
 
-test('补齐保留文件位置的符号链接和异常已有条目，不跟随写入', async () => {
+test('补齐保留文件位置的符号链接和异常已有条目，不跟随写入', { skip: symlinkSkip }, async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'wb-complete-leaf-'));
+  let target = '';
   try {
-    const external = path.join(root, 'external.md'), target = path.join(root, 'project');
+    const external = path.join(root, 'external.md'); target = path.join(root, 'project');
     await writeFile(external, '外部原文'); await mkdir(target);
     await symlink(external, path.join(target, 'README.md'));
     await symlink(path.join(root, 'missing'), path.join(target, 'AGENTS.md'));
     await mkdir(path.join(target, '.editorconfig'));
-    await symlink(path.join(root, 'missing-git'), path.join(target, '.git'), process.platform === 'win32' ? 'junction' : 'dir');
+    await symlink(path.join(root, 'missing-git'), path.join(target, '.git'), 'dir');
     const result = await hostModule.completeProjectDirectory(target, '项目', completionOptions());
     assert.deepEqual(result.preserved.sort(), ['README.md', 'AGENTS.md', '.editorconfig', '.git'].sort());
     assert.equal(await readFile(external, 'utf8'), '外部原文');
@@ -211,7 +223,10 @@ test('补齐保留文件位置的符号链接和异常已有条目，不跟随�
     await assert.rejects(access(path.join(target, 'AGENTS.md')));
     assert.ok(result.created.includes('.agents/notes/dev-log.md'));
     assert.ok(!result.created.includes('.agents/rules/git-commit-message.md'));
-  } finally { await rm(root, { recursive: true, force: true }); }
+  } finally {
+    if (target) await rmdir(path.join(target, '.git')).catch(() => {});
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('补齐后绑定保存失败保留生成文件，原路径重试只保留且不重复创建', async () => {
@@ -355,7 +370,7 @@ test('Git 初始化生成独立 main 仓库，不提交且不受外部 Git 目�
     assert.equal(await readFile(path.join(dir, '.git/HEAD'), 'utf8'), 'ref: refs/heads/main\n');
     await assert.rejects(access(path.join(root, '不能写入')));
     const env = { ...process.env }; delete env.GIT_DIR; delete env.GIT_WORK_TREE;
-    assert.equal(execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { env, encoding: 'utf8' }).trim(), dir);
+    assert.equal(path.resolve(execFileSync('git', ['-C', dir, 'rev-parse', '--show-toplevel'], { env, encoding: 'utf8' }).trim()), path.resolve(dir));
     assert.throws(() => execFileSync('git', ['-C', dir, 'rev-parse', '--verify', 'HEAD'], { env, stdio: 'pipe' }));
     assert.deepEqual(await readdir(path.join(dir, '.git/hooks')).catch(() => []), []);
   } finally {

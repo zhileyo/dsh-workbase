@@ -9,12 +9,15 @@ import { setLanguage, errorText } from '../src/client/i18n.js';
 import { rssReadingMarkdown } from '../src/client/rss-reading.js';
 
 test('RSS统计短文案在中英文下按完整模板翻译', () => {
+  const cases: [string, string][] = [
+    ['缓存 12 篇', '12 cached articles'],
+    ['缓存 12 篇 · 异常 2', '12 cached articles · 2 issues'],
+    ['最近 14 天发布的已缓存文章', 'Cached articles published in the last 14 days'],
+    ['最近 14 天发布的已缓存文章 · 1 个来源尚未刷新 · 异常 2', 'Cached articles published in the last 14 days · 1 feeds not refreshed yet · 2 issues'],
+  ];
   try {
     setLanguage('en');
-    assert.equal(errorText('缓存 12 篇'), '12 cached articles');
-    assert.equal(errorText('缓存 12 篇 · 异常 2'), '12 cached articles · 2 issues');
-    assert.equal(errorText('最近 14 天发布的已缓存文章'), 'Cached articles published in the last 14 days');
-    assert.equal(errorText('最近 14 天发布的已缓存文章 · 1 个来源尚未刷新 · 异常 2'), 'Cached articles published in the last 14 days · 1 feeds not refreshed yet · 2 issues');
+    for (const [input, expected] of cases) assert.equal(errorText(input), expected, input);
   } finally { setLanguage('zh'); }
 });
 

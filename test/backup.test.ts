@@ -20,6 +20,7 @@ import { createHash } from 'node:crypto';
 import { WorkbaseService } from '../src/server/service.js';
 import { dispatch } from '../src/server/rpc.js';
 import type { Context } from '@deepseek-ai/cordis';
+import { canSymlink, sqlite3Skip, symlinkSkip } from './capabilities.js';
 
 test('备份文件名采用本地时间和短标识，发布时拒绝覆盖同名文件', async t => {
   const time = new Date(2026, 10, 10, 18, 4, 26).getTime();
@@ -30,7 +31,7 @@ test('备份文件名采用本地时间和短标识，发布时拒绝覆盖同�
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = path.join(root, 'source'), target = path.join(root, 'target');
   await writeFile(source, 'new'); await writeFile(target, 'existing');
-  await assert.rejects(publishArchive(source, target), /EEXIST/);
+  await assert.rejects(publishArchive(source, target), /EEXIST|EISDIR/);
   assert.equal(await readFile(target, 'utf8'), 'existing');
   await publishArchive(source, path.join(root, 'published'));
   assert.equal(await readFile(path.join(root, 'published'), 'utf8'), 'new');
@@ -141,6 +142,12 @@ for (const names of [['normal:posix.txt'], ['Case.txt', 'case.txt']] as const) {
   test(`A05 无法恢复的路径 ${names.join(',')} 不发布成功归档`, async t => {
     const f = await fixture(t);
     await mkdir(path.join(f.home, 'sample'));
+    const probe = path.join(f.root, names[0]!);
+    await writeFile(probe, '');
+    if (!(await readdir(f.root)).includes(names[0]!)) {
+      t.skip(`本机文件系统不支持文件名 ${names[0]!}，无法构造不可恢复路径`); return;
+    }
+    await rm(probe);
     // API 导出可构造大小写冲突，不依赖本机文件系统是否区分大小写。
     const manager = new BackupManager({ home: f.home, settings: () => f.state.preferences.backup,
       state: async () => f.state, busy: async () => false, sources: async () => [{
@@ -190,7 +197,7 @@ test('备份加密、回读摘要、保留断链记录，重开状态可读取',
   const f = await fixture(t);
   await mkdir(path.join(f.home, 'sample'));
   await writeFile(path.join(f.home, 'sample', 'secret.json'), '{"token":"private-sample"}');
-  await symlink('missing', path.join(f.home, 'sample', 'broken'));
+  if (canSymlink) await symlink('missing', path.join(f.home, 'sample', 'broken'));
   const first = await f.manager.start('manual');
   const duplicate = await f.manager.start('manual');
   assert.equal(first.id, duplicate.id);
@@ -198,7 +205,7 @@ test('备份加密、回读摘要、保留断链记录，重开状态可读取',
   const result = await f.manager.status();
   assert.equal(result.phase, 'completed', result.message);
   assert.equal(result.coverage.find(c => c.id === 'sample')?.status, 'observation');
-  assert.equal((await stat(result.path!)).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal((await stat(result.path!)).mode & 0o777, 0o600);
   const encrypted = await readFile(result.path!);
   assert.equal(encrypted.includes(Buffer.from('private-sample')), false);
   const corrupt = path.join(f.root, 'corrupt.age');
@@ -321,7 +328,8 @@ test('缺少前缀长度或序号断裂拒绝会话导出，读句柄总会关�
   assert.equal(closed, true);
 });
 
-test('SQLite 在线快照保留 WAL 已提交记录，硬链接和外部链接不丢失说明', async t => {
+test('SQLite 在线快照保留 WAL 已提交记录，硬链接和外部链接不丢失说明',
+  { skip: sqlite3Skip || symlinkSkip }, async t => {
   const f = await fixture(t), source = path.join(f.home, 'sample'), dest = path.join(f.root, 'sqlite-copy');
   await mkdir(source);
   const db = path.join(source, 'index.db');
@@ -408,13 +416,13 @@ test('有限保留只删除校验通过且清单已过期的普通备份，永�
   const broken = path.join(f.out, archiveFilename('backup', oldTime, 'cccccccc'));
   await writeFile(broken, 'broken');
   const alias = path.join(f.out, archiveFilename('backup', oldTime, 'dddddddd'));
-  await symlink(old, alias);
+  if (canSymlink) await symlink(old, alias);
   await pruneBackups(f.out, 0, result.path!, key, new AbortController().signal);
   assert.ok((await readdir(f.out)).includes(path.basename(old)));
   const cleaned = await pruneBackups(f.out, 30, result.path!, key, new AbortController().signal);
   assert.equal(cleaned.removed, 1);
   assert.equal(cleaned.skipped, 1);
-  for (const file of [rollback, broken, alias, result.path!]) assert.ok((await readdir(f.out)).includes(path.basename(file)));
+  for (const file of [rollback, broken, ...(canSymlink ? [alias] : []), result.path!]) assert.ok((await readdir(f.out)).includes(path.basename(file)));
   await encryptArchive(stage, old, key, new AbortController().signal);
   f.state.preferences.backup.retentionDays = 30;
   f.state.preferences.backup.directory = path.join(f.home, 'sample', 'backups');

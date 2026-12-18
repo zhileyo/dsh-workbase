@@ -11,6 +11,7 @@ import { skillMarkdown } from '../src/shared/skills.js';
 import { fileTransaction, readBundle, digest } from '../src/server/skills-files.js';
 import type { SkillReceipt, SkillsSnapshot } from '../src/shared/skills.js';
 import { skillInvocationName } from '../src/server/skills-document.js';
+import { symlinkSkip } from './capabilities.js';
 const content = { name: 'real-registry', description: 'registry 验证', body: '正文', scope: 'global' as const, projectIds: [] };
 test('中文显示名通过官方注册表稳定调用，停用撤回且恢复后保持标识', async () => {
   const f = await existingFixture(), name = '团队 Code Review', invocationName = skillInvocationName(name)!;
@@ -173,7 +174,7 @@ test('外部来源提供真实正文，关闭后让出 bundled，同名启用副
   } finally { await f.close(); }
 });
 
-test('原生分发链接继承同一真实文件的停用策略，原始调用通道限制保留', async () => {
+test('原生分发链接继承同一真实文件的停用策略，原始调用通道限制保留', { skip: symlinkSkip }, async () => {
   const f = await existingFixture();
   try {
     const root = join(f.home, 'custom');
@@ -265,7 +266,7 @@ test('项目策略只作用于登记项目，保留另一项目和全局同名�
   } finally { await f.close(); }
 });
 
-test('工作台自有技能的分发链接继承启停，保存正文能清除旧关闭策略', async () => {
+test('工作台自有技能的分发链接继承启停，保存正文能清除旧关闭策略', { skip: symlinkSkip }, async () => {
   const f = await existingFixture();
   try {
     const added = await f.manager.handle('save', { ...content, name: 'owned' }) as SkillReceipt;

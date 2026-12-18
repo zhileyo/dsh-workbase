@@ -4,6 +4,7 @@ import { mkdtemp, readFile, writeFile, symlink, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { Personalization } from '../src/server/personalization.js';
+import { symlinkSkip } from './capabilities.js';
 
 test('档案保存真实文件、保留空白和模板变量、并检测外部编辑', async () => {
   const home = await mkdtemp(path.join(os.tmpdir(), 'wb-personal-'));
@@ -22,7 +23,7 @@ test('档案保存真实文件、保留空白和模板变量、并检测外部�
   } finally { await rm(home, { recursive: true, force: true }); }
 });
 
-test('符号链接档案拒绝读取和写入', async () => {
+test('符号链接档案拒绝读取和写入', { skip: symlinkSkip }, async () => {
   const home = await mkdtemp(path.join(os.tmpdir(), 'wb-personal-'));
   try {
     await writeFile(path.join(home, 'outside'), '保留');
