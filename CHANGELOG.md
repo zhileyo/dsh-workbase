@@ -1,3 +1,20 @@
+# [1.7.0](https://github.com/zhileyo/dsh-workbase/compare/v1.6.0...v1.7.0) (2026-12-18)
+
+
+### 新功能
+
+* 1.6.0 连接器卡片展示异常与账号连接状态 ([5c9f0b0](https://github.com/zhileyo/dsh-workbase/commit/5c9f0b0f65a585d99f37e6f998fbe74bd8cfc007))
+
+
+### 问题修复
+
+* 1.6.0 对齐快捷输入工具行并修正更新内容弹窗与入口文案 ([dc06720](https://github.com/zhileyo/dsh-workbase/commit/dc067206bef1d18e78905fd4b3df4443081c7341))
+
+
+### 代码重构
+
+* 1.6.0 快捷输入复用官方模型选择器并统一朗读开关接口 ([2ac3d66](https://github.com/zhileyo/dsh-workbase/commit/2ac3d66d47a3a1999e9b9b443dce584ecfd77e4d))
+
 # [1.6.0](https://github.com/zhileyo/dsh-workbase/compare/v1.5.1...v1.6.0) (2026-12-18)
 
 
