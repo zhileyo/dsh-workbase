@@ -32,7 +32,9 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap { workbaseTodo: unknown; workbaseSidebar: unknown; workbaseSpeech: unknown; }
 }
 import { Icon } from './ui.js';
-import { caller, UiMemory, type ClientPort } from './api.js';
+import { caller, UiMemory, readSnapshot, type ClientPort } from './api.js';
+import { SessionTodoDock } from './SessionTodoDock.js';
+import type { SessionTodoClient } from './SessionTodos.js';
 import { defaultNavigation, type Snapshot, type LaunchCatalog } from '../shared/model.js';
 import { SpeechControl } from './SpeechControl.js';
 import { SpeechPlayback } from './speech-playback.js';
@@ -357,6 +359,20 @@ export function apply(ctx: Context) {
       for (const listener of pendingProjectListeners) listener();
     },
   };
+  let pendingTodoTarget: { projectId: string; todoId: string } | undefined;
+  const pendingTodoListeners = new Set<() => void>();
+  const pendingTodo = {
+    getSnapshot: () => pendingTodoTarget,
+    subscribe: (listener: () => void) => {
+      pendingTodoListeners.add(listener);
+      return () => { pendingTodoListeners.delete(listener); };
+    },
+    clear: () => {
+      if (pendingTodoTarget === undefined) return;
+      pendingTodoTarget = undefined;
+      for (const listener of pendingTodoListeners) listener();
+    },
+  };
   const openWorkbaseForSession = () => {
     const fallback = () => ctx.layout.selectPanel('dsh-workbase' as MainPanelId);
     try {
@@ -476,6 +492,7 @@ export function apply(ctx: Context) {
       subscribe: visibility.subscribe,
     },
     pendingProject,
+    pendingTodo,
     async call(command, signal) {
       const value = await rawCall(command, signal);
       if (command.op === 'snapshot') acceptSnapshot(value as Snapshot);
@@ -527,6 +544,31 @@ export function apply(ctx: Context) {
       return () => { workspace(); reset(); };
     },
   };
+  const sessionTodoClient: SessionTodoClient = {
+    load: signal => readSnapshot(api, signal),
+    call: (command, signal) => api.call(command, signal),
+    subscribe: listener => api.subscribe(listener),
+    workspaceIdOf(sessionId) {
+      try {
+        return ctx.workspaces.list.getSnapshot().items.find(item => item.sessionIds.includes(sessionId as SessionId))?.workspaceId;
+      } catch { return undefined; }
+    },
+  };
+  const openProjectPanel = (projectId: string, todoId?: string) => {
+    pendingProjectId = projectId;
+    for (const listener of pendingProjectListeners) listener();
+    pendingTodoTarget = todoId ? { projectId, todoId } : undefined;
+    for (const listener of pendingTodoListeners) listener();
+    ctx.layout.selectPanel('dsh-workbase' as MainPanelId);
+  };
+  ctx.slots.inject('conversation.session.header.utilities', () => {
+    const spec = ctx.slots.spec?.('conversation.session.header.utilities');
+    if (spec?.kind !== 'list' || spec.scope !== 'session') return () => {};
+    return ctx.slots.register({
+      name: 'conversation.session.header.utilities', id: 'workbase.session-todos', order: 20,
+      inject: (sessionId: SessionId) => ({ sessionId }),
+    }, props => <SessionTodoDock sessionId={props.sessionId} client={sessionTodoClient} openProject={openProjectPanel}/>);
+  });
   ctx.effect(() => {
     const style = document.createElement('style');
     style.id = 'dsh-workbase-styles';

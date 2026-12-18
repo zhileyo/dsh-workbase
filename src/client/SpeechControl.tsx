@@ -37,10 +37,9 @@ export function SpeechControl({ sessionId, sessions, playback, component = alway
   const label = enabled ? t('关闭自动播报') : t('启用自动播报');
   const reason = playback.error || playback.unavailableReason;
   return <Tooltip label={reason ? t(reason) : label} side="bottom" openOnClick={!!reason}>
-    <Button variant="toolbar" size="sm" aria-label={label} aria-pressed={enabled}
+    <Button variant="ghost" size="sm" className="wb-header-icon-btn" aria-label={label} aria-pressed={enabled}
       aria-busy={playback.saving} disabled={playback.saving}
       data-workbase-speech-auto data-enabled={enabled || undefined} data-playing={playing || undefined}
-      style={enabled ? { color: 'var(--dsw-alias-label-primary)', background: 'var(--dsw-alias-interactive-bg-hover)' } : undefined}
       onClick={() => { void playback.toggleAutomatic(); }}><Icon name={enabled || playing ? 'speaker' : 'speaker-off'} size={16}/></Button>
   </Tooltip>;
 }

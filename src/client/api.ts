@@ -65,6 +65,8 @@ export interface ClientPort {
    * 工作台面板消费后调用 clear()。没有目标（解析失败）时快照为 undefined，工作台保持原样。
    */
   pendingProject?: { getSnapshot(): string | undefined; subscribe(listener: () => void): () => void; clear(): void };
+  /** 会话侧栏点击待办标题时直达项目详情里的待办弹窗；消费后清空。 */
+  pendingTodo?: { getSnapshot(): { projectId: string; todoId: string } | undefined; subscribe(listener: () => void): () => void; clear(): void };
   subscribe(listener: () => void): () => void;
 }
 export interface RpcPort {

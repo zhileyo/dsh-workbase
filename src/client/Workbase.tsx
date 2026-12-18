@@ -73,6 +73,7 @@ function savedMessage(command: Command): string {
 }
 const noUpdates = () => false;
 const noPendingProject = () => undefined;
+const noPendingTodo = () => undefined;
 const subscribeNoUpdates = () => () => {};
 /** 仅替换管理内容，保持概览的遮罩、dialog及入场动画实例。 */
 export function WorkbaseOverview({ kind, api, snapshot, busy, diagnosis, onReport, refresh, navigate, memory, navigation, notify, onClose, settings }: {
@@ -265,6 +266,19 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
       if (consumingRef.current === pendingProjectId) consumingRef.current = null;
     });
   }, [api, pendingProjectId, snapshot]);
+  const pendingTodo = useSyncExternalStore(
+    api.pendingTodo?.subscribe ?? subscribeNoUpdates,
+    api.pendingTodo?.getSnapshot ?? noPendingTodo,
+    noPendingTodo,
+  );
+  useEffect(() => {
+    if (!pendingTodo || !snapshot) return;
+    const project = snapshot.projects.find(project => project.projectId === pendingTodo.projectId);
+    const todo = project?.todos.find(todo => todo.id === pendingTodo.todoId);
+    if (!project || !todo) { api.pendingTodo?.clear(); return; }
+    setTodoDialog({ projectId: project.projectId, todo });
+    api.pendingTodo?.clear();
+  }, [api, pendingTodo, snapshot]);
   const activeClones = (snapshot?.cloning ?? []).filter(task => task.phase === 'cloning' || task.phase === 'registering');
   // 直达暂存在途时优先渲染目标项目详情：preferences 回执未到前由它兜底，不先闪一帧首页。
   const focusProjectId = pendingProjectId && snapshot?.projects.some(project => project.projectId === pendingProjectId)

@@ -2003,6 +2003,17 @@ Agent 使用终端和图片读取工具，并支持上下文压缩，适合测�
 项目已移除，本地目录与历史数据已保留|Project removed. Its directory and history are retained.
 项目已移除，请更新搜索结果|Project removed; refresh search results
 项目待办|Project tasks
+项目待办：{p0} 项待处理|Project tasks: {p0} pending
+{p0} 项待处理|{p0} pending
+会话页待办按钮|Session task button
+在会话顶部工具栏显示项目待办入口，可展开当前项目的待办列表；关闭后仍可在工作台项目详情管理待办。|Show the project task entry in the session header toolbar to expand the current project's task list; when off, tasks can still be managed in project details.
+待办栏常驻显示|Always show task panel
+开启后进入会话自动展开项目待办栏，并在切换会话时保持展开。|Automatically expand the project task panel when entering a session and keep it open across session switches.
+在工作台打开项目待办|Open project tasks in Workbase
+已完成「{p0}」|Completed “{p0}”
+已重新打开「{p0}」|Reopened “{p0}”
+已删除「{p0}」|Deleted “{p0}”
+读取待办失败|Failed to load tasks
 项目总览|Project overview
 项目技能|Project skills
 项目技能 {p0}|Project skills {p0}

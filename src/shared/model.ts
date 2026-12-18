@@ -99,6 +99,8 @@ export const preferencesSchema = z.object({
   pluginAutoUpdate: z.boolean().default(false),
   terminalSettingsVisible: z.boolean().default(false),
   speechComponentEnabled: z.boolean().default(false),
+  sessionTodoVisible: z.boolean().default(true),
+  sessionTodoPersistent: z.boolean().default(false),
   hostSettingsShell: z.boolean().default(false),
   terminalPalette: terminalPaletteSchema.default(defaultTerminalPalette),
   backup: backupPreferencesSchema,
@@ -147,7 +149,7 @@ export const initialState = (): State => ({
   revision: 0, bindings: [], todos: [], migrations: [], sessionOwnership: [], sessionCreations: [], pendingSessionDeletions: [],
   detachedMigrationRules: [], worktreeSessions: [], pendingImports: [], projectMarks: {}, sessionMarks: {},
   preferences: { theme: 'violet', view: 'grid', layout: 'list', selectedProject: null, projectFilter: 'active', detail: {},
-    language: 'follow', home: defaultHome(), fields: { grid: defaultFields('grid'), list: defaultFields('list') }, root: '', projectInitialization: defaultProjectInitialization(), rules: defaultProjectRules(), extensionConfig: defaultExtensionConfig(), openOnStartup: false, agentManageTodos: true, pluginUpdateVisible: true, pluginAutoUpdate: false, terminalSettingsVisible: false, speechComponentEnabled: false, hostSettingsShell: false, terminalPalette: defaultTerminalPalette(), backup: { directory: '', autoOnStartup: false, retentionDays: 0 }, navigation: defaultNavigation() },
+    language: 'follow', home: defaultHome(), fields: { grid: defaultFields('grid'), list: defaultFields('list') }, root: '', projectInitialization: defaultProjectInitialization(), rules: defaultProjectRules(), extensionConfig: defaultExtensionConfig(), openOnStartup: false, agentManageTodos: true, pluginUpdateVisible: true, pluginAutoUpdate: false, terminalSettingsVisible: false, speechComponentEnabled: false, sessionTodoVisible: true, sessionTodoPersistent: false, hostSettingsShell: false, terminalPalette: defaultTerminalPalette(), backup: { directory: '', autoOnStartup: false, retentionDays: 0 }, navigation: defaultNavigation() },
 });
 export interface HostWorkspace {
   workspaceId: string; path: string; title: string; available: boolean; sessionIds: readonly string[];

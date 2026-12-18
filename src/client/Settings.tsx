@@ -115,6 +115,8 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
   const [pluginAutoUpdate, setPluginAutoUpdate] = useEditableState(snapshot.preferences.pluginAutoUpdate, edited);
   const [terminalSettingsVisible, setTerminalSettingsVisible] = useEditableState(snapshot.preferences.terminalSettingsVisible ?? false, edited);
   const [speechComponentEnabled, setSpeechComponentEnabled] = useEditableState(snapshot.preferences.speechComponentEnabled ?? false, edited);
+  const [sessionTodoVisible, setSessionTodoVisible] = useEditableState(snapshot.preferences.sessionTodoVisible ?? true, edited);
+  const [sessionTodoPersistent, setSessionTodoPersistent] = useEditableState(snapshot.preferences.sessionTodoPersistent ?? false, edited);
   const [hostSettingsShell, setHostSettingsShell] = useEditableState(snapshot.preferences.hostSettingsShell ?? false, edited);
   // 宿主设置外壳重绘依赖 :has() 锚定 DOM；旧引擎里开关会静默无效，所以直接禁用并说明。
   const hostShellSupported = typeof CSS !== 'undefined' && CSS.supports('selector(:has(*))');
@@ -257,7 +259,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
         expectedRevision,
         options: { language, home, root: root.trim(),
       projectInitialization: initialization, extensionConfig,
-      openOnStartup, agentManageTodos, pluginAutoUpdate, terminalSettingsVisible, speechComponentEnabled, hostSettingsShell, backup: { ...backup, directory: backup.directory.trim() },
+      openOnStartup, agentManageTodos, pluginAutoUpdate, terminalSettingsVisible, speechComponentEnabled, sessionTodoVisible, sessionTodoPersistent, hostSettingsShell, backup: { ...backup, directory: backup.directory.trim() },
       ...(!pluginUpdateBusy ? { pluginUpdateVisible } : {}),
       navigation: { ...navigation, sidebarName: navigation.sidebarName.trim() || snapshot.preferences.navigation.sidebarName } } });
       if (!current()) return;
@@ -336,6 +338,14 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
           <label className="wb-setting-row setting-row"><div><strong>显示返回按钮</strong><small>在会话顶部提供返回工作台入口。</small></div>
             <input type="checkbox" aria-label="显示返回按钮" checked={navigation.headerButtonVisible} disabled={busy}
               onChange={e => setNavigation({ ...navigation, headerButtonVisible: e.target.checked, sidebarVisible: e.target.checked ? navigation.sidebarVisible : true })}/></label>
+          <label className="wb-setting-row setting-row"><div><strong>会话页待办按钮</strong><small>在会话顶部工具栏显示项目待办入口，可展开当前项目的待办列表；关闭后仍可在工作台项目详情管理待办。</small></div>
+            <input type="checkbox" aria-label="会话页待办按钮" checked={sessionTodoVisible} disabled={busy}
+              onChange={e => setSessionTodoVisible(e.target.checked)}/></label>
+          <div className="setting-dependent" hidden={!sessionTodoVisible}>
+            <label className="wb-setting-row setting-row"><div><strong>待办栏常驻显示</strong><small>开启后进入会话自动展开项目待办栏，并在切换会话时保持展开。</small></div>
+              <input type="checkbox" aria-label="待办栏常驻显示" checked={sessionTodoPersistent} disabled={busy || !sessionTodoVisible}
+                onChange={e => setSessionTodoPersistent(e.target.checked)}/></label>
+          </div>
         </section>
         <section className="settings-panel" role="tabpanel" id="wb-settings-panel-backup" aria-labelledby="wb-settings-tab-backup" hidden={tab !== 'backup'}>
           <h3>备份恢复</h3><p className="dialog-description">管理数据备份、恢复与执行状态。</p>

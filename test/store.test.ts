@@ -45,6 +45,23 @@ test('语音组件开关独立持久化，其他偏好补丁不重置，关闭�
   assert.equal(f.saved().preferences.speechComponentEnabled, true);
 });
 
+test('会话页待办按钮与常驻偏好独立持久化，默认显示且不常驻', async () => {
+  const f = fixture();
+  const defaults = initialState().preferences;
+  assert.equal(defaults.sessionTodoVisible, true);
+  assert.equal(defaults.sessionTodoPersistent, false);
+  await f.service.saveSettings(defaults.theme, {}, { home: defaults.home, root: '', sessionTodoPersistent: true });
+  assert.equal((await f.service.snapshot()).preferences.sessionTodoPersistent, true);
+  await f.service.setPreferences({ theme: 'warm' });
+  const saved = (await f.service.snapshot()).preferences;
+  assert.equal(saved.sessionTodoVisible, true);
+  assert.equal(saved.sessionTodoPersistent, true);
+  await f.service.saveSettings(defaults.theme, {}, { home: defaults.home, root: '', sessionTodoVisible: false });
+  const hidden = (await f.service.snapshot()).preferences;
+  assert.equal(hidden.sessionTodoVisible, false);
+  assert.equal(hidden.sessionTodoPersistent, true, '隐藏按钮不清除常驻子设置');
+});
+
 test('宿主设置外壳开关随偏好持久化，默认关闭且补丁不互相覆盖', async () => {
   const f = fixture();
   const defaults = initialState().preferences;
