@@ -77,6 +77,11 @@ const assertProjectId = (projectId: string) => {
 };
 // 撤销窗口：与迁移撤销同口径的短时窗口，仅供删除待办后的「撤销」使用。
 const TODO_UNDO_MS = 5000;
+// 删除回执只保存生命周期见证；会话列表附带的 cwd 等展示字段不进入严格持久化模型。
+const deletionWitness = (session: HostSession) => ({
+  sessionId: session.sessionId, title: session.title, updatedAt: session.updatedAt,
+  archived: session.archived, running: session.running,
+});
 /** 会话搬不动的用户可读原因；未知代码只回通用文案，细节留在宿主日志。 */
 const relocateReasonText = (reason: string) => {
   const code = reason.split(':')[0] ?? reason;
@@ -1812,7 +1817,7 @@ export class WorkbaseService {
       const session = (await this.host.sessions()).find(s => s.sessionId === sessionId);
       if (!session && !receipt) throw new WorkbaseError('not-found', '会话已不存在，请刷新');
       if (session?.running) throw new WorkbaseError('running', '请先停止运行中的会话，再永久删除');
-      if (receipt && session && !isDeepStrictEqual(receipt.witness, session))
+      if (receipt && session && !isDeepStrictEqual(receipt.witness, deletionWitness(session)))
         throw new WorkbaseError('conflict', '删除回执的会话生命周期已变化，请核对后重试');
       if (!this.host.sessionDeletionIdentity)
         throw new WorkbaseError('unsupported', '宿主未提供会话删除生命周期见证');
@@ -1823,7 +1828,7 @@ export class WorkbaseService {
         throw new WorkbaseError('conflict', '删除回执的会话生命周期已变化，请核对后重试');
       if (!receipt) {
         receipt = { projectId, workspaceId: binding.workspaceId, path: binding.path, sessionId,
-          identity: identity!, witness: session! };
+          identity: identity!, witness: deletionWitness(session!) };
         state.pendingSessionDeletions.push(receipt);
         state.revision++;
         await this.persistence.set(stateSchema.parse(state));

@@ -202,6 +202,15 @@ test('A15 列表已消失但日志仍存在不能仅凭not-found补齐删除', a
   assert.equal(f.state().pendingSessionDeletions.length, 1);
 });
 
+test('A15 会话列表带回 cwd 时删除回执只保存固定见证字段', async () => {
+  const f = fixture();
+  f.host.sessions = async () => [{ sessionId: 's', title: '会话', updatedAt: 1, running: false, archived: false, cwd: '/project1' }];
+  const result = await dispatch(f.service, { op: 'delete-session', projectId: 'p1', sessionId: 's' }, true, new AbortController().signal);
+  assert.equal(result.ok, true);
+  assert.equal(f.deletes(), 1);
+  assert.deepEqual(f.state().pendingSessionDeletions, []);
+});
+
 test('A03 规则预保存也校验revision，不能替旧设置取得恢复后的新revision', async () => {
   const f = fixture(), restored = f.state();
   await f.service.applyRestore(restored, 0, async () => {});

@@ -221,10 +221,12 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
       if (mounted.current) { await load(); if (receipt) notify(receipt, committed ? 'success' : 'info'); }
       return { ok: true, value: result };
     } catch (error) {
-      // 写入已落盘时回执仍走 Toast；顶部横幅只保留刷新失败与数据陈旧说明，不重复回执。
+      // 未落盘的操作失败走顶部 Toast；只有写入有结果后的刷新失败继续保留横幅与重试入口。
       if (mounted.current) {
+        const message = error instanceof Error ? error.message : '操作失败';
         if (receipt) notify(receipt, committed ? 'success' : 'info');
-        setError(`${committed ? '刷新失败：' : ''}${error instanceof Error ? error.message : '操作失败'}`);
+        if (committed || receipt) setError(`刷新失败：${message}`);
+        else notify(message, 'info');
       }
       return { ok: committed, value: false };
     } finally { working.current = false; if (mounted.current) setBusy(false); }
