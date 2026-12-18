@@ -8,8 +8,8 @@
 
 import { commitGroupsSort, transform } from './release-notes-writer.mjs';
 
-// type 允许中文；分隔符同时接受全角「：」与半角「:」；作用域可选。
-export const headerPattern = /^([\u4e00-\u9fa5A-Za-z]+)(?:\(([^)]*)\))?[：:]\s*(.+)$/;
+// type 允许中文与 CI/CD；分隔符同时接受全角「：」与半角「:」；作用域可选。
+export const headerPattern = /^([\u4e00-\u9fa5A-Za-z/]+)(?:\(([^)]*)\))?[：:]\s*(.+)$/;
 export const headerCorrespondence = ['type', 'scope', 'subject'];
 
 // 导出 parserOpts 是为了能单独喂给 commit-analyzer 做校验：它不在 default 导出里，
@@ -21,16 +21,16 @@ export const parserOpts = { headerPattern, headerCorrespondence };
 // 与分组排序，模板和链接规则仍沿用 angular。
 export const writerOpts = { transform, commitGroupsSort };
 
-// 「新增文件」只表示加能力，落 minor；破坏性改动与结构大改都走「代码重构」的 major。
-// 0.x 期间 major 的落点就是 1.0.0：一旦出现破坏性提交，版本会直接从 0.3 跳到 1.0.0。
+// 「新增特性」与「代码重构」按项目约定都落 minor；需要发 major 时在提交正文写 BREAKING CHANGE: footer。
 export const releaseRules = [
-  { type: '新增文件', release: 'minor' },
+  { breaking: true, release: 'major' },
+  { type: '新增特性', release: 'minor' },
   { type: '问题修复', release: 'patch' },
   { type: '编译代码', release: 'patch' },
   { type: '文档修改', release: 'patch' },
   { type: '样式修改', release: false },
-  // 代码重构推动 major：收结构大改、宿主接线修复与破坏性契约变更，0.x 期间直接到 1.0.0。
-  { type: '代码重构', release: 'major' },
+  { type: 'CI/CD', release: false },
+  { type: '代码重构', release: 'minor' },
   { type: '其他提交', release: false },
 ];
 

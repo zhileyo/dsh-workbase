@@ -11,15 +11,51 @@ const config = readFileSync(new URL('../release.config.mjs', import.meta.url), '
 const notesFile = () => readFileSync(new URL('../src/shared/release-notes.json', import.meta.url), 'utf8');
 const note = (version: string, highlights: string[]) => ({ version, date: '2026-01-01', highlights });
 
-test('中文 type 归到对应章节，英文别名也认，未登记的保持原样', () => {
+test('中文 type 归到对应章节，英文与旧类型别名也认，未登记的保持原样', () => {
+  assert.equal(sectionOf('新增特性'), '新功能');
   assert.equal(sectionOf('新增文件'), '新功能');
   assert.equal(sectionOf('问题修复'), '问题修复');
   assert.equal(sectionOf('代码重构'), '代码重构');
   assert.equal(sectionOf('编译代码'), '编译与依赖');
+  assert.equal(sectionOf('CI/CD'), 'CI/CD');
   assert.equal(sectionOf('文档修改'), '文档');
   assert.equal(sectionOf('样式修改'), '样式');
   assert.equal(sectionOf('chore'), '其他');
   assert.equal(sectionOf('自定义类型'), '自定义类型');
+});
+
+test('新增特性与 CI/CD 可被解析，发版级别与全局规则一致', async () => {
+  // @ts-expect-error 本地 mjs 配置没有 d.ts
+  const { parserOpts, releaseRules } = await import('../release.config.mjs');
+  assert.deepEqual(parserOpts.headerPattern.exec('新增特性(ui)：0.3.0 增加批量导入入口')?.slice(1),
+    ['新增特性', 'ui', '0.3.0 增加批量导入入口']);
+  assert.deepEqual(parserOpts.headerPattern.exec('CI/CD：发布工作流补镜像同步')?.slice(1),
+    ['CI/CD', undefined, '发布工作流补镜像同步']);
+  assert.deepEqual(releaseRules[0], { breaking: true, release: 'major' });
+  const level = (type: string) => releaseRules.find((rule: { type: string }) => rule.type === type)?.release;
+  assert.equal(level('新增特性'), 'minor');
+  assert.equal(level('问题修复'), 'patch');
+  assert.equal(level('编译代码'), 'patch');
+  assert.equal(level('文档修改'), 'patch');
+  assert.equal(level('代码重构'), 'minor');
+  assert.equal(level('CI/CD'), false);
+  assert.equal(level('样式修改'), false);
+  assert.equal(level('其他提交'), false);
+});
+
+test('BREAKING CHANGE footer 按 major 发版，普通代码重构仍为 minor', async () => {
+  // @ts-expect-error 未提供 d.ts 的第三方 ESM 包
+  const { analyzeCommits } = await import('@semantic-release/commit-analyzer');
+  // @ts-expect-error 本地 mjs 配置没有 d.ts
+  const { parserOpts, releaseRules } = await import('../release.config.mjs');
+  const analyze = (message: string) => analyzeCommits({ parserOpts, releaseRules }, {
+    commits: [{ hash: 'abc1234', message, committerDate: new Date() }],
+    logger: { log() {} }, cwd: process.cwd(),
+  });
+  assert.equal(await analyze('代码重构：2.0.0 调整对外会话接口\n\n1.原因分析：不兼容：删除旧字段\n2.修改方法：\n1）移除旧字段\n\nBREAKING CHANGE: 删除 sessionIds，改用 sessionList'),
+    'major');
+  assert.equal(await analyze('代码重构：2.0.0 拆分内部模块\n\n1.原因分析：无\n2.修改方法：\n1）抽公共模块'),
+    'minor');
 });
 
 test('transform 不再丢弃中文 type，并把 notes 升为 BREAKING CHANGES', () => {
@@ -59,7 +95,7 @@ test('回填与后续发版都能真的产出 bullet（跑一遍真实插件链�
       lastRelease: { gitTag: 'v1.0.0', gitHead: 'aaa' },
       nextRelease: { version: '1.1.0', gitTag: 'v1.1.0', gitHead: 'bbb', channel: null, name: 'v1.1.0', type: 'minor' },
       commits: [
-        { hash: '1111111111111111111111111111111111111111', message: '新增文件：1.1.0 加帮助菜单' },
+        { hash: '1111111111111111111111111111111111111111', message: '新增特性：1.1.0 加帮助菜单' },
         { hash: '2222222222222222222222222222222222222222', message: '问题修复：1.1.0 修好剪贴板\n\n1.原因分析：x\n2.修改方法：y' },
         { hash: '3333333333333333333333333333333333333333', message: '文档修改：1.1.0 同步版本标记' },
       ],
@@ -78,12 +114,13 @@ test('发版时只把用户可感的提交写进更新弹窗，版本前缀去�
   const entry = releaseNoteEntry('1.3.8', [
     { type: '问题修复', subject: '1.3.8 修好重绑定对话框' },
     { type: '文档修改', subject: '1.3.8 同步版本标记' },
-    { type: '新增文件', subject: '加发布自动化' },
+    { type: '新增特性', subject: '加发布自动化' },
+    { type: 'CI/CD', subject: '补镜像同步' },
   ], '2026-12-07');
   assert.deepEqual(entry.highlights, ['加发布自动化', '修好重绑定对话框']);
   // semantic-release 传给插件的是未解析提交，只有 message；不能因此退化成兜底句。
   const raw = releaseNoteEntry('1.5.0', [
-    { hash: 'a', message: '新增文件：1.5.0 连接器改接宿主官方服务\n\n1.原因分析：无\n2.修改方法：x' },
+    { hash: 'a', message: '新增特性：1.5.0 连接器改接宿主官方服务\n\n1.原因分析：无\n2.修改方法：x' },
     { hash: 'b', message: '文档修改：1.5.0 同步版本标记' },
     { hash: 'c', message: '问题修复：1.5.0 修好授权页自动打开' },
   ], '2026-12-16');

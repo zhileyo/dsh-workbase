@@ -129,10 +129,12 @@ docs/ui/ui-directions.html   ← 视觉单一真源（原型，同时是验收�
 
 | 提交 type | 版本号 |
 | --- | --- |
-| 代码重构 | major |
-| 新增文件 | minor（只加能力，不动既有契约） |
+| 提交正文含 `BREAKING CHANGE:` footer | major（优先于 type 级别） |
+| 新增特性／代码重构 | minor（按项目约定，代码重构也落 minor） |
 | 问题修复／编译代码／文档修改 | patch |
-| 样式修改／其他提交 | 不发版 |
+| 样式修改／CI/CD／其他提交 | 不发版 |
+
+需要发 major 时，使用会发版的 type（如 `代码重构`）并在正文末尾加 `BREAKING CHANGE: 不兼容说明` footer；不要使用 `样式修改`／`CI/CD`／`其他提交`，workflow 会按标题直接跳过发版。
 
 「代码重构」收三类：结构大改（抽模块、合重复逻辑）、**与宿主的对接修复**（`entry.tsx` 的 slots 注入与页面记忆、`host.ts` 的能力探测与降级、`index.ts` 向宿主注册存储域／RPC／HTTP／工具、`cordis.patch.yml` 与 peer 依赖接线）、**破坏性契约变更**（删改 zod 字段、RPC 频道名、工具参数、存储域／键）。分界是「接线层归重构、插件自己的渲染与交互归问题修复」。
 
@@ -177,7 +179,7 @@ tar -tzf dsh-workbase-<版本>-<hash>.tgz   # 用实际产出的文件名，别�
 
 ## 提交信息
 
-格式以 [`.agents/rules/git-commit-message.md`](.agents/rules/git-commit-message.md) 为准：`<type>：<subject>` 单行标题 + 「原因分析／修改方法」两段 body，子项用 `1）2）` 编号。type 取「新增文件／代码重构／文档修改／样式修改／问题修复／编译代码／其他提交」，混合变更按主体内容归类，无法归类用「其他提交」。
+格式以 [`.agents/rules/git-commit-message.md`](.agents/rules/git-commit-message.md) 为准：`<type>：<subject>` 单行标题 + 「原因分析／修改方法」两段 body，子项用 `1）2）` 编号。type 取「新增特性／代码重构／问题修复／编译代码／CI/CD／文档修改／样式修改／其他提交」，混合变更按主体内容归类，无法归类用「其他提交」。
 
 本仓库的补充约定：**版本号写进 subject**，便于和发版对齐。
 

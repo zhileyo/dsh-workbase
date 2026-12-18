@@ -32,8 +32,8 @@ const INTEGRITY_HINT = version => `（完整性校验用 \`npm view dsh-workbase
 const NOTES_FILE = 'src/shared/release-notes.json';
 /** 单条版本的要点上限，与 `src/shared/release-notes.ts` 的 RELEASE_NOTE_LIMIT 同量级。 */
 const HIGHLIGHTS_LIMIT = 5;
-/** 只有这几类提交进弹窗；文档、编译与样式属于内部改动，写进去只是噪声。 */
-const NOTE_TYPES = ['新增文件', '问题修复', '代码重构'];
+/** 只有这几类提交进弹窗；文档、编译、CI/CD 与样式属于内部改动，写进去只是噪声。旧「新增文件」兼容历史提交。 */
+const NOTE_TYPES = ['新增特性', '新增文件', '问题修复', '代码重构'];
 
 /**
  * semantic-release 传给插件的原始提交只有 message，没有解析后的 type／subject；

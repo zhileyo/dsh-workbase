@@ -80,7 +80,7 @@ jobs:
               echo "当前提交是发版提交，跳过"
               exit 0
               ;;
-            "样式修改："*|"其他提交："*)
+            "样式修改："*|"CI/CD："*|"其他提交："*)
               echo "当前 type 不发版（releaseRules release=false），跳过"
               exit 0
               ;;
