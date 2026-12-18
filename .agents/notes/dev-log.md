@@ -42,7 +42,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 插件更新文案 | 通用组件的入口开关标题与读屏名称统一为「插件更新」，英文Plugin updates；正式组件、原型、词典及已有禁用状态检查同步。 |
 | 主题选择卡片 | 五个主题统一仅显示单选控件与名称，移除经典湛蓝及跟随平台的说明小字；Settings、主原型及内嵌设置演示同步，主题预览与保存行为沿用既有实现。 |
 | 其他组件 | Settings复用SettingsSubtabs呈现「通用组件／语音朗读」；通用组件保留插件更新及终端扩展开关，新增默认关闭的hostSettingsShell与speechComponentEnabled；「统一设置弹窗样式」说明开启后宿主设置弹窗改用与工作台一致的底部抽屉，设置项与保存方式不变。保存后由SpeechComponent控制会话喇叭入口、正文监听与状态轮询，停用停止音频并保留服务配置，条件页签与草稿显隐见UI规范第0.1节。 |
-| 项目与个人整理 | 宿主工作区汇总、已有目录注册、新目录创建、重复检测、重命名、移除与身份恢复；宫格／列表、字段显隐、置顶／收藏及持久化偏好。归档是工作台绑定状态，归档后业务只读、个人标记可改、可恢复。 |
+| 项目与个人整理 | 宿主工作区汇总、已有目录注册、新目录创建、重复检测、重命名、移除与身份恢复；宫格／列表、字段显隐、置顶／收藏及持久化偏好。宫格卡片底部提供「新对话」入口，复用官方`uiWorkspace.connectWorkspace`（`api.newSession`）在对应项目创建并打开会话，创建中禁用，目录异常或归档禁用。归档是工作台绑定状态，归档后业务只读、个人标记可改、可恢复。 |
 | 项目初始化 | `shared/project-initialization`及服务端初始化流程；「新建项目」「添加已有项目」两组配置各自带开关，只写基础文件、Agent 规范与 Git，不再生成提交规则文件，旧版提交规则字段读取时丢弃，克隆不补齐。已有关闭时整组不写盘，已有条目不覆盖；失败保存待重试记录，复用已登记工作区并支持原路径重试。 |
 | 全局与项目规则 | `server/project-rules`、`rules-save`及`ProjectRulesSettings/ProjectRuleDetail/RulesEditor`；官方AGENTS发现、全局及多项目命名规则、开关、多选范围、Markdown编辑与预览。规则详情共用设置外层，650ms防抖串行自动保存；其他设置统一点击保存。 |
 | 私人订制 | `server/personalization`、`personal-save`及设置四个子菜单；实际DSH主目录下的IDENTITY／USER／SOUL／MEMORY文件，官方fs优先、版本写入及限定目录授权，缺失时本机普通文件实现。官方systemPrompt独立section禁止插值，作用于后续提示词组装；部分成功逐文件推进，关闭不提交未保存档案。 |
@@ -50,6 +50,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 会话与快捷输入 | 导航、新建、改名、归档／恢复、永久删除；独立SessionProvider复用官方输入、项目／模式、模型／推理强度、附件及语音入口。跨项目／模式保留正文和引用，上传失败可重试，提交失败保留草稿。 |
 | 项目详情右栏 | `entry.tsx`、`ProjectSidebarController/ProjectSidebarHeader`；有可用会话才显示入口，只复用上次成功目标或最近候选，点击后才持有引用及展开。失效目标撤下，其他候选等待再次点击；服务契约不匹配不注册入口。 |
 | 待办与Agent | CRUD、快速／完整创建、添加与搜索共用输入、优先级筛选排序、描述Markdown、文件／旧图片兼容、会话草稿交接及5秒删除撤销。Agent工具保留当前会话／项目身份、归档及全局管理权限限制；RSS工具只读且不扩大待办授权。 |
+| 会话页项目待办 | `SessionTodoDock` 注册会话顶栏 `conversation.session.header.utilities`（order 20），`SessionTodoPanel` portal 到主会话 `[data-conversation-content]` 右侧，设置 `--dsh-chat-end-reserve:320px`；最大预留不足时按实际计算切换覆盖宽抽屉。顶栏入口不复用数量角标（数量保留悬停提示与面板副标题），与自动朗读按钮共用 `wb-header-icon-btn` 28px 方形、15px 二级色图标和 ghost 悬停色 `--dsw-alias-interactive-bg-hover`（与宿主更多按钮一致）。面板 `z-index:0` 低于宿主弹窗、菜单与输入区浮层，不遮挡其他弹窗。通用配置偏好 `sessionTodoVisible`（默认true）与 `sessionTodoPersistent`（默认false）控制入口显示与默认常驻展开，手动切换仅作用于当前会话。面板支持快速添加、完成／重开、删除、5秒状态／删除撤销、标题直达项目详情待办弹窗（`api.pendingTodo`）、底部打开项目；分组与项目详情共用 `preferences.detail[group]` 及互斥展开/隐藏组inert，无面板内收起按钮。数据复用快照RPC，15秒与焦点轮询，写入后本地更新并按 mutation 代次丢弃过期读取。 |
 | 搜索与诊断 | 搜索项目名称／目录、会话标题、待办标题／描述；正文仅接官方实验套件。诊断目录、列表缓存、孤儿子代理和空会话，进入面板自动重查；确认后分批修复／删除，记录成功、跳过及失败。修复完成的成功／跳过／失败摘要走 Toast，存在可重试失败项时在 Toast 尾部提供文字按钮，失败详情保留在原区域；重新检查失败持续内联显示。 |
 | 首页与概览 | 默认运行中／待办／近期会话／技能／订阅五卡，诊断及连接器保留在完整七项排序中，最多显示六卡；拖拽及Alt＋方向键排序。概览顺序为运行中／近期会话／待办／诊断／技能／订阅／连接器。运行中、近期会话与待办共用「标题＋用途说明＋分隔线」页头，右侧列表不再重复标题；RSS标题下补充共用用途说明。 |
 | 概览与弹窗生命周期 | `WorkbaseOverview`持有共享外层；技能／连接器／RSS及规则二级页以`ModalFlow`替换内容，保留列表、滚动、焦点与busy状态。面板操作统一根节点Toast，持久化成功但刷新失败明确区分——回执走Toast，刷新失败走顶部横幅并带陈旧数据后缀；弹窗打开期间的执行失败保留弹窗内联告警，不转投Toast。 |
@@ -76,7 +77,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 场景 | 当前结论及理由 |
 | --- | --- |
 | 迁移源项目移出 | 用户进一步明确宿主原生工作区也移除。保留内部源绑定与设置供撤销，completed回执落盘后调用官方delete，只删原workspaceId登记与显示顺序，目录和日志保留。启动及同步补齐旧批次，后来同路径新登记不自动删除；运行会话或源新增会话阻止清理。撤销先核验再官方create复用／恢复登记，更新新ID；存储未知时不删恢复登记。 |
-| 提示通道路由 | 操作回执（成功及写入已落盘后的刷新失败回执）走顶部Toast；读取与刷新失败持续显示在原区域或顶部横幅，不与回执混排；弹窗打开期间发生的执行失败保留弹窗内联告警与重试入口，不转投Toast（与原型commitWrite同规则，见UI-DESIGN L485裁决）。TerminalSettings在Workbase根之外暂无notify通道，保存回执仍内联，为已知例外。 |
+| 提示通道路由 | 操作回执（成功及写入已落盘后的刷新失败回执）与未落盘的操作失败走顶部Toast；只有写入已有结果后的刷新失败与读取失败持续显示在对应区域或顶部横幅，不与回执混排；需要就地修改输入的表单／字段校验仍内联，弹窗内的确认执行失败（如删除会话）由根节点Toast告知。TerminalSettings在Workbase根之外暂无notify通道，保存回执仍内联，为已知例外。 |
 | 两处小字精简 | 私人订制的路径对日常编辑无必要，正常生效说明不在每个菜单重复；必要范围保留在介绍，服务未就绪不隐藏。备份密钥路径及不随备份保存的后果直接关系恢复，保留；生成与自动选择细节归需求文档，界面只留关键结果，覆盖范围未扩大。 |
 | 设置说明可理解性 | 按用户要求精炼其余设置说明，缩短重复标题及操作枚举；权限、已有文件保护、会话隔离缺失、密钥不在备份内及恢复范围仍明确。订阅频率适用于已启用来源，扩展介绍不再把它误写成仅新增默认值；业务行为与保存方式未变。 |
 | 通用组件文案密度 | 用户要求长说明精炼，删除重复的按钮相对位置和二级菜单显隐描述；保留影响用户操作判断的生效时间与停用结果。只修改说明，不改变设置保存或功能行为。 |
@@ -110,6 +111,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 快捷输入、附件与右栏 | 文件导入共用官方bar.addFiles、限制和上传状态，上传中／失败阻止发送。跨项目／模式按官方addAttachments→rebindDraftFiles→正文交接→removeAttachment顺序转移，失败保留旧引用；全部附件读取完成并等待界面接管后释放，无固定延时。右栏只读核项目、归档、header.cwd及有效目录，点击才连接，不创建会话或改变Agent目录。语音仅镜像官方活动组件，未挂载隐藏，不自动启用。 |
 | 待办权限与附件 | 待办删除5秒撤销保留原ID、引用及状态并增加版本；Agent不能使用用户撤销接口。附件合计10个／单个10 MiB，旧图片兼容、不删共享对象；Agent引用须来自当前会话。普通RPC32 KiB，owner规则／设置40 MiB、消息128 KiB；正文附件走owner二进制路由，原文件POST streaming、GET使用/content buffered。会话交接只准备草稿，由用户发送。 |
 | 宿主入口与更新生命周期 | 保留官方Root注册项、children与授权，只可逆适配已核契约；自定义终端只替换显示，不新建终端／目录或伪造输出。启动打开工作台默认关闭，仅桌面启动选择一次，不因重连抢页面。更新热重载只保留窗口批次，不持有旧代理；在途响应丢失为unknown，卸载停止未开始步骤，重启清批次。 |
+| 会话页项目待办停靠 | 按用户确认的方案A实现；顶栏官方 toolbar 入口负责开合，面板内不设收起按钮，顶栏不显示数量角标。右侧320px由宿主 `--dsh-chat-end-reserve` 让位，不能预留时改覆盖抽屉，不强行挤压会话。分组交互与项目详情共用偏好和互斥展开，行内操作仍走既有待办命令与5秒撤销；不新增独立待办存储或服务端端点。工作树会话按工作区归属回退解析项目；面板关闭与切换会话时释放预留和portal节点。通用配置主开关控制入口与面板整体隐藏，常驻子设置只改默认开合，不覆盖用户的会话内临时手动切换。 |
 | UI维护与文案 | 共用规格只维护UI-DESIGN第0节，样式真源及生成链见AGENTS；不在日志复述所有字号／颜色／间距。设置分区介绍保留，只有用户指定两处说明强制单行并保留全文title；错误、禁用原因、范围及覆盖／截断边界保留。弹层边界取dialog／面板／视口交集，断点按面板，能力查询留media；五卡900px以上单行，899px及以下三列、719px两列、419px单列，六卡960px及以上单行、720–959px三列。 |
 | 迁移交互与执行边界 | 按名称选择目标后直接执行；源明确缺失且绑定一致可迁入，撤销要求目录恢复。确认／撤销核验回执、实体归属、身份及运行状态，缺少官方登记生命周期能力阻止新迁移。原生源登记经官方delete移除，历史执行目录及日志不改；不暗示宿主具备跨目录会话事务。 |
 | 语言与主题 | 构建只翻译静态源码及模板，动态标签延迟查词典；用户内容、标识键及Agent草稿不自动改写，官方复用组件保持宿主语言。跟随平台按语义继承令牌，缺失逐项回退；新增客户端文案补英文词典。终端ANSI预览仅为设置页局部配色例外。 |
@@ -171,6 +173,82 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-18 · 修正待办面板层级并对齐更多按钮悬停样式
+
+**背景**：用户反馈待办面板会遮住宿主其他弹窗；待办与自动朗读按钮的悬停和选中色仍不对，要求使用「更多」按钮那样的悬停色。
+
+**决策**：将待办面板 `z-index` 从 10 降到 0，使其保持在静态会话内容之上、宿主菜单／弹窗／环境浮层／输入区浮层之下。核对宿主实现，更多按钮使用默认 `Button`（ghost）加 `size="sm"`、28px 方形、15px 二级色图标，悬停为 `--dsw-alias-interactive-bg-hover`；因此两按钮由 toolbar 改为 ghost，共享 `wb-header-icon-btn` 的 28px 方形、零内边距、15px 二级色图标，选中态仅使用同一 `--dsw-alias-interactive-bg-hover` 背景且不改变图标色。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、typecheck 通过、926 项测试中 913 通过／13 跳过／0 失败）；`npm run build` 连续两次 `lib/client.js` 均为 1881856 字符、SHA-256 `F86C25A1BA15ED3F9E397B23AB15F85EC51D8FAEA736932656A0D4D2F2F094E2`（幂等）。`npm run pack` 生成 `dsh-workbase-1.5.0-c68c1916.tgz`（1086341 字节，SHA-256 `C68C191677874149365A24654F20DBF91CD4D68333D4075F792E3FBD7B300626`）并装进 `preview`，客户端哈希同工作区；preview 重启 PID 33216 监听 34720。
+
+**遗留**：需在 preview 人工复核面板不再遮挡环境浮层等其他弹窗、按钮悬停与选中视觉同更多按钮。未提交或发布。
+
+### 2026-12-18 · 精简会话页待办入口并新增通用配置开关
+
+**背景**：用户反馈顶栏待办数量角标必要性问题，要求待办与自动朗读按钮选中色和悬停一致、元素大小与更多／侧栏等按钮一致，并在设置-通用配置增加会话页待办按钮开关及「开启常驻」子设置。
+
+**决策**：数量不是顶栏必需信息，移除角标，保留悬停提示和面板副标题计数。两按钮共用 `wb-header-icon-btn`（28×28、零内边距），选中态直接使用宿主 `--dsw-alias-button-tool-bar-hover`，与 toolbar 悬停同色。配置新增 `sessionTodoVisible`（默认 true）和 `sessionTodoPersistent`（默认 false），经由 `preferencesSchema`、`preferenceFields`、设置命令和 `saveSettings` 持久化；主开关关闭隐藏入口并收起面板但保留子设置值；常驻开启时进入会话默认展开并跨会话保持，顶栏入口仍可临时收起当前会话。文案采用「会话页待办按钮」「待办栏常驻显示」及对应说明。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、typecheck 通过、926 项测试中 913 通过／13 跳过／0 失败）；`npm run build` 连续两次 `lib/client.js` 均为 1881689 字符、SHA-256 `9FBF22892E303CEC7324B7DEC4EE7638915E5C4C99F60BAC70F44A1D7B3D5B84`（幂等）。`npm run pack` 生成 `dsh-workbase-1.5.0-8e6c4392.tgz`（1086308 字节，SHA-256 `8E6C43923F5A1E59CF012F25FF0CBB9E08983C863B6E57BC0F9CCED14EC26A62`）并安装到 `preview`，客户端与服务端产物哈希同工作区；preview 服务重启 PID 30608 监听 34720。
+
+**遗留**：需在 preview 界面人工核对顶栏按钮实际像素大小、选中与悬停色、通用配置开关和常驻进入会话行为。未提交或发布。
+
+### 2026-12-18 · 会话页按推荐方案 A 接入项目待办侧栏
+
+**背景**：用户要求将项目待办列表放到会话区域，确认采用右侧可收起待办栏方案 A；同时要求待处理／已完成分组交互与项目详情一致，并移除面板内「收起待办栏」按钮。
+
+**决策**：不新建第二套侧边栏或服务端待办接口。顶栏清单入口注册到 `conversation.session.header.utilities`，面板 portal 到主会话 `[data-conversation-content]` 并设置 `--dsh-chat-end-reserve:320px`，按宿主实际 `--dsh-chat-end-reserve-max` 判断宽列预留或覆盖抽屉；关闭只保留顶栏入口。分组复用项目详情 `preferences.detail[projectId].group` 与互斥展开、隐藏组 inert、200ms 网格过渡；行内完成／删除沿用既有命令、版本校验与5秒撤销，标题通过新增 `api.pendingTodo` 直达项目详情里的待办弹窗。快照读取以15秒轮询与焦点刷新，写入后本地更新并用 mutation 代次丢弃过期响应。样式写在 `src/client/styles.css` 的宿主作用域段落，使用宿主语义令牌，不改生成物 `prototype.css`。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、typecheck 通过、测试 922 项中 909 通过／13 跳过／0 失败，新增 `test/session-todos.test.ts` 8 项覆盖渲染、排序、只读、英文、分组偏好、完成／删除撤销、失败保留与入口接线）；`npm run build` 连续两次 `lib/client.js` 均为 1879309 字符、SHA-256 `C821CE3898432F4C75BA2E2294E5814181D1EB8D78A7D028276174FB921C38A0`（幂等）。`npm run pack` 生成 `dsh-workbase-1.5.0-ce49c606.tgz`（1085623 字节，SHA-256 `CE49C606CB1386B417C17BDFFBCBCD353F3BB5F4FCFCBEE0E4866D0F29FCEC94`）并装进 `preview`；`preview/node_modules/dsh-workbase` 的 `dist/index.js`（`E28B2380…`）与 `lib/client.js`（`C821CE38…`）哈希与工作区一致，重启 preview 服务 PID 32340 监听 34720，未认证 GET 返回 401。真实宿主视觉、窄列抽屉与门户 DOM 行为未在本次自动化中验证。
+
+**遗留**：需在 preview 界面人工核对顶栏入口、宽列预留、窄列覆盖、分组切换与行内操作；若后续宿主提供公开右栏页签追加能力，可再评估与官方右栏合并。未提交或发布。
+
+### 2026-12-17 · 修复会话永久删除报参数不合法、未落盘操作失败改走 Toast
+
+**背景**：用户删除 `session-605a02e5-0dcb-455b-bfc1-3852c764fb12` 时顶部横幅报「参数不合法，请检查输入」。
+**决策**：① 根因是 `HostSession` 为重新认领项目加入可选 `cwd` 后，`service.deleteSession` 把完整会话对象写入 `pendingSessionDeletions[].witness`，而严格 `stateSchema` 只允许五个固定字段，持久化解析抛 ZodError 并被 RPC 统一映射成「参数不合法」；新增 `deletionWitness` 只保存固定见证字段，保存与回执比对共用同一投影，`cwd` 不进入回执、仍由删除身份 `sessionIdentity` 校验。② `Workbase.execute` 中未落盘且无回执的操作失败改走根节点 Toast，只有写入已有结果后的刷新失败继续保留顶部横幅与重试入口；同步 UI 规范提示通道路由，补充服务端与客户端回归测试。
+**证据**：`npm run check` 通过（secret-scan 0 命中、typecheck 通过、测试 914 项中 901 通过／13 跳过／0 失败、构建通过，客户端 1853262 字符）；新增 `test/service-audit-regression.test.ts`「会话列表带回 cwd 时删除回执只保存固定见证字段」与 `test/ui-home.test.ts`「未落盘的操作失败改为 Toast，写入成功后的刷新失败仍保留顶部横幅」。`npm run pack` 生成 `dsh-workbase-1.5.0-0dd09d0a.tgz`，装入 `preview` 后六项 bundles 与七个连接器依赖保留；`preview/node_modules/dsh-workbase` 的 `dist/index.js`（`e28b2380…`）与 `lib/client.js`（`42d88f55…`）SHA-256 与工作区一致；重启 34720（PID 31768）后端口监听正常。
+**遗留**：未在真实界面再次点击删除该会话或浏览器视觉验收；验证没有改动用户会话数据。既有历史持久回执（另一会话）保持原样，字段与新投影兼容。
+
+### 2026-12-17 · 项目卡片新增「新对话」快捷入口
+
+**背景**：用户要求项目卡片提供「快速开启对话」能力；先出 UI 方案原型，随后确认采用方案 A（卡片底部动作行描边按钮），点击后直接在对应项目创建新会话并打开，不弹输入框。
+**决策**：复用既有 `ClientPort.newSession`（`entry.tsx` 走官方 `uiWorkspace.connectWorkspace` + `openSession`），不新增 RPC 或自建会话创建降级；仅宫格卡片底部常显入口，最近会话链接保留在同行左侧，无会话或隐藏字段时按钮右对齐；本地 `startingSession` 处理禁用、`aria-busy` 旋转图标与「正在创建…」，失败用 Toast；目录异常或归档项目禁用并以 title 说明原因；列表视图不加入口。样式真源改 `docs/ui/ui-directions.html`（含原型卡片与 `message-square-plus` 图标），经 `sync-ui` 生成 `prototype.css`/`prototype-icons.ts`，正式组件 `Home.tsx` 与英文词典同步，并更新 PRD 与 UI 规范。UI 评审原型保留在 `docs/ui/quick-chat-prototype/`，未接入产品构建。
+**证据**：`npm run check` 通过（secret-scan 0 命中、typecheck 通过、测试 912 项中 899 通过／13 跳过／0 失败、构建通过，客户端 1853237 字符）；`npm run build` 连续两次 `lib/client.js` SHA-256 均为 `accb27993ce1717c3626f80fa786bc8676795bac356aad80c1dbefad4540d5cb`；新增断言在 `test/home-render.test.ts`（入口数量与目录异常禁用）与 `test/prototype-css.test.ts`（底部动作行、按钮规格与忙碌动画）。`npm run pack` 生成 `dsh-workbase-1.5.0-38a41724.tgz`（1080116 字节）；`CI=true dsh plugin --profile preview add file:D:/Projects/dsh-workbase/dsh-workbase-1.5.0-38a41724.tgz` 退出码 0，preview 的六项 bundles 与七个连接器依赖保留，`dsh-workbase` 依赖改为该包；`preview/node_modules/dsh-workbase` 的 `dist/index.js`（`52d59160…`）与 `lib/client.js`（`accb2799…`）SHA-256 与工作区一致；重启 `dsh --profile preview --no-open --port 34720`（PID 27808）后端口监听正常，未认证 GET 返回 401。
+**遗留**：真实宿主页面上点击新建会话整链路、浏览器视觉与触屏表现未验收；列表视图未提供该入口。
+
+### 2026-12-17 · 支持通过 BREAKING CHANGE footer 发布 major 版本
+
+**背景**：项目把「代码重构」定为 minor 后没有任何 type 能触发 major，需要保留显式的大版本通道。
+**决策**：`release.config.mjs` 的 `releaseRules` 顶部加入 `{ breaking: true, release: 'major' }`；提交使用会发版的 type（如代码重构）并在正文末尾写 `BREAKING CHANGE: 不兼容说明` 时优先按 major 发版，普通代码重构仍为 minor。`AGENTS.md` 与 `.agents/rules/git-commit-message.md` 补充用法与 workflow 跳过类型的注意事项；`release-changelog.test.ts` 通过真实 `analyzeCommits` 验证 breaking 提交为 major、无 footer 为 minor。
+**证据**：`npx tsx --test test/release-changelog.test.ts` 11/11 通过；`npm run check` 通过（secret-scan 0 命中、测试 911 项中 898 通过／13 跳过／0 失败、构建通过，客户端 1850585 字符）。
+**遗留**：未执行提交或发版；需要发大版本时仍需先完成该提交再推送 `main`。
+
+### 2026-12-17 · 「代码重构」发版级别调整为 minor
+
+**背景**：用户指定「代码重构」也使用 minor，不触发 major 升级。
+**决策**：按项目约定覆盖全局表中的 major：`release.config.mjs` 的 `代码重构` releaseRules 改为 minor；同步更新 `AGENTS.md` 发版表、`.agents/rules/git-commit-message.md` 的 type 表与归类顺序（注明项目约定与全局表 major 的差异），并更新 `release-changelog.test.ts` 断言。
+**证据**：`npx tsx --test test/release-changelog.test.ts` 10/10 通过；`npm run typecheck` 通过；`npm run check` 通过（secret-scan 0 命中、测试 910 项中 897 通过／13 跳过／0 失败、构建通过，客户端 1850585 字符）。
+**遗留**：未执行提交或发版；历史 CHANGELOG 记录保持原样。
+
+### 2026-12-17 · 发版提交类型对齐全局规范：新增特性与 CI/CD
+
+**背景**：用户要求提交类型与发版级别按全局 Git 提交规范执行：原「新增文件」改为「新增特性」（minor），并新增「CI/CD」（不发版），归类顺序同步强调先判断对外契约是否破坏。
+**决策**：`release.config.mjs` 的 `headerPattern` 允许 type 含 `/` 以解析 `CI/CD`，`releaseRules` 改为「新增特性」minor 并显式声明 `CI/CD` 与「样式修改」「其他提交」不发版；`release-notes-writer.mjs` 的章节与旧类型别名同步（`新增文件` 与英文 `ci` 保留历史归类），`release-sync-docs.mjs` 的更新弹窗类型加入「新增特性」并兼容历史「新增文件」；workflow 的预跳过分支补 `CI/CD`；`AGENTS.md` 与 `.agents/rules/git-commit-message.md` 同步全局规则。
+**证据**：`npm run check` 通过：secret-scan 0 命中、`tsc --noEmit` 0 错、测试 910 项中 897 通过／13 跳过／0 失败、构建通过（客户端 1850585 字符）；新增解析与发版级别用例覆盖「新增特性」「CI/CD」，定向 `release-changelog`／`help-menu` 21/21 通过。
+**遗留**：本次未执行提交或发版；旧类型「新增文件」仅保留在历史 CHANGELOG 与更新弹窗的兼容归类中，不再触发新版本。
+
+### 2026-12-17 · 测试体系收敛：环境能力跳过、拆分 UI 交互与文案样式断言表驱动
+
+**背景**：本机全量测试有 14 项因 Windows 缺少符号链接权限、`sqlite3` 等环境能力失败，`npm run check` 无法给出可用信号；`test/ui-interaction.test.ts` 单文件 2909 行、105 项，且部分纯静态文案／样式断言重复铺开，维护成本偏高。
+**决策**：
+1）新增 `test/capabilities.ts`，启动时实测文件与目录符号链接、Windows 目录联接及 `sqlite3` 可用性；纯依赖符号链接的用例按能力跳过，混合用例只守卫符号链接子断言，保留原有业务覆盖；`sqlite3` 缺失跳过 SQLite 快照用例。
+2）不把失败简单按 `win32` 全跳：把跨平台语义差异分别修正——`link` 冲突接受 `EEXIST|EISDIR`、Windows 不校验 POSIX 权限位、Git 路径按 `path.resolve` 归一化、Windows 目录联接用 `rmdir` 清理，临时目录清理在 `plugin.test.ts` 增加重试以降低 Windows 偶发 `EBUSY`，并探测本机是否真实支持冒号文件名后再构造不可恢复路径用例。
+3）把 `ui-interaction.test.ts` 的公共 imports 与 `harness`／`fixture`／终端与语音替身抽到 `test/ui-harness.ts`，105 项按面板拆为 `ui-migration`／`ui-home`／`ui-rss`／`ui-market-extensions`／`ui-connectors`／`ui-overview`／`ui-settings`／`ui-terminal-speech` 八个文件。
+4）纯文案、静态 DOM 与 CSS 断言改为表驱动：`prototype-css.test.ts` 15 项合并为 2 项命名用例；`mcp-render.test.ts` 两个空态文案用例合并为表；`settings-render.test.ts`、`rss-panel.test.ts`、`ui-connectors.test.ts` 的重复 includes／match 断言收成数组遍历；核心交互与契约断言未删除。
+**证据**：`npm run check` 通过：secret-scan 0 命中、`tsc --noEmit` 0 错、测试 909 项中 896 通过／13 跳过／0 失败（跳过含按能力跳过的符号链接／SQLite／不可表示文件名用例与既有平台跳过），`node build.mjs` 通过（客户端 1850585 字符，与改动前一致）。拆分后 8 个 UI 文件单独运行 105/105 全过；`test/ui-interaction.test.ts` 已删除。
+**遗留**：具备符号链接权限与 `sqlite3` 的环境仍会执行被跳过的断言；本次只调整测试，无业务源码改动，未做浏览器视觉与真实宿主复验；改动尚未提交。
 
 ### 2026-12-17 · 更新弹窗文案支持从提交正文提取编号修改点
 
