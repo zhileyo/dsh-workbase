@@ -2,7 +2,7 @@
 type Answer<T> = { ok: true; value: T } | { ok: false; error: { message: string } };
 export interface Bundle {
   name: string; version?: string; updatable?: boolean; update?: 'registry' | 'git';
-  installed: boolean; availability: 'profile' | 'installation' | 'missing'; official: boolean;
+  installed: boolean; enabled?: boolean; availability: 'profile' | 'installation' | 'missing'; official: boolean;
   source?: string;
 }
 interface Versions {
@@ -10,7 +10,7 @@ interface Versions {
   versions?: { version: string; bundle: boolean; prerelease?: boolean; deprecated?: string; incompatible?: unknown }[];
 }
 export interface Change {
-  application: string; error?: { diagnostic?: string; code?: string };
+  application: string; error?: { diagnostic?: string; code?: string; message?: string };
   packageResult?: { output?: string };
 }
 /** Change.application 落在这些值即批次未成功（cancelled 同样按失败呈现）；组件侧 stepTone 复用。 */
@@ -19,10 +19,10 @@ interface UpdateResult { from: string; to: string; step: 'check' | 'remove' | 'i
 export type UpdateStep = 'checking' | 'removing' | 'installing' | 'restoring';
 export interface UpdateProgress { requestId: string; step: UpdateStep }
 export interface PluginManagerPort {
-  listBundles(options: Record<string, never>): Promise<Answer<Bundle[]>>;
+  listBundles(options: { names?: readonly string[] }): Promise<Answer<Bundle[]>>;
   listVersions(name: string, options: object): Promise<Answer<Versions>>;
   updateBundle(name: string, version: string, options: { registry: string | null; requestId: string }): Promise<Answer<UpdateResult>>;
-  setBundleEnabled?(name: string, enabled: boolean): Promise<Answer<unknown>>;
+  setBundleEnabled?(name: string, enabled: boolean): Promise<Answer<Change>>;
 }
 export interface UpdateItem extends Bundle {
   status: 'waiting' | 'checking' | 'available' | 'current' | 'skipped' | 'updating' | 'updated' | 'restart' | 'failed' | 'unknown';

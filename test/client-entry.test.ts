@@ -24,15 +24,20 @@ const entryExternal = ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/
 // 未提供的可选宿主服务保持不可用；终端显示层由独立组件测试负责。
 const optionalServices = { inject() {} };
 
-test('语音播报开关变化时经官方插件接口同步朗读插件，基线与失败不误触发', async () => {
+test('语音朗读开关与官方朗读插件共用 pluginManager 状态并双向同步', async () => {
   const result = await build({ entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
     jsx: 'automatic', write: false, external: entryExternal, loader: { '.css': 'text' } });
   const module = { exports: {} as { apply(context: unknown): void } };
   runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
   const entries = new Map<string, any>();
   let preferences = initialState().preferences, revision = 1;
-  let failing = false;
+  let officialEnabled = false, failing = false;
   const toggles: boolean[] = [];
+  const listQueries: unknown[] = [];
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+  const bundle = () => ({ name: '@deepseek-ai/dsh-read-aloud-bundle', installed: true, enabled: officialEnabled,
+    availability: 'profile', official: true });
+  const settle = () => new Promise(resolve => setTimeout(resolve, 0));
   module.exports.apply({
     ...optionalServices,
     connection: { rpc: { async call(_channel: string, _endpoint: string, command: any) {
@@ -40,12 +45,18 @@ test('语音播报开关变化时经官方插件接口同步朗读插件，基�
       return { ok: true, value: command.op === 'snapshot' ? { revision, preferences } : { saved: true } };
     } } },
     remote: { pluginManager: {
-      async listBundles() { return { ok: true, value: [] }; },
+      async listBundles(options: any) {
+        listQueries.push(options);
+        return { ok: true, value: options?.names?.length ? [bundle()] : [bundle()] };
+      },
       async setBundleEnabled(_name: string, enabled: boolean) {
         if (failing) throw new Error('access denied');
-        toggles.push(enabled); return { ok: true, value: { application: 'applied' } };
+        toggles.push(enabled); officialEnabled = enabled; return { ok: true, value: { application: 'applied' } };
       },
-    }, $on() { return () => {}; } },
+    }, $on(event: string, listener: (...args: unknown[]) => void) {
+      const current = listeners.get(event) ?? []; current.push(listener); listeners.set(event, current);
+      return () => listeners.set(event, (listeners.get(event) ?? []).filter(item => item !== listener));
+    } },
     effect() {}, on() {},
     slots: {
       inject(_name: string, register: () => () => void) { register(); },
@@ -56,17 +67,27 @@ test('语音播报开关变化时经官方插件接口同步朗读插件，基�
     layout: {}, uiWorkspace: {},
   });
   const api = entries.get('main').component().props.api as ClientPort;
-  const save = (speechComponentEnabled: boolean) => api.call({ op: 'settings', theme: preferences.theme, permissions: {},
-    options: { home: preferences.home, root: '', speechComponentEnabled } });
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(listQueries[0])), { names: ['@deepseek-ai/dsh-read-aloud-bundle'] }, '按官方 listBundles 接口读取朗读组合包状态');
+  assert.equal(api.readAloud?.getSnapshot().enabled, false);
+  // 官方插件页切换开启：变更事件触发重读，我们的开关和会话入口跟随。
+  officialEnabled = true;
+  for (const listener of listeners.get('plugin-manager/changed') ?? []) listener();
+  await settle();
+  assert.equal(api.readAloud?.getSnapshot().enabled, true, '官方插件页切换后工作台开关立即同步');
   await api.call({ op: 'snapshot' });
-  assert.deepEqual(toggles, [], '首次快照只记录基线，不覆盖官方插件页的手动启停');
-  await save(true);
-  assert.deepEqual(toggles, [true], '开启时经 pluginManager 启用官方朗读插件');
-  await save(true);
-  assert.deepEqual(toggles, [true], '开关值未变化不重复调用官方接口');
+  assert.equal(api.readAloud?.getSnapshot().enabled, true, '旧的工作台偏好不覆盖官方组合包状态');
+  // 工作台开关关闭：直接经官方 setBundleEnabled 接口切换，状态与官方一致。
+  await api.readAloud!.setEnabled(false);
+  assert.deepEqual(toggles, [false], '工作台开关直接调用官方插件接口');
+  assert.equal(api.readAloud?.getSnapshot().enabled, false);
+  assert.equal(officialEnabled, false);
+  // 官方接口失败：状态回滚并保留失败原因，不静默假装成功。
   failing = true;
-  await save(false);
-  assert.deepEqual(toggles, [true], '官方接口失败时静默保留现状，不阻塞设置保存');
+  await assert.rejects(api.readAloud!.setEnabled(true), /access denied/);
+  assert.equal(api.readAloud?.getSnapshot().enabled, false);
+  assert.equal(api.readAloud?.getSnapshot().busy, false);
+  assert.match(api.readAloud?.getSnapshot().error ?? '', /access denied/);
 });
 
 test('正式main入口声明项目右栏Session席位，可选服务缺失不阻塞工作台且退出详情释放引用', async () => {
@@ -323,7 +344,7 @@ test('A19：提交保护请求保留取消后的令牌回执，释放使用独�
   assert.equal(commands.length, 2);
 });
 
-test('快捷输入框不再镜像宿主模型选择器：宿主声明了子插槽也能正常激活', async () => {
+test('快捷输入框镜像宿主模型选择器，并用自有子槽别名转发内部渲染', async () => {
   const result = await build({
     entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
     jsx: 'automatic', write: false, external: entryExternal,
@@ -336,16 +357,24 @@ test('快捷输入框不再镜像宿主模型选择器：宿主声明了子插�
     options: {}, locale: 'model',
     children: {
       'conversation.input.model.label': { kind: 'single', scope: 'session', inline: true },
-      'conversation.input.model.hint': { kind: 'single', scope: 'session' },
+      'conversation.input.model.options': { kind: 'list', scope: 'session' },
+      'conversation.input.model.pane': { kind: 'keyed', scope: 'session' },
     },
-    inject: () => ({}), component: () => createElement('button', null),
+    inject: () => ({ directory: { getSnapshot() {}, subscribe() {} } }), component: () => createElement('button', null),
+  };
+  const teamOption = {
+    options: { id: 'agent-team', order: 1 }, locale: 'team',
+    inject: () => ({ selectTeamMode: async () => null }), component: () => createElement('button', null),
   };
   module.exports.apply({
     ...optionalServices,
     connection: { rpc: {} }, effect() {}, layout: {}, uiWorkspace: {},
     on() { return () => {}; },
     slots: {
-      entriesOfSlot(name: string) { return name === 'conversation.input.model' ? [official] : []; },
+      entriesOfSlot(name: string) {
+        return name === 'conversation.input.model' ? [official]
+          : name === 'conversation.input.model.options' ? [teamOption] : [];
+      },
       inject(_name: string, register: () => () => void) { register(); },
       register(options: any, component: any) {
         entries.set(options.name, { options, component });
@@ -353,10 +382,19 @@ test('快捷输入框不再镜像宿主模型选择器：宿主声明了子插�
       },
     },
   });
-  assert.equal(entries.has('workbase.model-selector'), false, '模型选择由 ComposerMenu 直接走 modelDirectories');
   const main = entries.get('main');
   assert.ok(main);
-  assert.equal('workbase.model-selector' in main.options.children, false);
+  assert.ok('workbase.model-selector' in main.options.children, '主插槽声明工作台模型镜像');
+  const mirror = entries.get('workbase.model-selector');
+  assert.ok(mirror, '镜像官方 conversation.input.model');
+  assert.equal(mirror.options.locale, 'model');
+  assert.deepEqual(Object.keys(mirror.options.children).sort(),
+    ['workbase.model-selector.label', 'workbase.model-selector.options', 'workbase.model-selector.pane']);
+  assert.ok(mirror.options.inject('s1').directory);
+  const team = entries.get('workbase.model-selector.options');
+  assert.ok(team, '镜像官方模型菜单选项子槽');
+  assert.equal(team.options.id, 'agent-team');
+  assert.equal(team.options.locale, 'team');
 });
 
 test('启动自动更新等待配置与控制器，后台忙状态可订阅，重连和保存不重复触发', async () => {

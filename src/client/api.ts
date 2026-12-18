@@ -34,6 +34,15 @@ export interface ComposerProjectProps {
   projects: Snapshot['projects']; value: string; disabled: boolean;
   onChange(projectId: string): void;
 }
+export interface ReadAloudControlState {
+  enabled: boolean; busy: boolean; error?: string;
+}
+/** 工作台语音朗读开关与官方 read-aloud 组合包共用同一状态与控制接口。 */
+export interface ReadAloudControl {
+  getSnapshot(): ReadAloudControlState;
+  subscribe(listener: () => void): () => void;
+  setEnabled(enabled: boolean): Promise<void>;
+}
 export interface ClientPort {
   projectSidebar?: { select(project: SidebarProject | null): void };
   renderProjectSidebar?(): ReactNode;
@@ -60,6 +69,8 @@ export interface ClientPort {
   renderComposerProject?(props: ComposerProjectProps): ReactNode;
   /** 常驻后台更新任务的忙状态，不随设置页或更新弹窗卸载。 */
   pluginUpdateBusy?: { getSnapshot(): boolean; subscribe(listener: () => void): () => void };
+  /** 与官方 read-aloud 组合包共用的语音朗读开关。 */
+  readAloud?: ReadAloudControl;
   /**
    * 头部按钮请求聚焦的项目：点击会话页按钮时由宿主接线写入目标项目 id，
    * 工作台面板消费后调用 clear()。没有目标（解析失败）时快照为 undefined，工作台保持原样。

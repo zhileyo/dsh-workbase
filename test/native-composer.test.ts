@@ -296,7 +296,7 @@ test('菜单桥接按所选模式创建会话，并恢复结构化引用草稿',
 test('模式菜单沿用官方内置名称与说明，自定义同名模式不被替换', async () => {
   const ctx = {
     agentPresets: { remoteExportList: async () => ({ presets: [
-      { id: 'standard', isDefault: true }, { id: 'ptc', isDefault: false },
+      { id: 'standard', isDefault: true }, { id: 'chat', isDefault: false }, { id: 'ptc', isDefault: false },
       { id: 'cordis', isDefault: false }, { id: 'minimal', name: '我的极简', description: '自定义说明', isDefault: false },
     ] }) },
     sessionController: { modelCatalog: async () => ({ groups: [], default: { provider: 'p', model: 'm' }, failures: [] }) },
@@ -304,11 +304,23 @@ test('模式菜单沿用官方内置名称与说明，自定义同名模式不�
   const catalog = await createHost(ctx).catalog!();
   assert.equal(catalog.presets[0]!.name, '标准模式');
   assert.match(catalog.presets[0]!.description!, /检索、编辑和终端/);
-  assert.equal(catalog.presets[1]!.requiresCodingTools, true);
-  assert.equal(catalog.presets[2]!.name, '创造模式');
-  assert.equal(catalog.presets[3]!.name, '我的极简');
-  assert.equal(catalog.presets[3]!.description, '自定义说明');
-  assert.equal(catalog.presets[3]!.requiresCodingTools, false);
+  assert.equal(catalog.presets[1]!.name, '聊天模式');
+  assert.match(catalog.presets[1]!.description!, /按需联网搜索/);
+  assert.equal(catalog.presets[2]!.requiresCodingTools, true);
+  assert.equal(catalog.presets[3]!.name, '创造模式');
+  assert.equal(catalog.presets[4]!.name, '我的极简');
+  assert.equal(catalog.presets[4]!.description, '自定义说明');
+  assert.equal(catalog.presets[4]!.requiresCodingTools, false);
+});
+
+test('聊天模式名称与说明提供英文词典，切换语言后菜单完整翻译', async () => {
+  const { setLanguage, presetText } = await import('../src/client/i18n.js');
+  setLanguage('en');
+  try {
+    const text = presetText({ name: '聊天模式', description: '接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。', builtIn: true });
+    assert.equal(text.name, 'Chat mode');
+    assert.match(text.description!, /web-style chat experience/);
+  } finally { setLanguage('zh'); }
 });
 
 test('原生输入初始加载失败及加载中取消均释放持有引用', async () => {

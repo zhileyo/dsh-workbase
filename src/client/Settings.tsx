@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
+import type { ReadAloudControl, ReadAloudControlState } from './api.js';
 import type { Command } from '../shared/commands.js';
 import type { Preferences, Snapshot } from '../shared/model.js';
 import { Icon, IconButton, Modal, ModalFlow, Picker, preventImeSubmit, type ModalState } from './ui.js';
@@ -42,6 +43,8 @@ function useEditableState<T>(initial: T, edited: () => void) {
   const [value, setValue] = useState(initial);
   return [value, (next: SetStateAction<T>) => { edited(); setValue(next); }] as const;
 }
+const noReadAloudSubscribe = () => () => {};
+const noReadAloudSnapshot = (): ReadAloudControlState | undefined => undefined;
 type InitializationFlag = 'basic' | 'agent' | 'git';
 /** 两组初始化开关只差文案：新建项目是「生成」，添加已有项目是「补齐」。 */
 const INITIALIZATION_COPY = {
@@ -69,12 +72,13 @@ function initializationRows(scope: 'create' | 'existing', value: InitializationG
   );
   return [row('basic'), row('agent'), row('git')];
 }
-export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, save, call, onClose, pickDirectory, dark = false, onRestored, describedBy, renderMarkdown, registerCloseGuard, embedded = true, onModalState, initialExtension, notify }: {
+export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, save, call, readAloud, onClose, pickDirectory, dark = false, onRestored, describedBy, renderMarkdown, registerCloseGuard, embedded = true, onModalState, initialExtension, notify }: {
   snapshot: Snapshot; busy: boolean; preview(theme: Preferences['theme']): void;
   /** 保存命令返回 false 表示未写入；返回对象时携带本次写入后的 revision，用于接续下一次保存。 */
   save(command: Command): Promise<boolean | { revision?: unknown }>; onClose(): void; dark?: boolean; pluginUpdateBusy?: boolean;
   pickDirectory(): Promise<string | null>;
   call?(command: Command): Promise<unknown>;
+  readAloud?: ReadAloudControl;
   notify?(message: string, tone?: 'success' | 'info'): void;
   onRestored?(): void;
   describedBy?: string;
@@ -114,7 +118,14 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
   const [pluginUpdateVisible, setPluginUpdateVisible] = useEditableState(snapshot.preferences.pluginUpdateVisible, edited);
   const [pluginAutoUpdate, setPluginAutoUpdate] = useEditableState(snapshot.preferences.pluginAutoUpdate, edited);
   const [terminalSettingsVisible, setTerminalSettingsVisible] = useEditableState(snapshot.preferences.terminalSettingsVisible ?? false, edited);
-  const [speechComponentEnabled, setSpeechComponentEnabled] = useEditableState(snapshot.preferences.speechComponentEnabled ?? false, edited);
+  const [legacySpeechComponentEnabled, setLegacySpeechComponentEnabled] = useEditableState(snapshot.preferences.speechComponentEnabled ?? false, edited);
+  const readAloudState = useSyncExternalStore<ReadAloudControlState | undefined>(
+    readAloud?.subscribe ?? noReadAloudSubscribe,
+    readAloud?.getSnapshot ?? noReadAloudSnapshot,
+    readAloud?.getSnapshot ?? noReadAloudSnapshot,
+  );
+  const speechComponentEnabled = readAloud ? (readAloudState?.enabled ?? false) : legacySpeechComponentEnabled;
+  const speechReadAloudBusy = readAloudState?.busy ?? false;
   const [sessionTodoVisible, setSessionTodoVisible] = useEditableState(snapshot.preferences.sessionTodoVisible ?? true, edited);
   const [sessionTodoPersistent, setSessionTodoPersistent] = useEditableState(snapshot.preferences.sessionTodoPersistent ?? false, edited);
   const [hostSettingsShell, setHostSettingsShell] = useEditableState(snapshot.preferences.hostSettingsShell ?? false, edited);
@@ -156,6 +167,9 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
     if (tab === 'tools' && toolsTab === 'speech' && speechComponentEnabled && !speechSave.status && !speechSave.busy && !speechSave.error)
       void speechSave.load();
   }, [tab, toolsTab, speechComponentEnabled, speechSave]);
+  useEffect(() => {
+    if (!speechComponentEnabled && toolsTab === 'speech') setToolsTab('general');
+  }, [speechComponentEnabled, toolsTab]);
   useEffect(() => { if (tab === 'personal' && !personalSave.catalog && !personalSave.busy && !personalSave.error) void personalSave.load(); }, [tab, personalSave]);
   const [selectedRule, setSelectedRule] = useState<string | null>(null);
   const rule = rules.projects.find(item => item.id === selectedRule);
@@ -224,7 +238,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
     <form className="wb-settings" aria-describedby={describedBy} onKeyDown={preventImeSubmit}
     onCompositionStart={() => rulesSave.composition(true)} onCompositionEnd={() => rulesSave.composition(false)} onSubmit={e => {
     e.preventDefault();
-    if (busy || picking || restoreBusy || personalSave.busy || speechSave.busy
+    if (busy || picking || restoreBusy || personalSave.busy || speechSave.busy || speechReadAloudBusy
       || (task.current.lock && task.current.lock !== 'rules')) return;
     if (nameInvalid) return;
     if (!extensionConfigSchema.safeParse(extensionConfig).success) {
@@ -418,9 +432,17 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
           <label className="wb-setting-row setting-row"><div><strong>统一设置弹窗样式</strong><small>{hostShellSupported ? '开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。' : '当前宿主不支持该样式，无法启用。'}</small></div>
             <input type="checkbox" aria-label="统一设置弹窗样式" checked={hostSettingsShell} disabled={busy || !hostShellSupported} onChange={e => setHostSettingsShell(e.target.checked)}/></label>
           {pluginUpdateBusy && <p className="settings-inline-note" role="status">插件正在检查或更新，完成后可调整入口显示。</p>}
-          <label className="wb-setting-row setting-row"><div><strong>语音朗读</strong><small>保存后启用会话语音朗读，并同步启停官方语音朗读插件；关闭时停止播放，保留配置与密钥。</small></div>
-            <input type="checkbox" aria-label="语音朗读" checked={speechComponentEnabled} disabled={busy || restoreBusy || speechSave.busy}
-              onChange={e => { setSpeechComponentEnabled(e.target.checked); if (!e.target.checked) setToolsTab('general'); }}/></label>
+          <label className="wb-setting-row setting-row"><div><strong>语音朗读</strong><small>与官方语音朗读插件共用同一开关，切换立即生效；关闭时停止播放，保留配置与密钥。</small></div>
+            <input type="checkbox" aria-label="语音朗读" checked={speechComponentEnabled} disabled={busy || restoreBusy || speechSave.busy || speechReadAloudBusy}
+              onChange={e => {
+                const next = e.target.checked;
+                if (!next) setToolsTab('general');
+                if (readAloud) {
+                  void readAloud.setEnabled(next).catch(error => notify?.(error instanceof Error ? error.message : t('语音朗读切换失败')));
+                } else {
+                  setLegacySpeechComponentEnabled(next);
+                }
+              }}/></label>
           </div>
           <div className="settings-subpanel" role="tabpanel" id="wb-settings-tools-panel-speech" aria-labelledby="wb-settings-tools-tab-speech" hidden={!speechComponentEnabled || toolsTab !== 'speech'}>
             <SpeechSettings draft={speechSave} disabled={busy || restoreBusy || !speechComponentEnabled}/>
@@ -431,7 +453,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
     {saveError && <p className="wb-warning" role="alert">{errorText(saveError)}</p>}
     {closingRules && rulesSave.dirty && <div className="rules-close-warning"><p className="wb-warning" role="alert">规则仍有未保存修改，请完善内容或重试保存。</p>
       <button type="button" disabled={busy || rulesSave.saving} onClick={() => { edited(); rulesSave.discard(); onClose(); }}>放弃未保存规则并关闭</button></div>}
-    <footer className="dialog-footer"><span className="settings-save-note">{restoreBusy ? '恢复任务进行中，暂停保存设置' : nameInvalid ? '请填写通用配置中的侧栏入口名称' : '规则自动保存 · 其余配置点击保存'}</span><button type="button" disabled={busy || picking || restoreBusy || personalSave.busy || speechSave.busy} onClick={cancel}>取消</button><button type="submit" className="wb-primary primary" disabled={busy || picking || personalSave.busy || speechSave.busy || restoreBusy || submitting || nameInvalid}>保存设置</button></footer>
+    <footer className="dialog-footer"><span className="settings-save-note">{restoreBusy ? '恢复任务进行中，暂停保存设置' : nameInvalid ? '请填写通用配置中的侧栏入口名称' : '规则自动保存 · 其余配置点击保存'}</span><button type="button" disabled={busy || picking || restoreBusy || personalSave.busy || speechSave.busy || speechReadAloudBusy} onClick={cancel}>取消</button><button type="submit" className="wb-primary primary" disabled={busy || picking || personalSave.busy || speechSave.busy || restoreBusy || submitting || nameInvalid || speechReadAloudBusy}>保存设置</button></footer>
   </form>
   </Modal>
   } detail={rule && <Modal title={rule.name || t('未命名规则')} onClose={closeRule} drawer className="rules-detail-dialog" busy={busy}

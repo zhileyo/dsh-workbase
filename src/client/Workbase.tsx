@@ -39,7 +39,7 @@ const MANAGER_SCROLLERS = '.settings-content,.integration-records,.integration-g
 /** 设置恢复成功后的统一回执：概览内嵌与独立弹窗共用同一句。 */
 const RESTORED_NOTICE = '工作台状态已恢复，原数据已保留回滚副本';
 /** 设置面板与宿主接线无关的挂载属性：调用通道、目录选择与 Markdown 渲染两处一致。 */
-const settingsHostProps = (api: ClientPort) => ({ call: api.call, pickDirectory: api.pickDirectory, renderMarkdown: api.renderMarkdown, embedded: true });
+const settingsHostProps = (api: ClientPort) => ({ call: api.call, pickDirectory: api.pickDirectory, renderMarkdown: api.renderMarkdown, readAloud: api.readAloud, embedded: true });
 /** 各类弹窗的标题：只在表里出现一次，不在 JSX 里按 kind 反复三元。 */
 const DIALOG_TITLES = {
   add: '添加项目', archive: '归档会话', 'delete-session': '永久删除会话？', notes: '更新内容', 'remove-project': '移除项目？',
@@ -428,7 +428,7 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
       <SessionPreviewDialog api={api} project={dialog.project} session={dialog.session} onClose={close}/>
       : <Modal drawer={dialog.kind === 'settings'} title={dialogTitle(dialog, settingsModal.presentation?.title)}
         leading={dialog.kind === 'settings' ? settingsModal.presentation?.leading : undefined}
-        className={dialog.kind === 'settings' ? settingsModal.presentation?.className : undefined}
+        className={dialog.kind === 'settings' ? settingsModal.presentation?.className : dialog.kind === 'notes' ? 'wb-release-notes-dialog' : undefined}
         busy={busy} onClose={dialog.kind === 'settings' ? settingsModal.presentation?.onClose ?? close : close}>
       {error && <p id={dialogErrorId} className="wb-warning" role="alert">{errorText(error)}</p>}
       {dialogBody(dialog, snapshot)}

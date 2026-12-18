@@ -59,6 +59,22 @@ test('其他组件默认显示通用组件，语音二级菜单仅在组件开�
   assert.ok(source.includes('开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。'));
 });
 
+test('语音朗读开关以官方朗读组合包状态为准，快照旧偏好不覆盖', () => {
+  const snapshot: Snapshot = { preferences: initialState().preferences, revision: 0, syncedAt: 0, projects: [], conflicts: [], sessionMarks: {} };
+  const readAloud = {
+    getSnapshot: () => ({ enabled: true, busy: false }),
+    subscribe: () => () => {},
+    setEnabled: async () => {},
+  };
+  const html = renderToStaticMarkup(createElement(Settings, {
+    snapshot: { ...snapshot, preferences: { ...snapshot.preferences, speechComponentEnabled: false } },
+    busy: false, preview: () => {}, save: async () => true, onClose: () => {}, pickDirectory: async () => null, readAloud,
+  }));
+  assert.match(html, /aria-label="语音朗读"[^>]*checked=""/);
+  assert.doesNotMatch(html, /id="wb-settings-tools-tab-speech"[^>]*hidden=""/);
+  assert.ok(html.includes('与官方语音朗读插件共用同一开关，切换立即生效'));
+});
+
 test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内', () => {
   const css = readFileSync(new URL('../src/client/styles.css', import.meta.url), 'utf8');
   const block = css.slice(css.indexOf('@supports selector(:has(*))'));

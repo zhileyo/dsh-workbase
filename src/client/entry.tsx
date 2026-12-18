@@ -20,7 +20,7 @@ import { installProjectSidebar, ProjectSidebarHeader, type ProjectSidebarSlots }
 import { defaultTerminalPalette, type TerminalPalette, catppuccinSchema } from '../shared/terminal-palette.js';
 import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives';
 import { PluginUpdateController, pluginUpdateSession, type PluginManagerPort, type UpdateProgress } from './plugin-update.js';
-import { ComposerActivity, ComposerMenu, ComposerProjectPicker, type NativeComposerAccess } from './NativeComposer.js';
+import { ComposerActivity, ComposerMenu, ComposerModelSlot, ComposerProjectPicker, type NativeComposerAccess } from './NativeComposer.js';
 import type { ComponentType } from 'react';
 import { createElement } from 'react';
 import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives';
@@ -32,7 +32,7 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap { workbaseTodo: unknown; workbaseSidebar: unknown; workbaseSpeech: unknown; }
 }
 import { Icon } from './ui.js';
-import { caller, UiMemory, readSnapshot, type ClientPort } from './api.js';
+import { caller, UiMemory, readSnapshot, type ClientPort, type ReadAloudControl } from './api.js';
 import { SessionTodoDock } from './SessionTodoDock.js';
 import type { SessionTodoClient } from './SessionTodos.js';
 import { defaultNavigation, type Snapshot, type LaunchCatalog } from '../shared/model.js';
@@ -57,7 +57,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
     } };
   }
 }
-/** 官方语音朗读插件的包名；工作台语音播报开关经 pluginManager 同步启停它。 */
+/** 官方语音朗读插件的包名；工作台开关直接读写官方组合包状态。 */
 const SPEECH_READ_ALOUD_BUNDLE = '@deepseek-ai/dsh-read-aloud-bundle';
 export const inject = ['slots', 'layout', 'uiWorkspace', 'workspaces', 'connection', 'remote', 'remote.pluginManager', 'sessions', 'conversation'];
 export function apply(ctx: Context) {
@@ -124,15 +124,103 @@ export function apply(ctx: Context) {
     }, props => <SpeechControl sessionId={props.speechSessionId} sessions={ctx.sessions} playback={speechPlayback} component={speechComponent}/>);
   });
   let navigation = defaultNavigation(), revision = -1, stopped = false;
-  // 语音播报开关变化时同步官方朗读插件；首次快照只记录基线，不反向覆盖官方插件页的手动启停。
-  let lastSpeechPreference: boolean | undefined;
-  const syncReadAloudBundle = (desired: boolean) => {
-    const manager = (ctx.remote as unknown as { pluginManager?: PluginManagerPort }).pluginManager;
-    if (!manager?.setBundleEnabled) return;
-    void Promise.resolve(manager.setBundleEnabled(SPEECH_READ_ALOUD_BUNDLE, desired)).catch(() => {
-      // 无插件管理权限或宿主拒绝时保留现状；官方朗读仍可在官方插件页启停。
-    });
+  type ReadAloudState = { enabled: boolean; busy: boolean; error?: string };
+  let lastSpeechPreference = false, readAloudOfficialKnown = false;
+  let readAloudEnabled = false, readAloudBusy = false, readAloudError: string | undefined;
+  let readAloudGeneration = 0;
+  let readAloudState: ReadAloudState = { enabled: false, busy: false };
+  const readAloudListeners = new Set<() => void>();
+  const setReadAloudState = (patch: Partial<ReadAloudState>) => {
+    const next: ReadAloudState = {
+      enabled: patch.enabled ?? readAloudEnabled,
+      busy: patch.busy ?? readAloudBusy,
+      error: 'error' in patch ? patch.error : readAloudError,
+    };
+    if (next.enabled === readAloudState.enabled && next.busy === readAloudState.busy && next.error === readAloudState.error) return;
+    readAloudEnabled = next.enabled; readAloudBusy = next.busy; readAloudError = next.error;
+    readAloudState = next;
+    speechComponent.setEnabled(next.enabled);
+    for (const listener of readAloudListeners) listener();
   };
+  const readAloudManager = () => {
+    const manager = (ctx.remote as unknown as { pluginManager?: PluginManagerPort } | undefined)?.pluginManager;
+    return manager?.setBundleEnabled ? manager : undefined;
+  };
+  const refreshReadAloud = async (fallback?: boolean) => {
+    const manager = readAloudManager();
+    if (!manager?.listBundles) {
+      if (!readAloudOfficialKnown && fallback !== undefined) setReadAloudState({ enabled: fallback });
+      return false;
+    }
+    const generation = ++readAloudGeneration;
+    try {
+      const result = await manager.listBundles({ names: [SPEECH_READ_ALOUD_BUNDLE] });
+      if (generation !== readAloudGeneration) return readAloudOfficialKnown;
+      const bundle = result.ok ? result.value.find(item => item.name === SPEECH_READ_ALOUD_BUNDLE) : undefined;
+      if (!result.ok) {
+        if (!readAloudOfficialKnown && fallback !== undefined) setReadAloudState({ enabled: fallback });
+        return readAloudOfficialKnown;
+      }
+      if (!bundle) {
+        readAloudOfficialKnown = false;
+        if (fallback !== undefined) setReadAloudState({ enabled: fallback });
+        return false;
+      }
+      readAloudOfficialKnown = true;
+      setReadAloudState({ enabled: bundle.enabled === true });
+      return true;
+    } catch {
+      if (!readAloudOfficialKnown && fallback !== undefined) setReadAloudState({ enabled: fallback });
+      return readAloudOfficialKnown;
+    }
+  };
+  const readAloudControl: ReadAloudControl = {
+    getSnapshot: () => readAloudState,
+    subscribe: listener => { readAloudListeners.add(listener); return () => { readAloudListeners.delete(listener); }; },
+    async setEnabled(enabled) {
+      if (readAloudBusy || enabled === readAloudEnabled) return;
+      const manager = readAloudManager();
+      if (!manager?.setBundleEnabled) { setReadAloudState({ enabled }); return; }
+      setReadAloudState({ busy: true, error: undefined });
+      try {
+        const result = await manager.setBundleEnabled(SPEECH_READ_ALOUD_BUNDLE, enabled);
+        if (!result.ok) throw new Error(result.error.message || '语音朗读切换失败');
+        const change = result.value;
+        if (change && ['failed', 'cancelled'].includes(change.application)) {
+          throw new Error(change.error?.diagnostic || change.error?.code || change.error?.message || '语音朗读切换失败');
+        }
+        if (!await refreshReadAloud(enabled)) setReadAloudState({ enabled });
+      } catch (error) {
+        await refreshReadAloud();
+        const message = error instanceof Error ? error.message
+          : typeof (error as { message?: unknown } | null)?.message === 'string' ? (error as { message: string }).message
+          : error ? String(error) : '语音朗读切换失败';
+        setReadAloudState({ busy: false, error: message });
+        throw error;
+      } finally {
+        setReadAloudState({ busy: false });
+      }
+    },
+  };
+  // 工作台与官方插件页共用同一个 pluginManager 开关状态，任一侧变更都通过官方事件重读。
+  const startReadAloudSync = () => {
+    if (!readAloudManager()) return () => {};
+    const remote = ctx.remote as unknown as {
+      $on?: (event: string, listener: (...args: unknown[]) => void) => (() => void) | undefined;
+    } | undefined;
+    let stopChanged: (() => void) | undefined;
+    try {
+      stopChanged = remote?.$on?.('plugin-manager/changed', () => { void refreshReadAloud(); });
+    } catch { /* 无远程事件权限时仍可在设置操作时直接读写官方接口。 */ }
+    const on = (ctx as unknown as {
+      on?: (event: string, listener: () => void) => (() => void) | undefined;
+    }).on;
+    const stopReset = typeof on === 'function' ? on.call(ctx, 'connection/reset', () => { void refreshReadAloud(); }) : undefined;
+    void refreshReadAloud();
+    return () => { if (typeof stopChanged === 'function') stopChanged(); if (typeof stopReset === 'function') stopReset(); };
+  };
+  const stopReadAloudSync = startReadAloudSync();
+  ctx.effect(() => stopReadAloudSync);
   let pluginUpdateVisible = true;
   const updateSession = pluginUpdateSession(typeof window === 'undefined' ? undefined : window);
   let updateController: PluginUpdateController | undefined, automaticChoice: boolean | undefined;
@@ -266,9 +354,9 @@ export function apply(ctx: Context) {
     if (stopped || snapshot.revision < revision) return false;
     revision = snapshot.revision;
     const speechEnabled = snapshot.preferences.speechComponentEnabled === true;
-    speechComponent.setEnabled(speechEnabled);
-    if (lastSpeechPreference !== undefined && lastSpeechPreference !== speechEnabled) syncReadAloudBundle(speechEnabled);
     lastSpeechPreference = speechEnabled;
+    if (!readAloudOfficialKnown && !readAloudBusy) setReadAloudState({ enabled: speechEnabled });
+    if (!readAloudOfficialKnown) void refreshReadAloud(speechEnabled);
     // 宿主设置外壳的开关只由样式消费：属性挂在 <html> 上，弹窗 portal 到 body 时才拿得到。
     // 服务端渲染与部分宿主测试没有 document，这里必须容忍缺失。
     const hostShell = snapshot.preferences.hostSettingsShell === true;
@@ -491,6 +579,7 @@ export function apply(ctx: Context) {
       getSnapshot: () => updateController?.busy ?? false,
       subscribe: visibility.subscribe,
     },
+    readAloud: readAloudControl,
     pendingProject,
     pendingTodo,
     async call(command, signal) {
@@ -597,6 +686,7 @@ export function apply(ctx: Context) {
     const dispose = ctx.slots.register(
       { name: 'main', key: 'dsh-workbase', children: {
         'workbase.command-menu': { kind: 'single', scope: 'session' },
+        'workbase.model-selector': { kind: 'single', scope: 'session' },
         'workbase.input-activity': { kind: 'single', scope: 'session' },
         'workbase.sidebar-expand': { kind: 'single', scope: 'session' },
       } },
@@ -609,9 +699,36 @@ export function apply(ctx: Context) {
       },
     );
     let disposeComposer: (() => void) | undefined;
+    let disposeModel: (() => void) | undefined;
     let disposeActivity: (() => void) | undefined;
     let previous: unknown;
+    let previousModel: unknown;
     let previousActivity: unknown;
+    let modelChildren: (() => void)[] = [];
+    let previousModelEntries: unknown[] = [];
+    const mirrorModelChildren = (name: 'workbase.model-selector.label' | 'workbase.model-selector.options' | 'workbase.model-selector.pane',
+      entries: readonly unknown[], extra: (entry: any) => Record<string, unknown>) => {
+      for (const raw of entries) {
+        const entry = raw as any;
+        modelChildren.push(ctx.slots.register({
+          name, locale: entry.locale, inject: entry.inject, ...extra(entry),
+        }, (props: Record<string, unknown>) => createElement(entry.component as ComponentType<Record<string, unknown>>, props)));
+      }
+    };
+    const syncModelChildren = () => {
+      if (!previousModel) return;
+      const readEntries = ctx.slots.entriesOfSlot as unknown as ((key: string) => readonly unknown[]) | undefined;
+      const label = readEntries?.call(ctx.slots, 'conversation.input.model.label') ?? [];
+      const options = readEntries?.call(ctx.slots, 'conversation.input.model.options') ?? [];
+      const pane = readEntries?.call(ctx.slots, 'conversation.input.model.pane') ?? [];
+      const current = [...label, ...options, ...pane];
+      if (current.length === previousModelEntries.length && current.every((entry, i) => entry === previousModelEntries[i])) return;
+      previousModelEntries = current;
+      for (const dispose of modelChildren.splice(0)) dispose();
+      mirrorModelChildren('workbase.model-selector.label', label, () => ({}));
+      mirrorModelChildren('workbase.model-selector.options', options, entry => ({ id: entry.options?.id, order: entry.options?.order }));
+      mirrorModelChildren('workbase.model-selector.pane', pane, entry => ({ key: entry.options?.key, order: entry.options?.order }));
+    };
     const updateMenu = () => {
       const menu = ctx.slots.entriesOfSlot?.('conversation.input.overlay').find(entry => entry.options.id === 'slash-menu');
       if (menu !== previous) {
@@ -621,6 +738,24 @@ export function apply(ctx: Context) {
           inject: (sessionId: SessionId) => (menu.inject as unknown as (id: SessionId) => Record<string, unknown>)(sessionId),
         }, (props: Record<string, unknown>) => createElement(menu.component as ComponentType<Record<string, unknown>>, props));
       }
+      const model = ctx.slots.entriesOfSlot?.('conversation.input.model')[0];
+      if (model !== previousModel) {
+        for (const dispose of modelChildren.splice(0)) dispose();
+        previousModelEntries = [];
+        previousModel = model; disposeModel?.(); disposeModel = undefined;
+        if (model) disposeModel = ctx.slots.register({
+          name: 'workbase.model-selector', locale: model.locale as (keyof LocaleNamespaceMap & string) | undefined,
+          children: {
+            'workbase.model-selector.label': { kind: 'single', scope: 'session', inline: true },
+            'workbase.model-selector.options': { kind: 'list', scope: 'session' },
+            'workbase.model-selector.pane': { kind: 'keyed', scope: 'session' },
+          },
+          inject: (sessionId: SessionId) => (model.inject as unknown as (id: SessionId) => { directory: Parameters<typeof ComposerModelSlot>[0]['directory'] } & Record<string, unknown>)(sessionId),
+        }, props => <ComposerModelSlot component={model.component as ComponentType<Record<string, unknown>>}
+          directory={props.directory as Parameters<typeof ComposerModelSlot>[0]['directory']} onState={props.onState}
+          {...props}/>);
+      }
+      syncModelChildren();
       const activity = ctx.slots.entriesOfSlot?.('conversation.input.activity').find(entry => entry.locale === 'voice-input');
       if (activity !== previousActivity) {
         previousActivity = activity; disposeActivity?.(); disposeActivity = undefined;
@@ -633,12 +768,19 @@ export function apply(ctx: Context) {
     };
     updateMenu();
     const stopMenu = ctx.on?.('slots/changed', updateMenu);
+    const stopModel = ctx.slots.subscribe?.('conversation.input.model', updateMenu);
+    const subscribeSlot = ctx.slots.subscribe as unknown as ((key: string, listener: () => void) => () => void) | undefined;
+    const stopModelChildren = [
+      subscribeSlot?.call(ctx.slots, 'conversation.input.model.label', updateMenu),
+      subscribeSlot?.call(ctx.slots, 'conversation.input.model.options', updateMenu),
+      subscribeSlot?.call(ctx.slots, 'conversation.input.model.pane', updateMenu),
+    ];
     // 订阅官方语音插槽的注册变化，跟随套件启停，不以“已安装”或首次探测缓存判断。
     const stopActivity = ctx.slots.subscribe?.('conversation.input.activity', updateMenu);
     mainReady = true;
     openStartupPanel();
     startStartupBackup();
-    return () => { mainReady = false; stopMenu?.(); stopActivity?.(); disposeComposer?.(); disposeActivity?.(); dispose(); };
+    return () => { mainReady = false; stopMenu?.(); stopModel?.(); stopModelChildren.forEach(stop => stop?.()); stopActivity?.(); disposeComposer?.(); for (const dispose of modelChildren.splice(0)) dispose(); disposeModel?.(); disposeActivity?.(); dispose(); };
   });
   ctx.slots.inject('sidebar.panellist', () => {
     let dispose: (() => void) | undefined;

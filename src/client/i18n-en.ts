@@ -134,10 +134,11 @@ export const english: Record<string, string> = Object.fromEntries(`
 官方文件服务无法访问档案目录|The official file service cannot access the profile directory.
 语音播报|Speech output
 语音朗读|Read aloud
+语音朗读切换失败|Failed to switch read-aloud
 统一设置弹窗样式|Unify settings dialog style
 开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。|Use the same bottom-sheet style as Workbase for the host settings dialog; its items and save behavior stay unchanged.
 当前宿主不支持该样式，无法启用。|This host does not support this style, so it cannot be enabled.
-保存后启用会话语音朗读，并同步启停官方语音朗读插件；关闭时停止播放，保留配置与密钥。|Saving enables read-aloud in conversations and toggles the official read-aloud plugin; turning it off stops playback and keeps settings and credentials.
+与官方语音朗读插件共用同一开关，切换立即生效；关闭时停止播放，保留配置与密钥。|Shares one switch with the official read-aloud plugin; changes take effect immediately. Turning it off stops playback and keeps settings and credentials.
 通用组件|General components
 其他组件分类|Other component categories
 保存后启用会话播报；关闭时停止播放，保留配置与密钥。|Save to enable conversation speech. Disabling stops playback and keeps settings and credentials.
@@ -497,6 +498,12 @@ RSS统计|RSS statistics
 第 {p0} 个参数|Argument {p0}
 工作目录（可选）|Working directory (optional)
 官方连接器|Official connectors
+版本不兼容|Incompatible version
+平台不支持|Unsupported platform
+文件缺失|Files missing
+加载失败|Failed to load
+无法管理|Cannot manage
+授权失败|Authorization failed
 官方连接器已变更，重启宿主后生效|Official connectors changed; restart the host to apply.
 环境变量|Environment variables
 连接方式|Transport
@@ -1647,11 +1654,10 @@ npm 官方源|Official npm registry
 新备份成功后清理过期备份；回滚副本始终保留。|Expired backups are removed after a new backup succeeds. Rollback copies are always kept.
 新建会话|New session
 新建会话失败，请重试|Failed to create a session. Try again.
-新对话|New chat
 正在创建…|Creating…
-在「{p0}」中新建对话|New chat in “{p0}”
-目录异常，无法开始对话|Directory unavailable; cannot start a chat
-项目已归档，无法开始对话|Project archived; cannot start a chat
+在「{p0}」中新建会话|New session in “{p0}”
+目录异常，无法开始会话|Directory unavailable; cannot start a session
+项目已归档，无法开始会话|Project archived; cannot start a session
 新建工作树|New worktree
 新建工作树需要先选择基准分支。|Select a base branch before creating a worktree.
 新建待办|New task
@@ -1754,6 +1760,8 @@ npm 官方源|Official npm registry
 查看覆盖明细（|View coverage (
 查看进度|View progress
 查看项目|View project
+聊天模式|Chat mode
+接近 DeepSeek 网页端的对话体验：按需联网搜索、阅读链接后作答。不读写文件，也不运行命令。|A DeepSeek web-style chat experience: searches the web and reads links when needed. It does not read or write files or run commands.
 标准模式|Standard mode
 PTC 模式|PTC mode
 极简模式|Minimal mode
