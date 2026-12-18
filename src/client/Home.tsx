@@ -151,6 +151,24 @@ export function Home({ snapshot, api, memory, busy, mutate, navigate, rename, re
   const archiveProject = (p: Project, archived: boolean) => {
     void mutate({ op: 'archive-project', projectId: p.projectId, archived });
   };
+  const [startingSession, setStartingSession] = useState<string | null>(null);
+  const startSession = async (p: Project) => {
+    if (startingSession || busy || !p.available || p.archived) return;
+    setStartingSession(p.projectId);
+    try {
+      await api.newSession(p.workspaceId);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : '新建会话失败，请重试');
+    } finally {
+      setStartingSession(current => current === p.projectId ? null : current);
+    }
+  };
+  const quickNewButton = (p: Project) => {
+    const starting = startingSession === p.projectId;
+    const reason = !p.available ? '目录异常，无法开始对话' : p.archived ? '项目已归档，无法开始对话' : '';
+    const label = `在「${p.title}」中新建对话`;
+    return <button type="button" className="project-quick-new" disabled={busy || !!reason || startingSession !== null} aria-busy={starting || undefined} title={reason || label} aria-label={label} onClick={() => void startSession(p)}><Icon name={starting ? 'refresh' : 'message-square-plus'} size={14}/><span>{starting ? '正在创建…' : '新对话'}</span></button>;
+  };
   // 条目、顺序、分隔与危险态由 project-menu 统一决定；这里只声明首页有哪些动作。
   const menus = (p: Project) => projectMenuItems(p, {
     favorite: (project, value) => { void mutate({ op: 'mark', projectId: project.projectId, field: 'favorite', value }); },
@@ -182,7 +200,10 @@ export function Home({ snapshot, api, memory, busy, mutate, navigate, rename, re
       {Object.keys(values).some(key => fields[key as keyof typeof values]) && <div className="project-summary-metrics" data-columns={Object.keys(values).filter(key => fields[key as keyof typeof values]).length}>
         {Object.entries(values).filter(([key]) => fields[key as keyof typeof values]).map(([key, value]) => <div className={`project-summary-metric ${key === 'todos' && value ? 'has-pending' : ''}`} key={key}><strong>{value}</strong><small>{fieldLabels[key as keyof typeof fieldLabels]}</small></div>)}
       </div>}
-      {fields.recent && latest && <div className="project-summary-latest">{lastSession}</div>}
+      <div className="project-summary-footer">
+        {fields.recent && latest && <div className="project-summary-latest">{lastSession}</div>}
+        {quickNewButton(p)}
+      </div>
     </article> : <article className="wb-project project" key={p.projectId} onClick={open}>
       <div className="project-name">{projectIcon(p)}<div className="project-copy"><div className="entity-title">{title(p)}{pin(p)}</div>{fields.directory && path(p)}</div></div>
       <div className="project-footer">{visibleColumns.map(({ key, name }) => <div className="project-list-cell" data-field={name} key={key}>

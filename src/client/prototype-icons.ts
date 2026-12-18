@@ -21,6 +21,7 @@ export const prototypeIcons = {
   "close": "<path d=\"m6 6 12 12M18 6 6 18\"/>",
   "message": "<path d=\"M4 4h16v12H9l-5 4z\"/>",
   "message-circle": "<path d=\"M7.9 20A9 9 0 1 0 4 16.1L2 22Z\"/>",
+  "message-square-plus": "<path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/><path d=\"M12 7v6\"/><path d=\"M9 10h6\"/>",
   "check-circle": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"m8 12 3 3 5-6\"/>",
   "stats-running": "<path d=\"M3 12h4l3-9 4 18 3-9h4\"/>",
   "stats-history": "<path d=\"M3 11a9 9 0 1 1 2.6 7.4M3 4v7h7M12 7v5l3 2\"/>",

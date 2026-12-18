@@ -216,6 +216,20 @@ test('没有会话与活动数据时隐藏可选区域，保留零值统计和�
   assert.ok(html.includes('项目总览'));
   assert.equal((html.match(/class="wb-stat-card stat-card"/g) ?? []).length, 4);
   assert.equal((html.match(/class="wb-project project project-summary"/g) ?? []).length, 4);
+  assert.equal((html.match(/class="project-quick-new"/g) ?? []).length, 4);
+});
+
+test('项目宫格底部提供新对话入口，目录异常项目禁用并说明原因', t => {
+  serverWarnings(t);
+  const s = fixture();
+  s.projects[0]!.available = false;
+  const html = render(s);
+  const buttons = html.match(/<button[^>]*class="project-quick-new"[^>]*>/g) ?? [];
+  assert.equal(buttons.length, 4);
+  const broken = buttons.find(button => button.includes('aria-label="在「项目0」中新建对话"'));
+  assert.ok(broken && broken.includes('disabled=""') && broken.includes('title="目录异常，无法开始对话"'));
+  const healthy = buttons.find(button => button.includes('aria-label="在「项目1」中新建对话"'));
+  assert.ok(healthy && !healthy.includes('disabled='));
 });
 
 test('实际列表七字段表头顺序对应数据列，两套字段设置互不影响', t => {

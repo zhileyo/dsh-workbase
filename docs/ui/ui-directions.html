@@ -885,7 +885,7 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .app .project-grid .project-footer .activity{justify-content:flex-end}
 .app .project-grid .project-footer .status{grid-column:auto}
 .app .project-grid .project.project-summary{display:flex;flex-direction:column;padding:16px;gap:14px;min-height:196px;box-shadow:none;cursor:pointer}
-.app .project-grid .project.project-summary:not(:has(.project-summary-metrics)),.app .project-grid .project.project-summary:not(:has(.project-summary-latest)){min-height:0}
+.app .project-grid .project.project-summary:not(:has(.project-summary-metrics)),.app .project-grid .project.project-summary:not(:has(.project-summary-footer)){min-height:0}
 .project-summary-head{display:grid;grid-template-columns:44px minmax(0,1fr) 28px;align-items:center;gap:2px 10px;min-width:0}
 .app .project-summary .project-icon{grid-column:1;grid-row:1/3;align-self:center;display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:10px;background:color-mix(in srgb,var(--text) 4%,var(--surface))}
 .app .project-summary .project-icon svg{width:24px;height:24px}
@@ -909,12 +909,19 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .project-summary-metric strong{font-size:18px;line-height:24px;font-weight:600;font-variant-numeric:tabular-nums}
 .project-summary-metric small{font-size:11px;color:var(--muted);white-space:nowrap}
 .project-summary-metric.has-pending strong{color:var(--warntext)}
-.project-summary-latest{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:auto;min-width:0;min-height:32px}
+.project-summary-footer{display:flex;align-items:center;justify-content:flex-end;gap:10px;border-top:1px solid var(--line);padding-top:12px;margin-top:auto;min-width:0;min-height:32px}
+.project-summary-latest{display:flex;align-items:center;gap:10px;flex:1;min-width:0}
 .app .project-summary-latest button{padding:0;border:0;background:transparent;text-align:left;justify-content:flex-start;flex:1;min-width:0;font-size:12px}
 .project-summary-latest button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .project-summary-latest button:hover{color:var(--accent)}
 .project-summary-latest>small{color:var(--muted);font-size:11px;flex:none;max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .project-summary-latest .no-session{font-size:12px;color:var(--muted)}
+.app .project-quick-new{height:32px;padding:0 10px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--surface);color:var(--text);display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.app .project-quick-new>svg{color:var(--accent)}
+.app .project-quick-new:hover:not(:disabled){background:var(--hover);border-color:color-mix(in srgb,var(--accent) 35%,var(--line));color:var(--accent)}
+.app .project-quick-new:disabled{opacity:.45;cursor:not-allowed}
+.app .project-quick-new[aria-busy="true"]>svg{animation:wb-quick-chat-spin .9s linear infinite}
+@keyframes wb-quick-chat-spin{to{transform:rotate(360deg)}}
 @media(max-width:750px){
  .app .project-table-body{min-width:0}
  .app .project-table .list-head{display:none}
@@ -1514,6 +1521,7 @@ body:has(.app[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 }
 .app:is(.a,.b,.c) .project .path{font-family:var(--font-ui)}
 .app:is(.a,.b,.c) .project-summary-metric strong{font-size:18px;font-weight:var(--type-semibold)}
+.app:is(.a,.b,.c) .project-grid .project-summary .project-quick-new{font-family:var(--font-ui);font-size:var(--type-body);line-height:20px;font-weight:var(--type-medium)}
 .app:is(.a,.b,.c) .stat-value{font-weight:var(--type-semibold)}
 .app .todo-create-row{display:flex;align-items:stretch;gap:8px;margin-bottom:12px;min-width:0;flex:none}
 .app .todo-create-row .todo-input{flex:1;min-width:0;margin:0}
@@ -1896,6 +1904,7 @@ const icons={
   close:'<path d="m6 6 12 12M18 6 6 18"/>',
   message:'<path d="M4 4h16v12H9l-5 4z"/>',
   'message-circle':'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
+  'message-square-plus':'<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7v6"/><path d="M9 10h6"/>',
   'check-circle':'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
   'stats-running':'<path d="M3 12h4l3-9 4 18 3-9h4"/>',
   'stats-history':'<path d="M3 11a9 9 0 1 1 2.6 7.4M3 4v7h7M12 7v5l3 2"/>',
@@ -2110,7 +2119,7 @@ function projectCard(p){
  const f=projectFields.grid,data=projectSummaryData(p),{latest}=data,state=projectState(p);
  const metrics=[...(f.recent?[['近期活跃',data.recent,'recent']]:[]),...(f.pending?[['待办',data.pending,'pending']]:[]),...(f.archived?[['归档',data.archived,'archived']]:[])];
  const meta=[f.path?button(`<span class="directory-name">${icon('path-dots')}<span class="directory-label">${esc(folderName(p.path))}</span></span>`,'copy-project-path','path path-copy',`data-field="path" data-id="${p.id}" aria-label="点击复制${esc(p.name)}的完整路径" title="${esc(p.path)}"`):'',f.activity?`<span class="activity" data-field="activity" title="项目最近活动：${esc(p.activity||'暂无')}">最近活动：${esc(p.activity||'暂无')}</span>`:''].join('');
- return `<article class="project project-summary" data-project="${p.id}" data-action="open-project" data-id="${p.id}"><div class="project-summary-head"><span class="project-icon state-${state.tone}" aria-hidden="true" title="${esc(state.label)}">${projectStateIcon(state)}</span><div class="project-summary-title">${button(esc(p.name),'open-project','project-open',`data-id="${p.id}" aria-label="${esc(p.name+'，'+state.label+'，目录 '+p.path)}" title="${esc(p.name+' · '+p.path+' · '+state.label)}"`)}${entityMarks(p)}${f.status?status(p):''}</div>${button(icon('more'),'project-menu','more',`data-id="${p.id}" aria-label="${esc(p.name)}的更多操作"`)}${meta?`<div class="project-summary-meta">${meta}</div>`:''}</div>${metrics.length?`<div class="project-summary-metrics" data-columns="${metrics.length}">${metrics.map(([label,value,key])=>`<div class="project-summary-metric ${key==='pending'&&value?'has-pending':''}" data-field="${key}" title="${key==='recent'?'最近7天更新的未归档会话':key==='pending'?'未完成待办':'已归档会话'}"><strong>${value}</strong><small>${label}</small></div>`).join('')}</div>`:''}${f.latest?`<div class="project-summary-latest" data-field="latest">${latest?button(`<span>${esc(latest.title)}</span>`,'project-card-session','',`data-id="${latest.id}" data-project-id="${p.id}" aria-label="打开${esc(p.name)}的最近会话：${esc(latest.title)}" title="${esc(latest.title)}${latest.archived?' · 已归档':''}"`):'<span class="no-session">暂无会话</span>'}</div>`:''}</article>`;
+ return `<article class="project project-summary" data-project="${p.id}" data-action="open-project" data-id="${p.id}"><div class="project-summary-head"><span class="project-icon state-${state.tone}" aria-hidden="true" title="${esc(state.label)}">${projectStateIcon(state)}</span><div class="project-summary-title">${button(esc(p.name),'open-project','project-open',`data-id="${p.id}" aria-label="${esc(p.name+'，'+state.label+'，目录 '+p.path)}" title="${esc(p.name+' · '+p.path+' · '+state.label)}"`)}${entityMarks(p)}${f.status?status(p):''}</div>${button(icon('more'),'project-menu','more',`data-id="${p.id}" aria-label="${esc(p.name)}的更多操作"`)}${meta?`<div class="project-summary-meta">${meta}</div>`:''}</div>${metrics.length?`<div class="project-summary-metrics" data-columns="${metrics.length}">${metrics.map(([label,value,key])=>`<div class="project-summary-metric ${key==='pending'&&value?'has-pending':''}" data-field="${key}" title="${key==='recent'?'最近7天更新的未归档会话':key==='pending'?'未完成待办':'已归档会话'}"><strong>${value}</strong><small>${label}</small></div>`).join('')}</div>`:''}<div class="project-summary-footer">${f.latest?`<div class="project-summary-latest" data-field="latest">${latest?button(`<span>${esc(latest.title)}</span>`,'project-card-session','',`data-id="${latest.id}" data-project-id="${p.id}" aria-label="打开${esc(p.name)}的最近会话：${esc(latest.title)}" title="${esc(latest.title)}${latest.archived?' · 已归档':''}"`):'<span class="no-session">暂无会话</span>'}</div>`:''}${button(`${icon('message-square-plus')}<span>新对话</span>`,'new-project-chat','project-quick-new',`data-id="${p.id}" data-project-id="${p.id}"${state.tone==='error'||state.tone==='archived'?' disabled':''} aria-label="在${esc(p.name)}中新建对话" title="${esc('在「'+p.name+'」中新建对话')}"`)}</div></article>`;
 }
 function eligibleProjects(){return projects.filter(p=>!p.archived&&!p.merged&&!p.removed&&!(scene==='path'&&p.id==='p1'))}
 const composerModes=[{id:'standard',name:'标准模式'},{id:'ptc',name:'PTC 模式'},{id:'minimal',name:'极简模式'},{id:'creator',name:'创造模式'}];
@@ -7405,6 +7414,7 @@ else if(action==='rss-export-feed'){closeMenu();integrationExportFeed(id)}
 else if(action==='choose-directory'){openDemoDirectoryPicker(b,b.dataset.field)}
 else if(action==='choose-demo-directory'){if(directoryTarget==='integration-source'){closeMenu(false);integrationSourceAdd(id)}else{const input=document.getElementById(directoryTarget);if(input){input.value=id;input.dispatchEvent(new Event('input',{bubbles:true}))}closeMenu()}}
 else if(action==='open-project'){if(b.classList.contains('project')&&window.getSelection()?.toString())return;go('detail',id)}
+else if(action==='new-project-chat'){const x=projects.find(x=>x.id===id);if(!x||x.archived)return;toast('演示原型：实际实现在该项目创建新会话并打开宿主会话页')}
 else if(action==='overview')go('overview');
 else if(action==='copy-project-path'){const target=id?projects.find(x=>x.id===id):p;if(!target)return;closeMenu();const fallback=()=>{openReadDetails('project',target.id);toast('无法复制，可在项目详情中选择完整目录文本。')};if(!navigator.clipboard)return fallback();navigator.clipboard.writeText(target.path).then(()=>toast('项目路径已复制')).catch(fallback)}
 else if(action==='complete-todo')updateTodoStatus(id,2);

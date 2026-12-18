@@ -1646,6 +1646,12 @@ npm 官方源|Official npm registry
 新会话首条消息|First message in a new session
 新备份成功后清理过期备份；回滚副本始终保留。|Expired backups are removed after a new backup succeeds. Rollback copies are always kept.
 新建会话|New session
+新建会话失败，请重试|Failed to create a session. Try again.
+新对话|New chat
+正在创建…|Creating…
+在「{p0}」中新建对话|New chat in “{p0}”
+目录异常，无法开始对话|Directory unavailable; cannot start a chat
+项目已归档，无法开始对话|Project archived; cannot start a chat
 新建工作树|New worktree
 新建工作树需要先选择基准分支。|Select a base branch before creating a worktree.
 新建待办|New task
