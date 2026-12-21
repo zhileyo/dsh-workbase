@@ -25,7 +25,7 @@ export interface HomeProps {
   diagnosis?: Diagnosis;
 }
 const fieldLabels: Record<keyof Preferences['fields']['grid'], string> = {
-  directory: '目录名称', activity: '最近活动', status: '状态', active: '近期活跃', todos: '待办', archived: '归档', recent: '最近会话',
+  directory: '目录名称', activity: '最近活动', status: '状态', active: '近期活跃', todos: '待办', archived: '归档', recent: '最近会话', quickNew: '新会话',
 };
 // 列表可见列：key 是字段偏好里的开关，name 是具名网格线，width 是该列像素宽。
 const listFields = [
@@ -163,11 +163,11 @@ export function Home({ snapshot, api, memory, busy, mutate, navigate, rename, re
       setStartingSession(current => current === p.projectId ? null : current);
     }
   };
-  const quickNewButton = (p: Project) => {
+  const quickNewButton = (p: Project, compact = false) => {
     const starting = startingSession === p.projectId;
     const reason = !p.available ? '目录异常，无法开始会话' : p.archived ? '项目已归档，无法开始会话' : '';
     const label = `在「${p.title}」中新建会话`;
-    return <button type="button" className="project-quick-new" disabled={busy || !!reason || startingSession !== null} aria-busy={starting || undefined} title={reason || label} aria-label={label} onClick={() => void startSession(p)}><Icon name={starting ? 'refresh' : 'message-square-plus'} size={14}/><span>{starting ? '正在创建…' : '新会话'}</span></button>;
+    return <button type="button" className={compact ? 'project-quick-new compact' : 'project-quick-new'} disabled={busy || !!reason || startingSession !== null} aria-busy={starting || undefined} title={reason || (starting ? '正在创建…' : label)} aria-label={label} onClick={() => void startSession(p)}><Icon name={starting ? 'refresh' : 'message-square-plus'} size={compact ? 17 : 14}/>{!compact && <span>{starting ? '正在创建…' : '新会话'}</span>}</button>;
   };
   // 条目、顺序、分隔与危险态由 project-menu 统一决定；这里只声明首页有哪些动作。
   const menus = (p: Project) => projectMenuItems(p, {
@@ -179,8 +179,9 @@ export function Home({ snapshot, api, memory, busy, mutate, navigate, rename, re
     migration: (project, records) => migration?.(project, records),
   });
   const visibleColumns = listFields.filter(field => fields[field.key]);
-  const columns = `[project] minmax(220px,1fr) ${visibleColumns.map(field => `[${field.name}] ${field.width}px`).join(' ')} [actions] 28px`;
-  const minimum = 220 + 28 + 16 + 12 * (visibleColumns.length + 1) + visibleColumns.reduce((sum, field) => sum + field.width, 0);
+  const actionWidth = fields.quickNew ? 60 : 28;
+  const columns = `[project] minmax(220px,1fr) ${visibleColumns.map(field => `[${field.name}] ${field.width}px`).join(' ')} [actions] ${actionWidth}px`;
+  const minimum = 220 + actionWidth + 16 + 12 * (visibleColumns.length + 1) + visibleColumns.reduce((sum, field) => sum + field.width, 0);
   const pin = (p: Project) => <span className="entity-marks"><IconButton name="pin" label={p.mark.pinned ? '取消置顶项目' : '置顶项目'} className="wb-pin entity-mark-button" active={p.mark.pinned} disabled={busy}
     onClick={() => void mutate({ op: 'mark', projectId: p.projectId, field: 'pinned', value: !p.mark.pinned })}/></span>;
   const title = (p: Project) => <button className="wb-project-title project-open" type="button" onClick={() => navigate(p.projectId)} title={`${p.title} · ${p.path}`}>{p.title}</button>;
@@ -200,15 +201,19 @@ export function Home({ snapshot, api, memory, busy, mutate, navigate, rename, re
       {Object.keys(values).some(key => fields[key as keyof typeof values]) && <div className="project-summary-metrics" data-columns={Object.keys(values).filter(key => fields[key as keyof typeof values]).length}>
         {Object.entries(values).filter(([key]) => fields[key as keyof typeof values]).map(([key, value]) => <div className={`project-summary-metric ${key === 'todos' && value ? 'has-pending' : ''}`} key={key}><strong>{value}</strong><small>{fieldLabels[key as keyof typeof fieldLabels]}</small></div>)}
       </div>}
-      <div className="project-summary-footer">
+      {(fields.recent && latest || fields.quickNew) && <div className="project-summary-footer">
         {fields.recent && latest && <div className="project-summary-latest">{lastSession}</div>}
-        {quickNewButton(p)}
-      </div>
+        {fields.quickNew && quickNewButton(p)}
+      </div>}
     </article> : <article className="wb-project project" key={p.projectId} onClick={open}>
       <div className="project-name">{projectIcon(p)}<div className="project-copy"><div className="entity-title">{title(p)}{pin(p)}</div>{fields.directory && path(p)}</div></div>
       <div className="project-footer">{visibleColumns.map(({ key, name }) => <div className="project-list-cell" data-field={name} key={key}>
         <span className="list-field-label">{fieldLabels[key]}</span>{key === 'recent' ? lastSession : key === 'activity' ? p.updatedAt > 0 && <span className="activity">{dateText(p.updatedAt)}</span> : key === 'status' ? status(p) : <span className="list-value">{values[key]}</span>}
-      </div>)}</div><Menu label={`${p.title}的更多操作`} disabled={busy} items={menus(p)}/>
+      </div>)}</div>
+      <div className="project-list-actions" onClick={e => e.stopPropagation()}>
+        {fields.quickNew && quickNewButton(p, true)}
+        <Menu label={`${p.title}的更多操作`} disabled={busy} items={menus(p)}/>
+      </div>
     </article>;
   });
   return <main className="wb-home main home-main" ref={root}>

@@ -29,10 +29,12 @@ export const bindingSchema = z.object({
 export const fieldsSchema = z.object({
   directory: z.boolean(), activity: z.boolean(), status: z.boolean(),
   active: z.boolean(), todos: z.boolean(), archived: z.boolean(), recent: z.boolean(),
+  // 新会话入口；旧偏好没有该键时默认显示。
+  quickNew: z.boolean().default(true),
 }).strict();
 export const defaultFields = (view: 'grid' | 'list') => ({
   directory: true, activity: true, status: view === 'list', active: true,
-  todos: true, archived: true, recent: view === 'grid',
+  todos: true, archived: true, recent: view === 'grid', quickNew: true,
 });
 export const statCardsSchema = z.object({
   running: z.boolean(), recent: z.boolean(), pending: z.boolean(), diagnostic: z.boolean(),

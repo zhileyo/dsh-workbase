@@ -50,6 +50,13 @@ test('原型样式生成、剪枝与响应式不变量', () => {
       assert.match(css, /:scope \.project-quick-new\[aria-busy="true"\]>svg\{animation:wb-quick-chat-spin/);
       assert.match(css, /@keyframes wb-quick-chat-spin/);
     }],
+    ['列表操作列并列新会话与更多按钮，紧凑入口复用操作列尺寸', () => {
+      assert.match(css, /:scope \.project-list \.project>\.project-list-actions\{[^}]*grid-column:actions;grid-row:1[^}]*display:flex;align-items:center;gap:4px/);
+      assert.match(css, /:scope \.project-list-actions \.more\{[^}]*width:28px;height:28px;padding:5px;min-width:28px/);
+      assert.match(css, /:scope \.project-quick-new\.compact\{[^}]*width:28px;height:28px;min-width:28px;padding:5px;border:0;border-radius:5px;background:transparent/);
+      assert.match(css, /:scope \.project-quick-new\.compact:hover:not\(:disabled\)\{[^}]*background:var\(--hover\)/);
+      assert.match(css, /\.project-table \.project-list \.project\{grid-template-columns:\[project\] minmax\(0,1fr\) \[actions\] auto/);
+    }],
     ['温暖阅读主题与断点容器是活代码，剪枝不得波及', () => {
       assert.match(css, /:scope\.c(?![\w-])/);
       assert.match(css, /@scope \(\.wb\)/);

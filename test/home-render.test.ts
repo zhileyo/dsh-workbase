@@ -235,7 +235,38 @@ test('项目宫格底部提供新会话入口，目录异常项目禁用并说�
   assert.ok(healthy && !healthy.includes('disabled='));
 });
 
-test('实际列表七字段表头顺序对应数据列，两套字段设置互不影响', t => {
+test('新会话入口受当前视图字段显隐控制，宫格与列表各自保存', t => {
+  serverWarnings(t);
+  const s = fixture();
+  s.preferences.home.quick = s.preferences.home.recent = s.preferences.home.stats = false;
+  s.preferences.fields.grid.recent = false;
+  s.preferences.fields.grid.quickNew = false;
+  let html = render(s);
+  assert.equal((html.match(/class="project-quick-new"/g) ?? []).length, 0);
+  assert.ok(!html.includes('project-summary-footer'), '隐藏最近会话与新会话后不保留空动作行');
+  s.preferences.fields.grid.recent = true;
+  html = render(s);
+  assert.equal((html.match(/class="project-quick-new"/g) ?? []).length, 0);
+  assert.ok(html.includes('project-summary-footer'), '仅保留最近会话动作行');
+  s.preferences.view = 'list';
+  s.preferences.fields.list.quickNew = true;
+  html = render(s);
+  assert.equal((html.match(/class="project-quick-new compact"/g) ?? []).length, 4, '宫格开关不影响列表入口');
+  assert.equal((html.match(/class="project-list-actions"/g) ?? []).length, 4);
+  assert.match(html, /\[actions\] 60px/, '列表操作列给新会话与更多按钮留出宽度');
+  s.projects[0]!.available = false;
+  html = render(s);
+  const listButtons = html.match(/<button[^>]*class="project-quick-new compact"[^>]*>/g) ?? [];
+  const broken = listButtons.find(button => button.includes('aria-label="在「项目0」中新建会话"'));
+  assert.ok(broken && broken.includes('disabled=""') && broken.includes('title="目录异常，无法开始会话"'));
+  s.preferences.fields.list.quickNew = false;
+  html = render(s);
+  assert.equal((html.match(/class="project-quick-new compact"/g) ?? []).length, 0);
+  assert.equal((html.match(/class="project-list-actions"/g) ?? []).length, 4);
+  assert.match(html, /\[actions\] 28px/);
+});
+
+test('实际列表字段表头顺序对应数据列，两套字段设置互不影响', t => {
   serverWarnings(t);
   const s = fixture();
   s.preferences.home.quick = s.preferences.home.recent = false;

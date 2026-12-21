@@ -915,7 +915,8 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .list-session>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list-session:hover{color:var(--accent)}
 .project-list-cell .no-session{font-size:12px;color:var(--muted)}
-.app .project-list .project>.more{position:static;grid-column:actions;grid-row:1;justify-self:end;align-self:center;width:28px;height:28px;padding:5px;min-width:28px}
+.app .project-list .project>.project-list-actions{position:static;grid-column:actions;grid-row:1;justify-self:end;align-self:center;display:flex;align-items:center;gap:4px}
+.app .project-list-actions .more{position:static;width:28px;height:28px;padding:5px;min-width:28px}
 .app .project-list .project-icon{width:36px;height:36px;flex:none}
 .app .project-grid .project-footer .activity,.app .project-grid .project-footer .status{display:inline-flex}
 .app .project-grid .project-footer:empty{display:none}
@@ -958,11 +959,14 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .app .project-quick-new:hover:not(:disabled){background:var(--hover);border-color:color-mix(in srgb,var(--accent) 35%,var(--line));color:var(--accent)}
 .app .project-quick-new:disabled{opacity:.45;cursor:not-allowed}
 .app .project-quick-new[aria-busy="true"]>svg{animation:wb-quick-chat-spin .9s linear infinite}
+.app .project-quick-new.compact{width:28px;height:28px;min-width:28px;padding:5px;border:0;border-radius:5px;background:transparent;color:var(--muted)}
+.app .project-quick-new.compact>svg{width:17px;height:17px;color:currentColor}
+.app .project-quick-new.compact:hover:not(:disabled){background:var(--hover);border-color:transparent;color:var(--accent)}
 @keyframes wb-quick-chat-spin{to{transform:rotate(360deg)}}
 @media(max-width:750px){
  .app .project-table-body{min-width:0}
  .app .project-table .list-head{display:none}
- .app .project-table .project-list .project{grid-template-columns:[project] minmax(0,1fr) [actions] 28px;gap:8px;padding:14px 4px}
+ .app .project-table .project-list .project{grid-template-columns:[project] minmax(0,1fr) [actions] auto;gap:8px;padding:14px 4px}
  .app .project-list .project-footer{display:flex;flex-wrap:wrap;gap:6px 16px;grid-column:1/-1;min-width:0;margin-left:48px}
  .app .project-list .project-footer:empty{display:none}
  .app .project-list .project-list-cell{display:flex;align-items:center;gap:6px;max-width:100%;grid-column:auto;grid-row:auto}
@@ -2010,8 +2014,8 @@ s9:[{role:'用户',text:'第一阶段数据迁移已完成，保留校验报告�
 };
 let globalQuery='',searchType='all',searchOpen=false,searchIndex=-1,searchHits=[],openedSession=null,matchedMessage=-1,messageKeyword='',highlightTodo=null;
 let projects=seed(),migrations=[],root='<home>/Projects';
-const projectFieldChoices=()=>[['path','目录'],['activity','最近活动'],['status','状态'],['recent','近期活跃'],['pending','待办'],['archived','归档'],['latest','最近会话']];
-const defaultProjectFields=()=>({list:{path:true,pending:true,activity:true,status:true,recent:true,archived:true,latest:false},grid:{path:true,pending:true,activity:true,status:false,recent:true,archived:true,latest:true}});
+const projectFieldChoices=()=>[['path','目录'],['activity','最近活动'],['status','状态'],['recent','近期活跃'],['pending','待办'],['archived','归档'],['latest','最近会话'],['quickNew','新会话']];
+const defaultProjectFields=()=>({list:{path:true,pending:true,activity:true,status:true,recent:true,archived:true,latest:false,quickNew:true},grid:{path:true,pending:true,activity:true,status:false,recent:true,archived:true,latest:true,quickNew:true}});
 let projectFields=defaultProjectFields();
 try{const saved=JSON.parse(localStorage.getItem('dsh-ui-exploration-v1')||'null');for(const mode of ['list','grid'])for(const [key] of projectFieldChoices(mode))if(typeof saved?.projectFields?.[mode]?.[key]==='boolean')projectFields[mode][key]=saved.projectFields[mode][key]}catch{}
 let todoLayout='list';
@@ -2134,8 +2138,9 @@ function header(){const latest=projects.filter(p=>!p.removed&&!p.merged).sort((a
 function syncBanner(){return scene==='sync'?`<div class="banner">${icon('alert')}<div class="banner-body"><b>数据可能不是最新</b>最后成功同步：今天 15:42。已保留最近数据，待办仍可编辑。</div>${button('重新同步','refresh')}</div>`:''}
 const projectListColumns=[['recent','近期活跃',80],['pending','待办',64],['archived','归档',64],['latest','最近会话',180],['activity','最近活动',108],['status','状态',110]];
 function visibleProjectColumns(){return projectListColumns.filter(([key])=>projectFields.list[key])}
-function projectColumns(){return `[project] minmax(220px,1fr) ${visibleProjectColumns().map(([key,,width])=>`[${key}] ${width}px`).join(' ')} [actions] 28px`}
-function projectMinimumWidth(){const columns=visibleProjectColumns();return 220+28+16+12*(columns.length+1)+columns.reduce((sum,[,,width])=>sum+width,0)}
+function projectActionWidth(){return projectFields.list.quickNew?60:28}
+function projectColumns(){return `[project] minmax(220px,1fr) ${visibleProjectColumns().map(([key,,width])=>`[${key}] ${width}px`).join(' ')} [actions] ${projectActionWidth()}px`}
+function projectMinimumWidth(){const columns=visibleProjectColumns();return 220+projectActionWidth()+16+12*(columns.length+1)+columns.reduce((sum,[,,width])=>sum+width,0)}
 function projectSummaryData(p){
  const now=Date.now(),sessions=[...p.sessions].sort((a,b)=>sessionUpdated(b)-sessionUpdated(a));
  return {sessions,latest:sessions[0],recent:sessions.filter(s=>!s.archived&&sessionUpdated(s)>=now-homepage.statDays*86400000&&sessionUpdated(s)<=now).length,pending:count(p),archived:sessions.filter(s=>s.archived).length};
@@ -7422,7 +7427,7 @@ document.addEventListener('keydown',e=>{
  }else if(e.key==='Escape'||e.key==='Tab'){e.preventDefault();e.stopPropagation();closeMenu()}
 });
 const fieldEye=visible=>`<span class="menu-checkbox" aria-hidden="true">${visible?icon('check'):''}</span>`;
-function fieldMenuHTML(){return `<h3 id="fields-title">显示字段</h3><p class="fields-scope">仅作用于${layout==='grid'?'宫格':'列表'}视图</p>${button('项目名称'+fieldEye(true),'','', 'disabled role="menuitemcheckbox" aria-checked="true" title="项目名称与文件夹图标始终显示"')}${projectFieldChoices(layout).map(([key,label])=>button(esc(label)+fieldEye(projectFields[layout][key]),'toggle-project-field','',`data-field-key="${key}" role="menuitemcheckbox" aria-checked="${projectFields[layout][key]}" aria-label="${label}" title="${projectFields[layout][key]?'隐藏':'显示'}${label}${key==='status'?'（控制全部项目状态文字）':key==='recent'?'（最近7天更新的未归档会话）':key==='archived'?'（已归档会话数量）':key==='latest'?'（最近会话标题与空提示）':''}"`)).join('')}${layout==='list'?'<p class="fields-note">目录随项目名称展示。</p>':''}`}
+function fieldMenuHTML(){return `<h3 id="fields-title">显示字段</h3><p class="fields-scope">仅作用于${layout==='grid'?'宫格':'列表'}视图</p>${button('项目名称'+fieldEye(true),'','', 'disabled role="menuitemcheckbox" aria-checked="true" title="项目名称与文件夹图标始终显示"')}${projectFieldChoices(layout).map(([key,label])=>button(esc(label)+fieldEye(projectFields[layout][key]),'toggle-project-field','',`data-field-key="${key}" role="menuitemcheckbox" aria-checked="${projectFields[layout][key]}" aria-label="${label}" title="${projectFields[layout][key]?'隐藏':'显示'}${label}${key==='status'?'（控制全部项目状态文字）':key==='recent'?'（最近7天更新的未归档会话）':key==='archived'?'（已归档会话数量）':key==='latest'?'（最近会话标题与空提示）':key==='quickNew'?'（新会话快捷入口）':''}"`)).join('')}${layout==='list'?'<p class="fields-note">目录随项目名称展示。</p>':''}`}
 function openProjectFields(target){if(document.querySelector('.fields-menu')){closeMenu();return}closeComposerPicker();menu([],target);const m=document.querySelector('.menu');m.classList.add('fields-menu');m.id='project-fields-menu';m.role='menu';m.setAttribute('aria-labelledby','fields-title');m.innerHTML=fieldMenuHTML();target.setAttribute('aria-controls','project-fields-menu');target.setAttribute('aria-expanded','true');const r=target.getBoundingClientRect(),bounds=m.getBoundingClientRect();m.style.top=Math.max(16,Math.min(r.bottom+6,innerHeight-bounds.height-16))+'px';m.style.left=Math.max(16,Math.min(r.right-bounds.width,innerWidth-bounds.width-16))+'px';m.querySelector('[data-field-key]')?.focus({preventScroll:true})}
 function toggleProjectField(key){if(!projectFieldChoices(layout).some(([id])=>id===key))return;projectFields[layout][key]=!projectFields[layout][key];if(!save()){projectFields[layout][key]=!projectFields[layout][key];toast('显示设置保存失败，请重试');return}const list=orderedProjects();document.getElementById('project-results').innerHTML=overviewResults(list);const m=document.querySelector('.fields-menu');m.innerHTML=fieldMenuHTML();m.querySelector(`[data-field-key="${key}"]`)?.focus({preventScroll:true})}
 document.addEventListener('keydown',e=>{const m=e.target.closest?.('.fields-menu');if(!m)return;const options=[...m.querySelectorAll('[data-field-key]')];if(['ArrowDown','ArrowUp','Home','End'].includes(e.key)){e.preventDefault();const i=options.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?options.length-1:(i+(e.key==='ArrowDown'?1:-1)+options.length)%options.length;options[next].focus()}else if(e.key==='Tab'){closeMenu()}});

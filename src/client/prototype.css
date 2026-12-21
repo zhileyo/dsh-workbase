@@ -911,7 +911,8 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .list-session>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list-session:hover{color:var(--accent)}
 .project-list-cell .no-session{font-size:12px;color:var(--muted)}
-:scope .project-list .project>.more{position:static;grid-column:actions;grid-row:1;justify-self:end;align-self:center;width:28px;height:28px;padding:5px;min-width:28px}
+:scope .project-list .project>.project-list-actions{position:static;grid-column:actions;grid-row:1;justify-self:end;align-self:center;display:flex;align-items:center;gap:4px}
+:scope .project-list-actions .more{position:static;width:28px;height:28px;padding:5px;min-width:28px}
 :scope .project-list .project-icon{width:36px;height:36px;flex:none}
 :scope .project-grid .project-footer .activity,:scope .project-grid .project-footer .status{display:inline-flex}
 :scope .project-grid .project-footer:empty{display:none}
@@ -954,11 +955,14 @@ textarea::placeholder{color:var(--muted);opacity:1}
 :scope .project-quick-new:hover:not(:disabled){background:var(--hover);border-color:color-mix(in srgb,var(--accent) 35%,var(--line));color:var(--accent)}
 :scope .project-quick-new:disabled{opacity:.45;cursor:not-allowed}
 :scope .project-quick-new[aria-busy="true"]>svg{animation:wb-quick-chat-spin .9s linear infinite}
+:scope .project-quick-new.compact{width:28px;height:28px;min-width:28px;padding:5px;border:0;border-radius:5px;background:transparent;color:var(--muted)}
+:scope .project-quick-new.compact>svg{width:17px;height:17px;color:currentColor}
+:scope .project-quick-new.compact:hover:not(:disabled){background:var(--hover);border-color:transparent;color:var(--accent)}
 @keyframes wb-quick-chat-spin{to{transform:rotate(360deg)}}
 @container workbase (max-width:750px){
  :scope .project-table-body{min-width:0}
  :scope .project-table .list-head{display:none}
- :scope .project-table .project-list .project{grid-template-columns:[project] minmax(0,1fr) [actions] 28px;gap:8px;padding:14px 4px}
+ :scope .project-table .project-list .project{grid-template-columns:[project] minmax(0,1fr) [actions] auto;gap:8px;padding:14px 4px}
  :scope .project-list .project-footer{display:flex;flex-wrap:wrap;gap:6px 16px;grid-column:1/-1;min-width:0;margin-left:48px}
  :scope .project-list .project-footer:empty{display:none}
  :scope .project-list .project-list-cell{display:flex;align-items:center;gap:6px;max-width:100%;grid-column:auto;grid-row:auto}
