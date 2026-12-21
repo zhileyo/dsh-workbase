@@ -63,7 +63,7 @@ test('独立删除级联子代理、清理日志目录及官方记账，保留�
   const f = await fixture();
   try {
     await writeFile(path.join(path.dirname(f.locations.get('parent')!), 'session.jsonl.zstd'), '旧代际');
-    assert.deepEqual(f.maintenance.capabilities(), { cache: false, orphan: true, empty: true });
+    assert.deepEqual(f.maintenance.capabilities(), { cache: false, orphan: true, empty: true, residue: true });
     assert.equal(await f.maintenance.deleteSession('parent'), true);
     assert.deepEqual(f.removed, ['child', 'parent']);
     await assert.rejects(access(path.dirname(f.locations.get('parent')!)));
@@ -71,6 +71,52 @@ test('独立删除级联子代理、清理日志目录及官方记账，保留�
     assert.deepEqual(f.table.get('w')!.sessionIds, ['fork']);
     assert.deepEqual(f.state().archivedSessionIds, []);
     assert.deepEqual(f.state().pinnedSessionIds, []);
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
+test('普通冷会话缺少列表缓存时经官方缓存写入链重建并确认，不重建子代理', async () => {
+  const f = await fixture();
+  try {
+    const cached = new Map<string, Record<string, { ver: number; seq: number; val: unknown }>>();
+    const projections = {
+      getProjectionsFromCache: (header: { id: string }) => {
+        const rows = cached.get(header.id);
+        if (!rows) return undefined;
+        const seqs = Object.values(rows).map(row => row.seq);
+        return { asOfSeq: Math.max(...seqs), values: Object.fromEntries(Object.entries(rows).map(([key, row]) => [key, row.val])) };
+      },
+      getProjections: () => ({ values: {} }),
+    };
+    const cache = {
+      write: async (session: { id: string; readonlyView(): { getStates(): { states: Record<string, unknown>; meta: Record<string, { stateVersion?: number }> } } }) => {
+        const snapshot = session.readonlyView().getStates();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const rows: Record<string, { ver: number; seq: number; val: unknown }> = {};
+        for (const [key, meta] of Object.entries(snapshot.meta)) {
+          if (typeof meta.stateVersion !== 'number' || !Object.hasOwn(snapshot.states, key)) continue;
+          rows[key] = { ver: meta.stateVersion, seq: 1, val: structuredClone(snapshot.states[key]) };
+        }
+        cached.set(session.id, rows);
+      },
+      checkpointRowsForHeader: (header: { id: string }) => cached.get(header.id),
+    };
+    const sessionData = {
+      open: async (id: string) => ({
+        header: f.headers.get(id), inheritedEventCount: 0,
+        getStates: () => ({
+          states: { title: '会话标题', sessionListMetadata: { blank: false, lastPromptAt: 1 } },
+          meta: { title: { stateVersion: 1 }, sessionListMetadata: { stateVersion: 1 } },
+        }),
+      }),
+    };
+    Object.assign(f.services, { sessionProjectionCache: cache, sessionData, sessionProjections: projections });
+    const maintenance = createSessionMaintenance(f.ctx);
+    assert.deepEqual(maintenance.capabilities(), { cache: true, orphan: true, empty: true, residue: true });
+    const identity = JSON.stringify([4, 42, '/project', false]);
+    assert.equal(await maintenance.rebuildWithinQueue('parent', identity), true);
+    assert.deepEqual(Object.keys(cached.get('parent') ?? {}).sort(), ['sessionListMetadata', 'title']);
+    assert.equal(await maintenance.rebuildWithinQueue('parent', identity), false, '已有可用标题缓存时跳过');
+    assert.equal(await maintenance.rebuildWithinQueue('child', identity), false, '子代理不参与缓存重建');
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 

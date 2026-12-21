@@ -1,4 +1,5 @@
 import path from 'node:path';
+import type { MaintenancePersistence, SessionHeader } from './host-contract.js';
 
 /**
  * 宿主 JSONL 后端的会话目录布局。搬迁与清理必须用同一份编码：
@@ -20,3 +21,18 @@ export const sessionDirectory = (root: string, cwd: string, id: string) =>
 
 /** 会话日志文件名；宿主升级格式时这里跟着改，`sessionStorageDirectory` 的校验正则同步。 */
 export const SESSION_LOG = 'session.v4.jsonl.zstd';
+
+/** 只认官方 JSONL 后端的专属会话目录，不能把任意 locate 路径当成递归删除授权。 */
+export function sessionStorageDirectory(p: Pick<MaintenancePersistence, 'name' | 'root' | 'config'>,
+  h: SessionHeader, location: { kind: string; path: string }): string | undefined {
+  const root = p.root ?? p.config?.root;
+  // 0.3.0-rc.2 起 Cordis Service 把实例 name 设为服务名 sessionPersistence；旧宿主暴露后端名，两者都接受。
+  if ((p.name !== undefined && p.name !== 'session-persistence-jsonl' && p.name !== 'sessionPersistence')
+      || location.kind !== 'jsonl' || !root
+      || !path.isAbsolute(root) || !path.isAbsolute(location.path) || !h.id
+      || !/^session(?:\.v[1-9][0-9]*)?\.jsonl(?:\.zstd)?$/.test(path.basename(location.path))) return;
+  if (h.cwd !== undefined && !h.cwd) return;
+  const project = h.cwd === undefined ? '_no-cwd' : sessionProjectKey(h.cwd);
+  const directory = path.join(path.resolve(root), project, sessionSegment(h.id));
+  return path.resolve(location.path) === path.join(directory, path.basename(location.path)) ? directory : undefined;
+}

@@ -4,10 +4,11 @@ import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { WorkbaseError } from '../shared/model.js';
-import { optionalService, type SessionDataLike, type SessionProjectionsLike } from './host-contract.js';
+import { optionalService, type SessionDataLike, type SessionProjectionCacheLike, type SessionProjectionsLike } from './host-contract.js';
 import { diagnosticRepairResult, type DiagnosticCandidate, type DiagnosticRepairResult,
-  type HostDiagnosis, type HostDiagnosticIssue } from '../shared/diagnostics.js';
+  type HostDiagnosis, type HostDiagnosticIssue, type ResidueCandidate, type ResidueGroupSummary } from '../shared/diagnostics.js';
 import { createSessionMaintenance, type DeleteTarget } from './session-maintenance.js';
+import { collectResidueGroups } from './workspace-residue.js';
 
 // 不绑定某个 JSONL 后端或缓存插件版本；兼容边界只接受检测实际用到的能力。
 const headerSchema = z.object({
@@ -61,6 +62,27 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
         updatedAt: typeof item.updatedAt === 'number' ? item.updatedAt : null });
     }
     return index;
+  };
+  /** 与官方归档插件同口径读取零 I/O 列表缓存；旧缓存服务仅作回退。 */
+  const readCachedProjections = (h: Header, keys?: readonly string[]) => {
+    const projections = get<SessionProjectionsLike>('sessionProjections');
+    if (typeof projections?.getProjectionsFromCache === 'function') {
+      try {
+        const snapshot = projections.getProjectionsFromCache(h, keys);
+        if (snapshot !== undefined) return snapshot;
+      } catch { /* 回退到官方缓存表读取。 */ }
+    }
+    const cache = get<SessionProjectionCacheLike>('sessionProjectionCache');
+    if (typeof cache?.cachedSnapshot === 'function') return cache.cachedSnapshot(h);
+    const rows = cache?.checkpointRowsForHeader?.(h);
+    if (!rows) return undefined;
+    let asOfSeq = -1;
+    const values: Record<string, unknown> = {};
+    for (const [key, row] of Object.entries(rows)) {
+      if (typeof row.seq === 'number' && row.seq > asOfSeq) asOfSeq = row.seq;
+      values[key] = row.val;
+    }
+    return { asOfSeq, values };
   };
   /** 缓存缺失时用官方 sessionProjections 折叠只读会话数据复核空会话状态；返回空会话元数据，能力缺失时返回 undefined。 */
   const foldEmptyMetadata = async (h: Header, signal: AbortSignal): Promise<unknown> => {
@@ -132,13 +154,13 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
       const persistence = get<Persistence>('sessionPersistence');
       const projections = get<SessionProjectionsLike>('sessionProjections');
       const sessions = get<Sessions>('sessions');
-      const report: HostDiagnosis = { checks: [], issues: [], repair };
+      const report: HostDiagnosis = { checks: [], issues: [], repair, residues: [] };
       let index: Map<string, BlankState> | undefined;
       let indexError = '';
       try { index = await blankIndex(signal); }
       catch (error) { signal.throwIfAborted(); indexError = detail(error); }
       if (!persistence || typeof persistence.list !== 'function') {
-        report.checks = (['cache', 'orphan', 'empty'] as const).map(kind => ({
+        report.checks = (['residue', 'cache', 'orphan', 'empty'] as const).map(kind => ({
           kind, status: 'unsupported', message: '宿主未提供会话存储检测能力',
         }));
         return report;
@@ -147,26 +169,35 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
       try { stored = storedSchema.parse(await persistence.list()); }
       catch (error) {
         signal.throwIfAborted();
-        report.checks = (['cache', 'orphan', 'empty'] as const).map(kind => ({
+        report.checks = (['residue', 'cache', 'orphan', 'empty'] as const).map(kind => ({
           kind, status: 'error', message: `读取会话头部失败：${detail(error)}`,
         }));
         return report;
       }
       signal.throwIfAborted();
-      // 各检查独立失败，不抹去已经发现的问题，也不把失败伪装成零异常。
-      // 官方列表缓存是可丢失、可重建的派生加速数据：缺失或版本不兼容都走正常冷读，
-      // 不构成会话异常。这里只确认读取接口可用，避免把正常缓存未命中变成永久修不掉的修复项。
-      if (projections && typeof projections.getProjectionsFromCache === 'function') {
+      // 与官方归档插件同口径：普通冷会话缺少可用 title 列表缓存时报告异常；
+      // 活跃、子代理、IM 等不参与重建的会话不报。
+      const cacheReadable = !!projections && typeof projections.getProjectionsFromCache === 'function';
+      const cacheEligibleAvailable = !!sessions && typeof sessions.get === 'function' && typeof ctx.waterfall === 'function';
+      if (cacheReadable && cacheEligibleAvailable) {
         let errorMessage = '';
-        try {
-          for (const { header: h } of stored) {
+        for (const { header: h, sizeBytes } of stored) {
+          signal.throwIfAborted();
+          try {
+            if (h.origin !== undefined && h.origin !== 'rewind' || h.id.startsWith('im:')) continue;
+            if (sessions!.get(h.id) !== undefined) continue;
+            const activity = await ctx.waterfall('workspace/session-activity', { sessionId: h.id as never }, () => Promise.resolve([]));
             signal.throwIfAborted();
-            projections.getProjectionsFromCache(h, ['sessionListMetadata']);
-          }
-        } catch (error) { signal.throwIfAborted(); errorMessage = detail(error); }
+            if (activity.length || sessions!.get(h.id) !== undefined) continue;
+            const snapshot = readCachedProjections(h, ['title']);
+            if (snapshot === undefined || !Object.hasOwn(snapshot.values ?? {}, 'title'))
+              report.issues.push({ kind: 'cache', sessionId: h.id, identity: identity(h), path: h.cwd ?? '',
+                ...(sizeBytes === undefined ? {} : { sizeBytes }) });
+          } catch (error) { signal.throwIfAborted(); errorMessage = detail(error); }
+        }
         report.checks.push({ kind: 'cache', status: errorMessage ? 'error' : 'ok',
           ...(errorMessage ? { message: `部分缓存未能检查：${errorMessage}` } : {}) });
-      } else report.checks.push({ kind: 'cache', status: 'unsupported', message: '宿主未提供官方会话缓存读取能力' });
+      } else report.checks.push({ kind: 'cache', status: 'unsupported', message: '宿主未提供官方会话缓存或活动检测能力' });
 
       const emptyFallback = !!projections && typeof projections.getProjectionsFromCache === 'function' && !!sessions
         && typeof sessions.get === 'function' && typeof ctx.waterfall === 'function';
@@ -182,6 +213,17 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
         report.checks.push({ kind: 'empty', status: errorMessage ? 'error' : 'ok',
           ...(errorMessage ? { message: `部分空会话未能检查：${errorMessage}` } : {}) });
       } else report.checks.push({ kind: 'empty', status: 'unsupported', message: '宿主未提供空会话投影或活动检测能力' });
+
+      if (repair.residue) {
+        try {
+          const scan = await collectResidueGroups(ctx, { signal });
+          report.residues = scan.groups.map(({ headers: _headers, lexicalKey: _lexicalKey, ...summary }): ResidueGroupSummary => summary);
+          report.checks.push({ kind: 'residue', status: 'ok' });
+        } catch (error) {
+          signal.throwIfAborted();
+          report.checks.push({ kind: 'residue', status: 'error', message: `未关联目录残留检查不完整：${detail(error)}` });
+        }
+      } else report.checks.push({ kind: 'residue', status: 'unsupported', message: '宿主未提供未关联目录残留检测能力' });
 
       const root = persistence.root ?? persistence.config?.root;
       const physicalRoot = typeof root === 'string' && path.isAbsolute(root) ? root : undefined;
@@ -230,6 +272,7 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
     },
     async repairDiagnostics(kind: HostDiagnosticIssue['kind'], items: DiagnosticCandidate[],
       authorize?: (target: DeleteTarget) => Promise<void>): Promise<DiagnosticRepairResult> {
+      if (kind === 'residue') return diagnostics.cleanResidue(items as unknown as ResidueCandidate[], authorize);
       if (!maintenance.capabilities()[kind])
         throw new WorkbaseError('unsupported', '宿主缺少诊断修复所需的底层能力，请更新宿主');
       const result = await maintenance.exclusive(async () => {
@@ -275,9 +318,12 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
               return false;
             };
             if (!await validate()) { value.skipped.push(item.sessionId); continue; }
-            // 空会话常已加载在当前工作区的内存里；`evict` 先 flush 再驱逐，活动会话仍被拒绝。
-            const succeeded = await maintenance.deleteWithinQueue(item.sessionId,
-              { coldOnly: true, evict: kind === 'empty', validate, authorize });
+            const succeeded = kind === 'cache'
+              ? typeof maintenance.rebuildWithinQueue === 'function'
+                && await maintenance.rebuildWithinQueue(item.sessionId, item.identity)
+              // 空会话常已加载在当前工作区的内存里；`evict` 先 flush 再驱逐，活动会话仍被拒绝。
+              : await maintenance.deleteWithinQueue(item.sessionId,
+                { coldOnly: true, evict: kind === 'empty', validate, authorize });
             if (succeeded) value.succeeded.push(item.sessionId);
             else value.skipped.push(item.sessionId);
           } catch (error) { value.failures.push({ sessionId: item.sessionId, message: detail(error) }); }
@@ -287,6 +333,18 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
       const parsed = diagnosticRepairResult.parse(result);
       const ids = [...parsed.succeeded, ...parsed.skipped, ...parsed.failures.map(f => f.sessionId)];
       const requested = new Set(items.map(i => i.sessionId));
+      if (ids.length !== requested.size || new Set(ids).size !== ids.length || ids.some(id => !requested.has(id)))
+        throw new WorkbaseError('repair-unconfirmed', '宿主未完整确认修复结果，请重新检测后再操作');
+      return parsed;
+    },
+    async cleanResidue(items: ResidueCandidate[],
+      authorize?: (target: DeleteTarget) => Promise<void>): Promise<DiagnosticRepairResult> {
+      if (!maintenance.capabilities().residue)
+        throw new WorkbaseError('unsupported', '宿主缺少诊断修复所需的底层能力，请更新宿主');
+      const result = await maintenance.exclusive(() => maintenance.cleanResiduesWithinQueue(items, { authorize }));
+      const parsed = diagnosticRepairResult.parse(result);
+      const ids = [...parsed.succeeded, ...parsed.skipped, ...parsed.failures.map(f => f.sessionId)];
+      const requested = new Set(items.map(i => i.cwd));
       if (ids.length !== requested.size || new Set(ids).size !== ids.length || ids.some(id => !requested.has(id)))
         throw new WorkbaseError('repair-unconfirmed', '宿主未完整确认修复结果，请重新检测后再操作');
       return parsed;

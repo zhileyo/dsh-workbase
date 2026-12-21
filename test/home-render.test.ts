@@ -94,6 +94,8 @@ test('诊断卡汇总异常数量，完整检查才显示正常，旧快照明�
     issues: [], repair: { cache: true, orphan: true } };
   assert.match(card(), /data-state="unknown"/, '旧三项检查结果不能冒充已完成空会话检测');
   s.diagnostics.checks.push({ kind: 'empty', status: 'ok' });
+  assert.match(card(), /data-state="unknown"/, '旧四项检查结果不能冒充已完成未关联目录残留检测');
+  s.diagnostics.checks.push({ kind: 'residue', status: 'ok' });
   html = card();
   assert.match(html, /data-state="normal"/);
   assert.match(html, /class="stat-value">0<\/strong>/);

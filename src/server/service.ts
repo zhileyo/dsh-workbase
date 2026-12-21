@@ -4,7 +4,8 @@ import {
   type LaunchCatalog, type SessionSearch, type SessionSearchStatus, type SessionPreview, type SessionPreviewMessage, type GitBranches, type Todo,
   type CloneTask,
 } from '../shared/model.js';
-import type { Diagnosis, DiagnosticCandidate, DiagnosticRepairKind, DiagnosticRepairResult, HostDiagnosis } from '../shared/diagnostics.js';
+import type { Diagnosis, DiagnosticCandidate, DiagnosticRepairItem, DiagnosticRepairKind, DiagnosticRepairResult,
+  HostDiagnosis, ResidueCandidate } from '../shared/diagnostics.js';
 import type { BackupPort } from '../shared/backup.js';
 import type { RestorePort } from '../shared/restore.js';
 import { resolveTerminalColors, type TerminalPalette } from '../shared/terminal-palette.js';
@@ -65,6 +66,8 @@ export interface HostPort {
   gitBranches?(projectPath: string, signal: AbortSignal): Promise<GitBranches>;
   diagnose?(signal: AbortSignal): Promise<HostDiagnosis>;
   repairDiagnostics?(kind: DiagnosticRepairKind, items: DiagnosticCandidate[],
+    authorize?: (target: DeleteTarget) => Promise<void>): Promise<DiagnosticRepairResult>;
+  cleanResidue?(items: ResidueCandidate[],
     authorize?: (target: DeleteTarget) => Promise<void>): Promise<DiagnosticRepairResult>;
 }
 const exists = async (target: string) => {
@@ -988,16 +991,17 @@ export class WorkbaseService {
   private async collectDiagnostics(workspaces: HostWorkspace[], state: State, signal: AbortSignal, sessions: HostSession[] = []): Promise<Diagnosis> {
     signal.throwIfAborted();
     let host: HostDiagnosis = { checks: [
+      { kind: 'residue', status: 'unsupported', message: '宿主未提供未关联目录残留检测能力' },
       { kind: 'cache', status: 'unsupported', message: '宿主未提供会话缓存检测能力' },
       { kind: 'orphan', status: 'unsupported', message: '宿主未提供孤儿子代理检测能力' },
       { kind: 'empty', status: 'unsupported', message: '宿主未提供空会话检测能力' },
-    ], issues: [], repair: { cache: false, orphan: false, empty: false } };
+    ], issues: [], repair: { cache: false, orphan: false, empty: false, residue: false }, residues: [] };
     if (this.host.diagnose) {
       try { host = await this.host.diagnose(signal); }
       catch (error) {
         signal.throwIfAborted();
         const message = error instanceof Error ? error.message : '会话诊断失败';
-        host.checks = (['cache', 'orphan', 'empty'] as const).map(kind => ({ kind, status: 'error', message }));
+        host.checks = (['residue', 'cache', 'orphan', 'empty'] as const).map(kind => ({ kind, status: 'error', message }));
       }
     }
     signal.throwIfAborted();
@@ -1009,6 +1013,16 @@ export class WorkbaseService {
       id: `directory:${w.projectId}`, kind: 'directory', title: '目录不可用', detail: w.path,
       projectId: w.projectId, projectTitle: w.title, path: w.path,
     }));
+    for (const residue of host.residues ?? []) {
+      const binding = state.bindings.find(b => !b.retired && !b.removed && b.path === residue.cwd);
+      issues.push({
+        id: `residue:${residue.key}`, kind: 'residue', title: '未关联目录残留',
+        detail: `${residue.directoryExists ? '原目录仍在' : '原目录已不存在'} · 共 ${residue.totalCount} 个会话残留`,
+        projectId: null, projectTitle: residue.title, path: residue.cwd, sizeBytes: residue.totalSizeBytes,
+        readOnly: binding?.archived ?? false,
+        residue,
+      });
+    }
     for (const issue of host.issues) {
       const worktree = state.worktreeSessions.find(w => w.sessionId === issue.sessionId);
       const w = bound.find(w => w.sessionIds.includes(issue.sessionId)) ??
@@ -1033,13 +1047,65 @@ export class WorkbaseService {
     await this.change(() => undefined, signal);
     return this.serial(async () => this.collectDiagnostics(await this.workspaces(), this.persistence.get(), signal));
   }
-  async repairDiagnostics(input: { kind: DiagnosticRepairKind; items: DiagnosticCandidate[] }, signal: AbortSignal): Promise<DiagnosticRepairResult> {
+  async repairDiagnostics(input: { kind: DiagnosticRepairKind; items: DiagnosticRepairItem[] }, signal: AbortSignal): Promise<DiagnosticRepairResult> {
     return this.serial(async () => {
       this.assertMigrationStorage();
       signal.throwIfAborted();
-      if (!this.host.repairDiagnostics) throw new WorkbaseError('unsupported', '宿主未提供诊断修复能力');
+      if (input.kind === 'residue') {
+        if (!this.host.cleanResidue) throw new WorkbaseError('unsupported', '宿主未提供诊断修复能力');
+      } else if (!this.host.repairDiagnostics) throw new WorkbaseError('unsupported', '宿主未提供诊断修复能力');
       const report = await this.collectDiagnostics(await this.workspaces(), this.persistence.get(), signal);
-      const items = [...new Map(input.items.map(i => [i.sessionId, i])).values()];
+      const authorize = async (target: DeleteTarget) => {
+        this.assertMigrationStorage();
+        const state = this.persistence.get(), workspaces = await this.host.workspaces();
+        const owner = state.sessionOwnership.find(s => s.sessionId === target.sessionId)
+          ?? state.worktreeSessions.find(s => s.sessionId === target.sessionId);
+        // 只按仍然生效的绑定核验归属：项目或工作区已经消失的残留会话正是清理对象，
+        // 用 binding-unavailable 拦住它们等于让这批会话永远删不掉。
+        const bindings = state.bindings.filter(b => !b.retired && !b.removed && (owner ? b.projectId === owner.projectId
+          : workspaces.some(w => w.workspaceId === b.workspaceId && w.sessionIds.includes(target.sessionId))
+            || target.path !== undefined && b.path === target.path));
+        if (bindings.length > 1) throw new WorkbaseError('binding-conflict', '级联会话项目归属存在冲突');
+        const binding = bindings[0];
+        if (binding) assertWritable(binding);
+      };
+      if (input.kind === 'residue') {
+        const items = [...new Map(input.items.map(raw => {
+          if (!('cwd' in raw)) throw new WorkbaseError('invalid', '修复候选与异常类型不匹配');
+          return [raw.cwd, { cwd: raw.cwd, witness: raw.witness }] as const;
+        })).values()];
+        const eligible: ResidueCandidate[] = [], skipped: string[] = [];
+        for (const item of items) {
+          const issue = report.issues.find(i => i.kind === 'residue'
+            && i.residue?.cwd === item.cwd && i.residue.witness === item.witness);
+          if (!issue) { skipped.push(item.cwd); continue; }
+          const binding = this.persistence.get().bindings
+            .find(b => !b.retired && !b.removed && b.path === issue.path);
+          if (binding) assertWritable(binding);
+          eligible.push(item);
+        }
+        if (!eligible.length) return { succeeded: [], skipped, failures: [] };
+        if (!report.repair.residue) throw new WorkbaseError('unsupported', '宿主缺少诊断修复所需的底层能力，请更新宿主');
+        signal.throwIfAborted();
+        // 下游按 cwd 分组、在共享队列内复查见证与活动状态；绝不删除本地目录。
+        const result = await this.host.cleanResidue!(eligible, authorize);
+        result.skipped.push(...skipped);
+        const removed = result.removedSessionIds ?? [];
+        if (removed.length) {
+          const next = structuredClone(this.persistence.get());
+          for (const id of removed) delete next.sessionMarks[id];
+          next.worktreeSessions = next.worktreeSessions.filter(w => !removed.includes(w.sessionId));
+          next.revision++;
+          await this.persistence.set(stateSchema.parse(next));
+        }
+        delete result.removedSessionIds;
+        return result;
+      }
+      const candidates: DiagnosticCandidate[] = input.items.map(raw => {
+        if ('cwd' in raw) throw new WorkbaseError('invalid', '修复候选与异常类型不匹配');
+        return raw;
+      });
+      const items = [...new Map(candidates.map(i => [i.sessionId, i])).values()];
       const eligible: DiagnosticCandidate[] = [], skipped: string[] = [];
       for (const item of items) {
         const issue = report.issues.find(i => i.kind === input.kind && i.sessionId === item.sessionId && i.identity === item.identity);
@@ -1059,20 +1125,8 @@ export class WorkbaseService {
       signal.throwIfAborted();
       // 下游共享工作区队列会再次核验活动状态、父子关系；缓存重建还校验生命周期见证。
       // 请求发出后即使前端取消也保留实际结果，避免将已完成的物理清理报告为取消。
-      const result = await this.host.repairDiagnostics(input.kind, eligible, async target => {
-        this.assertMigrationStorage();
-        const state = this.persistence.get(), workspaces = await this.host.workspaces();
-        const owner = state.sessionOwnership.find(s => s.sessionId === target.sessionId)
-          ?? state.worktreeSessions.find(s => s.sessionId === target.sessionId);
-        // 只按仍然生效的绑定核验归属：项目或工作区已经消失的残留会话正是清理对象，
-        // 用 binding-unavailable 拦住它们等于让这批会话永远删不掉。
-        const bindings = state.bindings.filter(b => !b.retired && !b.removed && (owner ? b.projectId === owner.projectId
-          : workspaces.some(w => w.workspaceId === b.workspaceId && w.sessionIds.includes(target.sessionId))
-            || target.path !== undefined && b.path === target.path));
-        if (bindings.length > 1) throw new WorkbaseError('binding-conflict', '级联会话项目归属存在冲突');
-        const binding = bindings[0];
-        if (binding) assertWritable(binding);
-      });
+      if (!this.host.repairDiagnostics) throw new WorkbaseError('unsupported', '宿主未提供诊断修复能力');
+      const result = await this.host.repairDiagnostics(input.kind, eligible, authorize);
       result.skipped.push(...skipped);
       if (input.kind !== 'cache' && result.succeeded.length) {
         const next = structuredClone(this.persistence.get());

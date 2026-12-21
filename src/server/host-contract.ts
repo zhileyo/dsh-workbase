@@ -87,7 +87,8 @@ export interface SessionsStore {
 }
 
 export interface RegistryState { workspaceIds: string[]; archivedSessionIds: string[]; pinnedSessionIds?: string[] }
-export interface WorkspaceRecord { sessionIds: string[]; updatedAt: string }
+/** 官方工作区记录含 path/title/时间戳；旧测试替身可只给 sessionIds。 */
+export interface WorkspaceRecord { sessionIds: string[]; updatedAt: string; path?: string; title?: string }
 
 export interface MaintenanceRegistry {
   enqueueOperation<T>(operation: () => Promise<T>): Promise<T>;
@@ -103,9 +104,19 @@ export interface MaintenanceRegistry {
 
 /**
  * 官方 sessionProjections（0.3.0-rc.2）：会话投影的统一读取入口。
- * 缓存是派生捷径，只由宿主 live 会话的写路径维护，其中没有删除或重建缓存的公开方法。
+ * 缓存是派生捷径；0.3.0 起官方缓存服务仍公开 write／checkpointRowsForHeader，冷重建按官方写入链确认落盘。
  */
 export interface ProjectionSnapshotLike { asOfSeq?: number; values: Record<string, unknown> }
+export interface ProjectionCacheRow { ver?: number; seq?: number; val?: unknown }
+export interface SessionProjectionCacheLike {
+  write?(session: unknown): Promise<void>;
+  checkpointRowsForHeader?(header: SessionHeader, options?: { acceptLowerFormatVersion?: boolean }):
+    Record<string, ProjectionCacheRow> | undefined;
+  cachedSnapshot?(header: SessionHeader): ProjectionSnapshotLike | undefined;
+  /** 部分宿主版本仍保留缓存行删除入口；不存在时清理只删日志与工作区记账。 */
+  requireTable?(): { delete?(id: string): Promise<unknown> | unknown };
+  delete?(id: string): Promise<unknown> | unknown;
+}
 export interface SessionProjectionsLike {
   getProjectionsFromCache(header: SessionHeader, keys?: readonly string[],
     options?: { acceptLowerFormatVersion?: boolean }): ProjectionSnapshotLike | undefined;
@@ -113,9 +124,14 @@ export interface SessionProjectionsLike {
 }
 
 /** 官方 sessionData（0.3.0-rc.2）：只读打开日志为快照数据，按已注册投影折叠状态。 */
+export interface SessionDataOpenLike {
+  header?: SessionHeader;
+  inheritedEventCount?: number;
+  getState?(key: string): { value: unknown } | undefined;
+  getStates?(): { states: Record<string, unknown>; meta: Record<string, { stateVersion?: number }> };
+}
 export interface SessionDataLike {
-  open(id: string, options: { mode: 'read'; signal?: AbortSignal }):
-    Promise<{ getState(key: string): { value: unknown } | undefined }>;
+  open(id: string, options: { mode: 'read'; signal?: AbortSignal }): Promise<SessionDataOpenLike>;
 }
 
 // ---- 模型目录（src/server/host.ts catalog）----

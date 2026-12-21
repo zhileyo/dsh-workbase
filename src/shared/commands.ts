@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { preferencesSchema } from './model.js';
-import { diagnosticCandidate } from './diagnostics.js';
+import { diagnosticRepairItem } from './diagnostics.js';
 import { restoreInputSchema } from './restore.js';
 import { backupPreferencesPatchSchema } from './backup.js';
 import { prioritySchema } from './todo.js';
@@ -95,8 +95,8 @@ export const commandSchema = z.discriminatedUnion('op', [
     directory: z.string().min(1).max(4096).optional() }).strict(),
   z.object({ op: z.literal('restore-discard'), token: z.string().uuid() }).strict(),
   z.object({ op: z.literal('diagnose') }).strict(),
-  z.object({ op: z.literal('repair-diagnostics'), kind: z.enum(['cache', 'orphan', 'empty']),
-    items: z.array(diagnosticCandidate).min(1).max(20) }).strict(),
+  z.object({ op: z.literal('repair-diagnostics'), kind: z.enum(['residue', 'cache', 'orphan', 'empty']),
+    items: z.array(diagnosticRepairItem).min(1).max(20) }).strict(),
   z.object({ op: z.literal('create'), projectId, title: z.string().trim().min(1).max(500), note: z.string().max(10000).optional(), priority: prioritySchema.optional() }).strict(),
   z.object({ op: z.literal('update'), projectId, id: entityId, expectedVersion: z.number().int().positive(),
     title: z.string().trim().min(1).max(500).optional(), note: z.string().max(10000).optional(), done: z.boolean().optional(), priority: prioritySchema.optional() }).strict(),

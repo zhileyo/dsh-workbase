@@ -110,8 +110,9 @@ test('诊断修复结果走 Toast，失败项在 Toast 尾部提供重试文字�
 });
 
 const report: Diagnosis = {
-  checkedAt: 42, checks: [{ kind: 'directory', status: 'ok' }, { kind: 'cache', status: 'ok' }, { kind: 'orphan', status: 'ok' }, { kind: 'empty', status: 'ok' }],
-  repair: { cache: true, orphan: false },
+  checkedAt: 42, checks: [{ kind: 'directory', status: 'ok' }, { kind: 'residue', status: 'ok' },
+    { kind: 'cache', status: 'ok' }, { kind: 'orphan', status: 'ok' }, { kind: 'empty', status: 'ok' }],
+  repair: { cache: true, orphan: false, residue: false },
   issues: [
     { id: 'directory:p', kind: 'directory', title: '目录不可用', detail: '/one', projectId: 'p', projectTitle: '项目', path: '/one' },
     { id: 'cache:a', kind: 'cache', title: '列表缓存异常', detail: 'a', sessionId: 'a', identity: 'a', projectId: 'p', projectTitle: '项目', path: '/one' },
@@ -252,7 +253,7 @@ test('诊断移除状态卡后，空状态区分正常、缺失检查和失败�
   assert.doesNotMatch(html, /diagnostic-summary|最近检查/);
   assert.match(html, /按需读取日志复核空会话状态/);
   assert.match(html, /diagnostic-results-empty/);
-  assert.match(html, /<strong>未发现异常<\/strong><p>目录、列表缓存、孤儿子代理及空会话检查均已完成<\/p>/);
+  assert.match(html, /<strong>未发现异常<\/strong><p>目录、未关联目录残留、列表缓存、孤儿子代理及空会话检查均已完成<\/p>/);
   const partial: Diagnosis = { ...normal, checks: [{ kind: 'directory', status: 'ok' },
     { kind: 'cache', status: 'error', message: '缓存不可读' }] };
   assert.equal(diagnosticEmptyState(partial).title, '检查未完成');
@@ -281,7 +282,7 @@ test('修复按20条分批，保留部分失败与进度，关闭页面后不发
     if (command.op !== 'repair-diagnostics') throw new Error('操作错误');
     batches.push(command.items.length);
     if (batches.length === 2) throw new Error('保存失败');
-    return { succeeded: command.items.map(i => i.sessionId), skipped: [], failures: [] };
+    return { succeeded: command.items.map(i => 'cwd' in i ? i.cwd : i.sessionId), skipped: [], failures: [] };
   } }, 'cache', items, done => progress.push(done));
   assert.deepEqual(batches, [20, 20, 3]);
   assert.deepEqual(progress, [20, 40, 43]);
@@ -291,10 +292,98 @@ test('修复按20条分批，保留部分失败与进度，关闭页面后不发
   let active = true, calls = 0;
   const stopped = await runDiagnosticRepair({ call: async command => {
     calls++; active = false;
-    return { succeeded: command.op === 'repair-diagnostics' ? command.items.map(i => i.sessionId) : [], skipped: [], failures: [] };
+    return { succeeded: command.op === 'repair-diagnostics' ? command.items.map(i => 'cwd' in i ? i.cwd : i.sessionId) : [], skipped: [], failures: [] };
   } }, 'cache', items, () => {}, () => active);
   assert.equal(calls, 1);
   assert.equal(stopped.succeeded.length, 20);
+});
+
+test('未关联目录残留展示目录存在性、分类计数与占用，活动目录禁用清理', () => {
+  const issue = { id: 'residue:/gone', kind: 'residue' as const, title: '未关联目录残留',
+    detail: '原目录已不存在 · 共 6 个会话残留', projectId: null, projectTitle: 'gone-detached', path: '/gone', sizeBytes: 4096,
+    residue: { key: '/gone', cwd: '/gone', title: 'gone-detached', directoryExists: false,
+      unarchivedCount: 2, archivedCount: 1, hiddenCount: 3, totalCount: 6, hasActive: false, activeCount: 0,
+      totalSizeBytes: 4096, witness: 'w1' } };
+  const data: Diagnosis = { checkedAt: 42, checks: [{ kind: 'directory', status: 'ok' }, { kind: 'residue', status: 'ok' },
+    { kind: 'cache', status: 'ok' }, { kind: 'orphan', status: 'ok' }, { kind: 'empty', status: 'ok' }],
+    repair: { cache: false, orphan: false, empty: false, residue: true }, issues: [issue] };
+  const html = renderToStaticMarkup(createElement(DiagnosticsPanel, {
+    report: data, api, busy: false, onReport() {}, openProject() {},
+  }));
+  assert.match(html, /data-diagnostic-group="residue"/);
+  assert.match(html, /gone-detached · 未关联目录残留/);
+  assert.match(html, /原目录已不存在 · 未归档 2 · 已归档 1 · 隐藏 3 · 共 6 · 占用约 4\.0 KB/);
+  assert.match(html, /清理目录残留（1）/);
+  assert.match(html, /不会删除本地目录/);
+  const active: Diagnosis = { ...data, issues: [{ ...issue, residue: { ...issue.residue, hasActive: true, activeCount: 2 } }] };
+  const activeHtml = renderToStaticMarkup(createElement(DiagnosticsPanel, {
+    report: active, api, busy: false, onReport() {}, openProject() {},
+  }));
+  assert.match(activeHtml, /disabled=""[^>]*title="存在 2 个活动会话，请先停止后再清理"[^>]*>清理目录残留<\/button>/);
+  assert.doesNotMatch(activeHtml, /清理目录残留（/);
+  const unsupported = renderToStaticMarkup(createElement(DiagnosticsPanel, {
+    report: { ...data, repair: { ...data.repair, residue: false } }, api, busy: false, onReport() {}, openProject() {},
+  }));
+  assert.match(unsupported, /disabled=""[^>]*title="宿主缺少诊断修复所需的底层能力，请更新宿主"[^>]*>清理目录残留<\/button>/);
+});
+
+test('未关联目录残留清理通过确认后调用修复，目录残留按20组分批', async () => {
+  const result = await build({ entryPoints: ['src/client/DiagnosticsPanel.tsx'], bundle: true, platform: 'node', format: 'cjs',
+    jsx: 'automatic', write: false, external: ['react', 'react-dom', 'react/jsx-runtime', '@deepseek-ai/*'] });
+  const require = createRequire(import.meta.url), react = require('react');
+  let cursor = 0;
+  const hooks: any[] = [];
+  const module = { exports: {} as { DiagnosticsPanel(props: any): any } };
+  runInNewContext(result.outputFiles[0]!.text, {
+    module, exports: module.exports, AbortController, TextEncoder,
+    require: (id: string) => id === 'react' ? { ...react,
+      useEffect() {}, useRef: (current: unknown) => { const i = cursor++; return hooks[i] ??= { current }; },
+      useState: (initial: unknown) => { const i = cursor++; return [hooks[i] ??= initial, (v: unknown) => { hooks[i] = v; }]; },
+    } : require(id),
+  });
+  const issue = { id: 'residue:/gone', kind: 'residue', title: '未关联目录残留', detail: '原目录已不存在 · 共 6 个会话残留',
+    projectId: null, projectTitle: 'gone-detached', path: '/gone',
+    residue: { key: '/gone', cwd: '/gone', title: 'gone-detached', directoryExists: false,
+      unarchivedCount: 2, archivedCount: 1, hiddenCount: 3, totalCount: 6, hasActive: false, activeCount: 0,
+      totalSizeBytes: 4096, witness: 'w1' } };
+  const data = { checkedAt: 42, issues: [issue], repair: { residue: true, cache: false, orphan: false, empty: false },
+    checks: ['directory', 'residue', 'cache', 'orphan', 'empty'].map(kind => ({ kind, status: 'ok' })) };
+  const calls: any[] = [];
+  const notices: any[][] = [];
+  const props = { report: data, busy: false, openProject() {}, onReport() {},
+    notify(...args: any[]) { notices.push(args); },
+    api: { async call(command: any) {
+      calls.push(command);
+      return command.op === 'diagnose' ? { ...data, issues: [] }
+        : { succeeded: command.items.map((i: any) => i.cwd), skipped: [], failures: [] };
+    } } };
+  const render = () => { cursor = 0; return module.exports.DiagnosticsPanel(props); };
+  const nodes = (node: any): any[] => !node || typeof node !== 'object' ? []
+    : Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
+  const tree = render();
+  const panel = nodes(tree).find(n => n.props?.categories);
+  assert.ok(panel.props.categories.some((c: any) => c.id === 'residue' && c.title === '未关联目录残留'));
+  const clean = nodes(tree).find(n => n.type === 'button' && String(n.props.children).includes('清理目录残留'));
+  assert.ok(clean);
+  clean.props.onClick();
+  assert.equal(calls.length, 0, '确认前不清理');
+  const confirmation = nodes(render()).find(n => n.props?.title === '清理未关联目录残留');
+  assert.ok(confirmation);
+  const confirm = nodes(confirmation).find(n => n.type === 'button' && n.props.children === '永久清理');
+  confirm.props.onClick();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  assert.deepEqual(calls.filter(c => c.op === 'repair-diagnostics')
+    .map(c => [c.kind, Array.from(c.items, (i: any) => `${i.cwd}|${i.witness}`)]), [['residue', ['/gone|w1']]]);
+  assert.deepEqual(notices.map(args => [args[0], args[1], args[2]]), [['目录残留清理：成功 1 · 跳过 0 · 失败 0', 'success', undefined]]);
+  const items = Array.from({ length: 21 }, (_, i) => ({ cwd: `/d${i}`, witness: `w${i}` }));
+  const batches: number[] = [];
+  const batched = await runDiagnosticRepair({ call: async (command: any) => {
+    if (command.op !== 'repair-diagnostics') throw new Error('操作错误');
+    batches.push(command.items.length);
+    return { succeeded: command.items.map((i: any) => i.cwd), skipped: [], failures: [] };
+  } }, 'residue', items);
+  assert.deepEqual(batches, [20, 1]);
+  assert.equal(batched.succeeded.length, 21);
 });
 
 test('长中文路径的生命周期见证按字节拆批，不超过HTTP请求32KiB上限', async () => {
@@ -302,7 +391,7 @@ test('长中文路径的生命周期见证按字节拆批，不超过HTTP请求3
   const sizes: number[] = [];
   const result = await runDiagnosticRepair({ call: async command => {
     sizes.push(new TextEncoder().encode(JSON.stringify({ rpcId: 'id', payload: command })).length);
-    return { succeeded: command.op === 'repair-diagnostics' ? command.items.map(i => i.sessionId) : [], skipped: [], failures: [] };
+    return { succeeded: command.op === 'repair-diagnostics' ? command.items.map(i => 'cwd' in i ? i.cwd : i.sessionId) : [], skipped: [], failures: [] };
   } }, 'cache', items);
   assert.ok(sizes.every(size => size < 32 * 1024));
   assert.ok(sizes.length > 1);

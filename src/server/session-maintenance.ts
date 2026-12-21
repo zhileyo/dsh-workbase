@@ -1,13 +1,19 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { createHash } from 'node:crypto';
-import { lstat, rm } from 'node:fs/promises';
+import { lstat, readdir, rm, rmdir } from 'node:fs/promises';
 import path from 'node:path';
 import { WorkbaseError } from '../shared/model.js';
-import { sessionProjectKey, sessionSegment } from './session-paths.js';
+import type { DiagnosticRepairResult, ResidueCandidate } from '../shared/diagnostics.js';
+import { isDeepStrictEqual } from 'node:util';
+import { sessionStorageDirectory } from './session-paths.js';
+import { collectResidueGroups } from './workspace-residue.js';
 
 import { optionalService,
   type MaintenancePersistence as Persistence, type MaintenanceRegistry as Registry,
-  type SessionHeader as Header, type SessionRow as Row, type SessionsStore as Sessions } from './host-contract.js';
+  type ProjectionCacheRow, type SessionDataLike, type SessionHeader as Header,
+  type SessionProjectionCacheLike as ProjectionCache, type SessionProjectionsLike as Projections,
+  type SessionRow as Row, type SessionsStore as Sessions } from './host-contract.js';
+export { sessionStorageDirectory } from './session-paths.js';
 export interface DeleteOptions {
   expectedIdentity?: string;
   coldOnly?: boolean;
@@ -19,20 +25,6 @@ export interface DeleteOptions {
 export interface DeleteTarget { sessionId: string; path?: string; identity: string }
 export const sessionIdentity = (h: Header) => JSON.stringify([h.version, h.createdAt, h.cwd ?? null, h.isSeeded]);
 
-/** 只认官方 JSONL 后端的专属会话目录，不能把任意 locate 路径当成递归删除授权。 */
-export function sessionStorageDirectory(p: Pick<Persistence, 'name' | 'root' | 'config'>,
-  h: Header, location: { kind: string; path: string }): string | undefined {
-  const root = p.root ?? p.config?.root;
-  // 0.3.0-rc.2 起 Cordis Service 把实例 name 设为服务名 sessionPersistence；旧宿主暴露后端名，两者都接受。
-  if ((p.name !== undefined && p.name !== 'session-persistence-jsonl' && p.name !== 'sessionPersistence')
-      || location.kind !== 'jsonl' || !root
-      || !path.isAbsolute(root) || !path.isAbsolute(location.path) || !h.id
-      || !/^session(?:\.v[1-9][0-9]*)?\.jsonl(?:\.zstd)?$/.test(path.basename(location.path))) return;
-  if (h.cwd !== undefined && !h.cwd) return;
-  const project = h.cwd === undefined ? '_no-cwd' : sessionProjectKey(h.cwd);
-  const directory = path.join(path.resolve(root), project, sessionSegment(h.id));
-  return path.resolve(location.path) === path.join(directory, path.basename(location.path)) ? directory : undefined;
-}
 async function safeDirectory(directory: string, levels = 2) {
   let target = directory;
   for (let level = 0; level < levels; level++, target = path.dirname(target)) {
@@ -70,10 +62,23 @@ export function createSessionMaintenance(ctx: Context) {
       return typeof table.get === 'function' && typeof table.update === 'function';
     } catch { return false; }
   };
+  const supportsCache = () => {
+    const p = get<Persistence>('sessionPersistence'), s = get<Sessions>('sessions');
+    const cache = get<ProjectionCache>('sessionProjectionCache'), data = get<SessionDataLike>('sessionData');
+    const projections = get<Projections>('sessionProjections');
+    return supportsQueue() && !!p && typeof p.stat === 'function'
+      && typeof cache?.write === 'function' && typeof cache?.checkpointRowsForHeader === 'function'
+      && typeof data?.open === 'function' && typeof projections?.getProjectionsFromCache === 'function'
+      && typeof s?.get === 'function' && typeof ctx.waterfall === 'function';
+  };
+  const supportsResidue = () => {
+    const p = get<Persistence>('sessionPersistence'), s = get<Sessions>('sessions');
+    return supportsDelete() && !!p && typeof p.list === 'function'
+      && !!s && typeof s.list === 'function' && typeof ctx.waterfall === 'function';
+  };
   const capabilities = () => ({
-    // 0.3.0-rc.2 起缓存只由宿主 live 会话的写路径维护，没有公开的删除或重建入口。
-    cache: false,
-    orphan: supportsDelete(), empty: supportsDelete(),
+    cache: supportsCache(),
+    orphan: supportsDelete(), empty: supportsDelete(), residue: supportsResidue(),
   });
   const exclusive = <T>(operation: () => Promise<T>): Promise<T> => {
     if (!supportsQueue()) throw unsupported();
@@ -114,6 +119,17 @@ export function createSessionMaintenance(ctx: Context) {
   };
   const sameRow = (a: Row, b: Row) => sessionIdentity(a.header) === sessionIdentity(b.header)
     && a.revision === b.revision && a.header.origin === b.header.origin && a.header.parentSession === b.header.parentSession;
+  const removeProjectionCache = async (id: string) => {
+    const cache = get<ProjectionCache>('sessionProjectionCache');
+    if (!cache) return;
+    try {
+      if (typeof cache.delete === 'function') { await cache.delete(id); return; }
+      const table = cache.requireTable?.();
+      if (table && typeof table.delete === 'function') await table.delete(id);
+    } catch (error) {
+      ctx.logger?.warn?.(`workbase: 会话投影缓存清理失败：${String(error)}`);
+    }
+  };
   const removeAccounts = async (id: string) => {
     const r = registry(), table = r.requireTable(), state = r.requireState();
     for (const workspaceId of state.workspaceIds) {
@@ -126,6 +142,7 @@ export function createSessionMaintenance(ctx: Context) {
     }
     await r.setState({ ...state, archivedSessionIds: state.archivedSessionIds.filter(value => value !== id),
       ...(state.pinnedSessionIds ? { pinnedSessionIds: state.pinnedSessionIds.filter(value => value !== id) } : {}) });
+    await removeProjectionCache(id);
     r.headers.delete(id); r.sessionPaths.delete(id);
     r.invalidSessionPaths?.delete(id); r.missingSessionPaths?.delete(id);
     try { ctx.emit('api-session/removed', id as never); }
@@ -233,6 +250,158 @@ export function createSessionMaintenance(ctx: Context) {
     async deleteWithinQueue(id: string, options: DeleteOptions) {
       if (!supportsDelete()) throw unsupported();
       return deleteCore(id, options);
+    },
+    /** 在队列内清理未关联目录残留：只删 DSH 会话日志、索引和缓存，永不删除本地目录。 */
+    async cleanResiduesWithinQueue(candidates: ResidueCandidate[], options: { authorize?(target: DeleteTarget): Promise<void> } = {})
+      : Promise<DiagnosticRepairResult> {
+      if (!supportsResidue()) throw unsupported();
+      const p = get<Persistence>('sessionPersistence')!;
+      const scan = await collectResidueGroups(ctx);
+      const result: DiagnosticRepairResult = { succeeded: [], skipped: [], failures: [], removedSessionIds: [] };
+      const seenKeys = new Set<string>();
+      const unique = [...new Map(candidates.map(item => [item.cwd, item])).values()];
+      const sessionExists = async (id: string) => {
+        const row = await readRow(id);
+        return row !== undefined || registry().headers.has(id) || !!get<Sessions>('sessions')?.get(id);
+      };
+      for (const candidate of unique) {
+        let group = scan.groups.find(item => item.cwd === candidate.cwd);
+        if (!group) {
+          const info = await scan.resolvePath(candidate.cwd);
+          group = scan.groups.find(item => item.key === info.canonicalKey || item.lexicalKey === info.lexicalKey);
+        }
+        if (!group || group.witness !== candidate.witness || seenKeys.has(group.key)) {
+          result.skipped.push(candidate.cwd);
+          continue;
+        }
+        seenKeys.add(group.key);
+        if (group.hasActive) {
+          result.failures.push({ sessionId: candidate.cwd,
+            message: `目录下存在 ${group.activeCount} 个活动会话，已停止清理` });
+          continue;
+        }
+        const bucketDirs = new Set<string>();
+        for (const header of group.headers) {
+          try {
+            const location = typeof p.locate === 'function' ? p.locate(header) : undefined;
+            if (location && typeof location.path === 'string') {
+              const directory = sessionStorageDirectory(p, header, location);
+              if (directory) {
+                const bucket = path.dirname(directory), name = path.basename(bucket);
+                if (name.startsWith('--') && name.endsWith('--')) bucketDirs.add(bucket);
+              }
+            }
+          } catch { /* 仅用于清理空项目桶，定位失败不影响删除。 */ }
+        }
+        const ordered = [...group.headers].sort((a, b) => Number(a.origin === 'subagent') - Number(b.origin === 'subagent'));
+        let groupFailed = false;
+        for (const header of ordered) {
+          try {
+            if (!await sessionExists(header.id)) continue;
+            const deleted = await deleteCore(header.id, {
+              expectedIdentity: sessionIdentity(header), coldOnly: true, evict: true, authorize: options.authorize,
+            });
+            if (!deleted) {
+              result.failures.push({ sessionId: candidate.cwd, message: `会话 ${header.id} 状态已变化，已停止清理` });
+              groupFailed = true;
+              break;
+            }
+          } catch (error) {
+            const message = (error instanceof Error ? error.message : String(error)).slice(0, 400);
+            result.failures.push({ sessionId: candidate.cwd, message });
+            groupFailed = true;
+            break;
+          }
+        }
+        if (!groupFailed) {
+          for (const bucket of bucketDirs) {
+            try { if ((await readdir(bucket)).length === 0) await rmdir(bucket); } catch { /* 保留非空桶。 */ }
+          }
+          result.succeeded.push(candidate.cwd);
+        }
+        for (const header of group.headers) {
+          try {
+            if (!await sessionExists(header.id) && !result.removedSessionIds?.includes(header.id))
+              result.removedSessionIds?.push(header.id);
+          } catch { /* 无法确认是否已删时由重新检测核对。 */ }
+        }
+      }
+      if (!result.removedSessionIds?.length) delete result.removedSessionIds;
+      return result;
+    },
+    /** 仅重建普通冷会话缺失的官方列表缓存；复用官方缓存 write 写入链并回读确认。 */
+    async rebuildWithinQueue(id: string, identity: string) {
+      if (!supportsCache()) throw unsupported();
+      const p = get<Persistence>('sessionPersistence')!, s = get<Sessions>('sessions')!;
+      const cache = get<ProjectionCache>('sessionProjectionCache')!;
+      const data = get<SessionDataLike>('sessionData')!;
+      const projections = get<Projections>('sessionProjections')!;
+      const cacheEligible = async (header: Header) => {
+        if ((header.origin !== undefined && header.origin !== 'rewind') || header.id.startsWith('im:')) return false;
+        if (s.get(header.id) !== undefined) return false;
+        const activity = await ctx.waterfall('workspace/session-activity', { sessionId: header.id as never }, () => Promise.resolve([]));
+        return activity.length === 0 && s.get(header.id) === undefined;
+      };
+      const readSnapshot = (header: Header) => {
+        try {
+          const snapshot = projections.getProjectionsFromCache(header);
+          if (snapshot !== undefined) return snapshot;
+        } catch { /* 回退官方缓存表读取。 */ }
+        const rows = cache.checkpointRowsForHeader!(header);
+        if (!rows) return undefined;
+        let asOfSeq = -1;
+        const values: Record<string, unknown> = {};
+        for (const [key, row] of Object.entries(rows)) {
+          if (typeof row.seq === 'number' && row.seq > asOfSeq) asOfSeq = row.seq;
+          values[key] = row.val;
+        }
+        return { asOfSeq, values };
+      };
+      const row = await readRow(id);
+      if (!row || sessionIdentity(row.header) !== identity || !await cacheEligible(row.header)) return false;
+      if (Object.hasOwn(readSnapshot(row.header)?.values ?? {}, 'title')) return false;
+      const opened = await data.open(id, { mode: 'read' });
+      let confirmed = false;
+      try {
+        const header = opened.header;
+        if (!header || typeof opened.inheritedEventCount !== 'number' || typeof opened.getStates !== 'function')
+          throw unsupported();
+        if (sessionIdentity(header) !== identity) return false;
+        const snapshot = opened.getStates();
+        if (!snapshot?.states || !snapshot.meta) throw unsupported();
+        const expected: Record<string, { ver: number; val: unknown }> = {};
+        for (const [key, info] of Object.entries(snapshot.meta)) {
+          if (typeof info?.stateVersion !== 'number' || !Object.hasOwn(snapshot.states, key)) continue;
+          expected[key] = { ver: info.stateVersion, val: snapshot.states[key] };
+        }
+        const current = await readRow(id);
+        if (!current || sessionIdentity(current.header) !== identity || !await cacheEligible(current.header)
+            || Object.hasOwn(readSnapshot(current.header)?.values ?? {}, 'title')) return false;
+        let settled = false, failed = false, failure: unknown;
+        const write = Promise.resolve(cache.write!({
+          id, header, inheritedEventCount: opened.inheritedEventCount, readonlyView: () => opened,
+        })).then(() => { settled = true; }, error => { settled = true; failed = true; failure = error; });
+        for (let attempt = 0; attempt < 100; attempt++) {
+          if (!settled) await Promise.race([write, new Promise(resolve => setTimeout(resolve, 20))]);
+          if (settled) {
+            if (failed) throw failure;
+            const rows: Record<string, ProjectionCacheRow> | undefined = cache.checkpointRowsForHeader!(header);
+            const matches = rows !== undefined && Object.entries(expected).every(([key, item]) => {
+              const actual = rows[key];
+              return actual !== undefined && actual.ver === item.ver && isDeepStrictEqual(actual.val, item.val);
+            });
+            if (matches && Object.hasOwn(readSnapshot(header)?.values ?? {}, 'title')) { confirmed = true; break; }
+            if (attempt + 1 < 100) await new Promise(resolve => setTimeout(resolve, 20));
+          }
+        }
+      } finally {
+        const close = (opened as { close?: () => Promise<void> }).close;
+        if (typeof close === 'function') await close.call(opened);
+      }
+      if (!confirmed) throw new WorkbaseError('cache-unconfirmed', '列表缓存持久化未能确认，请重新检测后重试');
+      const finalRow = await readRow(id);
+      if (!finalRow || sessionIdentity(finalRow.header) !== identity || !await cacheEligible(finalRow.header)) return false;
+      return true;
     },
   };
 }

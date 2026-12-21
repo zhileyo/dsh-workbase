@@ -2429,6 +2429,31 @@ Git 初始化|Git initialization
 不可用|Unavailable
 账号|Account
 连接器信息不可用|Connector information unavailable
+未关联目录残留|Unassociated directory leftovers
+未关联目录|Unassociated directory
+原目录仍在|Original directory still exists
+原目录已不存在|Original directory no longer exists
+未归档|Unarchived
+已归档|Archived
+隐藏|Hidden
+共|Total
+占用约|Size about
+活动会话|Active sessions
+清理目录残留|Clean up directory leftovers
+清理目录残留（|Clean up directory leftovers (
+目录残留清理|Directory leftover cleanup
+未关联目录残留尚未检查，请重新检查|Unassociated directory leftovers have not been checked; check again
+宿主未提供未关联目录残留检测能力|The host does not provide unassociated directory leftover checks
+无未关联目录残留|No unassociated directory leftovers
+未发现工作区登记之外仍有会话日志或缓存的目录|No directories outside workspace registrations contain session logs or caches
+检查目录、未关联目录残留、列表缓存、孤儿子代理及空会话；缓存缺失的会话按需读取日志复核空会话状态。|Check directories, unassociated directory leftovers, session list caches, orphaned subagents and empty sessions; sessions without a cache row have their logs read on demand to verify empty status.
+目录、未关联目录残留、列表缓存、孤儿子代理及空会话检查均已完成|Directory, unassociated directory leftover, list cache, orphaned subagent and empty session checks are complete
+发现 {p0} 个未关联目录残留（共 {p1} 个会话，约 {p2} KB）；清理只删除 DSH 内的会话日志、索引和缓存，不会删除本地目录。|Found {p0} unassociated directory leftovers ({p1} sessions, about {p2} KB). Cleanup only removes session logs, indexes and caches inside DSH; local directories are never deleted.
+存在 {p0} 个活动会话，请先停止后再清理|{p0} sessions are active. Stop them before cleanup.
+清理未关联目录残留|Clean up unassociated directory leftovers
+将从 DSH 中永久删除 {p0} 个目录的残留会话日志、索引和缓存，不会删除本地目录，也无法撤销。执行前会再次复查目录是否仍关联、是否有活动会话及会话变化。|Permanently delete leftover session logs, indexes and caches for {p0} directories from DSH. Local directories are not deleted. This cannot be undone. Each directory is rechecked for workspace association, active sessions and session changes.
+目录下存在 {p0} 个活动会话，已停止清理|{p0} sessions are active in this directory; cleanup stopped.
+修复候选与异常类型不匹配|Repair candidates do not match the issue type.
 `.trim().split('\n').map(line => {
   const divider = line.indexOf('|');
   return [line.slice(0, divider), line.slice(divider + 1)];

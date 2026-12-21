@@ -28,6 +28,7 @@ function fixture() {
     ['partial', { values: { unrelated: true }, asOfSeq: 1 }],
     ['fork', { values: { title: { title: '分支' } }, asOfSeq: 1 }],
   ]);
+  for (const row of rows) if (!snapshots.has(row.id)) snapshots.set(row.id, { values: { title: null }, asOfSeq: 1 });
   const writes: string[] = [], reads: string[] = [];
   const logEvents = new Map<string, unknown[]>();
   // 官方投影语义：从只读会话数据上取已注册投影的状态，不写缓存。
@@ -68,13 +69,15 @@ function fixture() {
     waterfall: async (_: string, { sessionId }: { sessionId: string }) => sessionId === 'busy' ? [{ kind: 'running' }] : [],
   } as unknown as Context;
   // 检测与候选复查用真实实现；磁盘维护单独由 session-maintenance.test 覆盖。
-  const supported = { cache: false, orphan: true, empty: true };
+  const supported = { cache: false, orphan: true, empty: true, residue: false };
   const maintenance: ReturnType<typeof createSessionMaintenance> = {
     capabilities: () => supported,
     exclusive: operation => operation(),
     deletionIdentity: async () => 'generation',
     deleteSession: async () => true,
     deleteWithinQueue: async (_id: string, options: DeleteOptions) => !options.validate || await options.validate(),
+    rebuildWithinQueue: async () => false,
+    cleanResiduesWithinQueue: async () => ({ succeeded: [], skipped: [], failures: [] }),
   };
   const host = { ...createHost(ctx), ...createDiagnostics(ctx, maintenance) };
   return { host, rows, snapshots, services, persistence, registry, writes, reads, logEvents, maintenance, supported, ctx };
@@ -231,17 +234,27 @@ test('空会话在检测后开始对话时跳过该项，服务仍继续删除�
   assert.deepEqual(deleted, ['ungrouped']);
 });
 
-test('诊断只读头部与缓存，缓存缺失不再是异常，孤儿检测不读正文', async () => {
+test('诊断只读头部与缓存，缺失可用标题列表缓存时报告异常，孤儿检测不读正文', async () => {
   const f = fixture();
   assert.equal(typeof f.host.diagnose, 'function');
   const report = await f.host.diagnose!(new AbortController().signal);
-  // 官方缓存是可丢失的派生加速数据：缺失走正常冷读，不再作为异常上报。
-  assert.deepEqual(report.issues.filter(i => i.kind === 'cache'), []);
-  assert.equal(report.issues.some(i => i.sessionId === 'partial'), false);
+  assert.deepEqual(report.issues.filter(i => i.kind === 'cache').map(i => i.sessionId), ['partial']);
   assert.deepEqual(report.issues.filter(i => i.kind === 'orphan').map(i => i.sessionId), ['orphan', 'seeded']);
   assert.equal(report.issues.find(i => i.sessionId === 'orphan')?.sizeBytes, 123);
   assert.deepEqual(f.reads, []);
   assert.deepEqual(f.writes, []);
+});
+
+test('普通冷会话缺少可用 title 缓存时报告缓存异常，活跃、子代理与 IM 会话不报', async () => {
+  const f = fixture();
+  for (const id of ['ungrouped', 'live', 'busy', 'orphan', 'seeded', 'live-child', 'im:channel'])
+    f.snapshots.delete(id);
+  const report = await f.host.diagnose!(new AbortController().signal);
+  assert.deepEqual(report.issues.filter(i => i.kind === 'cache').map(i => i.sessionId), ['ungrouped', 'partial']);
+  const issue = report.issues.find(i => i.kind === 'cache' && i.sessionId === 'ungrouped')!;
+  assert.equal(issue.identity, '[4,42,"/other",false]');
+  assert.equal(issue.path, '/other');
+  assert.equal(report.checks.find(c => c.kind === 'cache')?.status, 'ok');
 });
 
 test('母会话日志尚存或物理检查失败时不误报孤儿，失败显示检查不完整', async () => {
@@ -312,7 +325,7 @@ test('修复只使用内部维护接口，缺少底层能力时不调用外部�
   assert.deepEqual(f.writes, []);
 });
 
-test('缓存不再作为异常上报也没有修复入口，伪造的缓存修复候选直接拒绝', async () => {
+test('宿主缺少缓存服务时不提供缓存修复入口，伪造的缓存修复候选直接拒绝', async () => {
   const f = fixture();
   const called: unknown[] = [];
   f.maintenance.deleteWithinQueue = async (...input) => { called.push(input); return false; };
@@ -409,7 +422,7 @@ test('宿主冷列表因缓存缺失显示非空时，检测经官方投影折�
     { sessionId: 'workspace', blank: false, running: false, updatedAt: 11 },
   ] }) };
   const report = await f.host.diagnose!(new AbortController().signal);
-  assert.deepEqual(report.issues.filter(i => i.kind === 'cache'), []);
+  assert.deepEqual(report.issues.filter(i => i.kind === 'cache').map(i => i.sessionId), ['partial']);
   assert.deepEqual(report.issues.filter(i => i.kind === 'empty').map(i => i.sessionId), ['workspace']);
   assert.deepEqual(f.reads, ['workspace']);
   assert.deepEqual(f.writes, []);
