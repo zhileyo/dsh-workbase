@@ -101,6 +101,25 @@ test('草稿保存按官方语音朗读状态决定是否需要工作台密钥',
   assert.match(rejected.error, /登录 DeepSeek 账号/);
 });
 
+test('DeepSeek 云端试听走官方 TTS 示例句并转换为 WAV', async () => {
+  const calls: { text: string; voice: string }[] = [];
+  const { speech } = setup(calls);
+  const audio = await speech.preview(defaultSpeech(), undefined, new AbortController().signal);
+  assert.deepEqual(calls, [{ text: '你好，这是语音朗读的试听。', voice: 'tide' }]);
+  assert.equal(audio.mime, 'audio/wav');
+  const bytes = Buffer.from(audio.data, 'base64');
+  assert.equal(bytes.subarray(0, 4).toString(), 'RIFF');
+  assert.equal(bytes.readUInt32LE(24), 24000);
+  assert.deepEqual([...bytes.subarray(44)], [1, 2, 3]);
+});
+
+test('DeepSeek 云端试听在官方未登录时拒绝', async () => {
+  const calls: { text: string; voice: string }[] = [];
+  const { speech } = setup(calls, 'unavailable');
+  await assert.rejects(speech.preview(defaultSpeech(), undefined, new AbortController().signal), /登录 DeepSeek 账号/);
+  assert.deepEqual(calls, []);
+});
+
 test('官方模式音色按宿主列表校验并写回官方配置', async () => {
   const { speech, configured } = setup([]);
   const status = await speech.setOfficialVoice('stella');

@@ -17,7 +17,8 @@ import { Extensions } from './extensions.js';
 import { registerExtensionTools } from './extension-tools.js';
 import { Personalization } from './personalization.js';
 import { Speech, type SpeechVault } from './speech.js';
-import { speechFetch } from './speech-fetch.js';
+import { speechCloneFetch, speechFetch } from './speech-fetch.js';
+import { SPEECH_CLONE_PATH } from '../shared/speech.js';
 import type { OfficialTextToSpeech } from './speech-official.js';
 import { recoverRelocateBackups } from './session-relocate.js';
 import { relocateDeps } from './host-contract.js';
@@ -123,6 +124,10 @@ export async function apply(ctx: Context) {
   ctx.effect(() => ctx.connection.fetch.register({
     path: `${RPC_CHANNEL}/workbase/speech-stream`, methods: ['POST'], requestBody: 'streaming',
     fetch: request => speechFetch(speech, request),
+  }));
+  ctx.effect(() => ctx.connection.fetch.register({
+    path: SPEECH_CLONE_PATH, methods: ['POST'], requestBody: 'streaming',
+    fetch: request => speechCloneFetch(speech, request),
   }));
   ctx.effect(() => ctx.connection.fetch.register({
     path: `${RPC_CHANNEL}/${RPC_ENDPOINT}`, methods: ['POST'], requestBody: 'streaming',

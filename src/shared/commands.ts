@@ -66,6 +66,8 @@ export const commandSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('speech-save'), version: z.string().max(500).nullable(), config: speechConfigSchema,
     key: z.string().max(4000).optional(), clearKey: z.boolean().optional() }).strict(),
   z.object({ op: z.literal('speech-official-voice'), voice: z.string().trim().min(1).max(200) }).strict(),
+  z.object({ op: z.literal('speech-preview'), config: speechConfigSchema,
+    key: z.string().max(4000).optional() }).strict(),
   z.object({ op: z.literal('speech-synthesize'), text: z.string().trim().min(1).max(12000), manual: z.boolean().optional() }).strict(),
   z.object({ op: z.literal('personal-list') }).strict(),
   z.object({ op: z.literal('personal-save'), file: personalFileSchema,

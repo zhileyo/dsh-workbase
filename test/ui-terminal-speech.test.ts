@@ -147,9 +147,13 @@ test('播报设置按可用性与服务商切换字段，草稿改动即时落�
   const changes: string[] = [];
   const draft: any = {
     status: { available: true }, error: '', busy: false, key: '', hasSavedKey: false,
+    previewBusy: false, previewPlaying: false, previewError: '', cloneBusy: false, cloneError: '',
     config: { enabled: false, provider: 'deepseek', endpoint: 'x', voice: 'stella', model: 'tts-1', speed: 1, filterMarkdown: true },
     changed() { changes.push('changed'); },
     load: async () => { changes.push('load'); },
+    togglePreview: async () => { changes.push('preview'); },
+    cloneVoice: async () => { changes.push('clone'); return true; },
+    stopPreview() { changes.push('stop-preview'); },
     async setOfficialVoice(voice: string) { changes.push(`voice:${voice}`); },
   };
   const h = await harness('src/client/SpeechSettings.tsx', 'SpeechSettings', { draft, disabled: false }, {
@@ -159,19 +163,77 @@ test('播报设置按可用性与服务商切换字段，草稿改动即时落�
   const picker = (label: string) => h.render().find(n => n.props && n.props.label === label && typeof n.props.onChange === 'function')!;
   const checkbox = () => h.render().find(n => n.type === 'input' && n.props.type === 'checkbox')!;
   assert.equal(h.render().find(n => n.type === 'p' && n.props.role === 'status'), undefined);
+  assert.equal(JSON.stringify(picker('朗读服务').props.options.map((option: any) => option.label)),
+    JSON.stringify(['DeepSeek', '小米 MiMo', '硅基流动', 'MiniMax', '豆包语音', '自定义协议']));
+  assert.equal(JSON.stringify(picker('朗读服务').props.options.map((option: any) => option.value)),
+    JSON.stringify(['deepseek', 'mimo', 'siliconflow', 'minimax', 'volcengine', 'custom']));
   checkbox().props.onChange({ target: { checked: true } });
   assert.deepEqual(draft.config.enabled, true);
   assert.deepEqual(changes, ['changed']);
 
-  picker('播报服务').props.onChange('compatible');
+  picker('朗读服务').props.onChange('custom');
   assert.equal(draft.config.provider, 'compatible');
+  assert.equal(draft.config.vendor, 'custom');
   assert.equal(draft.config.endpoint, 'https://api.openai.com/v1/audio/speech');
   assert.equal(draft.config.voice, 'alloy');
-  assert.equal(h.render().find(n => n.props && n.props.label === '音色'), undefined);
+  const modelText = () => h.render().find(n => n.type === 'input' && n.props['aria-label'] === '语音模型')!;
+  const voiceText = () => h.render().find(n => n.type === 'input' && n.props['aria-label'] === '音色')!;
+  assert.equal(modelText().props.value, 'tts-1');
+  assert.equal(voiceText().props.value, 'alloy');
+  assert.equal(modelText().props.className, 'settings-text-control');
+  assert.equal(voiceText().props.className, 'settings-text-control');
+  const numberInput = () => h.render().find(n => n.type === 'input' && n.props.type === 'number')!;
+  assert.equal(numberInput().props.value, 1);
+  assert.equal(numberInput().props.min, '0.25');
+  assert.equal(numberInput().props.max, '4');
+  assert.equal(numberInput().props.step, '0.25');
+  assert.equal(numberInput().props.className, 'settings-text-control');
   const texts = h.render().filter(n => n.type === 'input' && n.props.type === 'text').length;
   assert.equal(texts, 3);
+  const credentialInputs = h.render().filter(n => n.type === 'input' && ['text', 'password'].includes(n.props.type));
+  assert.equal(credentialInputs.length, 4);
+  assert.equal(credentialInputs[0]!.props.type, 'text');
+  assert.equal(credentialInputs[1]!.props.type, 'password');
+  assert.equal(picker('朗读服务').props.value, 'custom');
+  picker('朗读服务').props.onChange('mimo');
+  assert.equal(draft.config.provider, 'compatible');
+  assert.equal(draft.config.vendor, 'mimo');
+  assert.equal(draft.config.endpoint, 'https://api.xiaomimimo.com/v1/chat/completions');
+  assert.equal(draft.config.model, 'mimo-v2.5-tts');
+  assert.equal(draft.config.voice, 'mimo_default');
+  picker('朗读服务').props.onChange('custom');
+  assert.equal(draft.config.vendor, 'custom');
+  assert.equal(draft.config.endpoint, 'https://api.openai.com/v1/audio/speech');
+  assert.equal(draft.config.model, 'tts-1');
+  assert.equal(draft.config.voice, 'alloy');
+  let html = h.render();
+  const advancedSwitch = html.find(n => n.type === 'input' && n.props['aria-label'] === '高级协议配置')!;
+  advancedSwitch.props.onChange({ target: { checked: true } });
+  picker('响应格式').props.onChange('json-base64');
+  assert.equal(draft.config.protocol.responseType, 'json-base64');
+  html = h.render();
+  assert.ok(html.some(n => n.type === 'button' && n.props['aria-label'] === '试听'));
+  voiceText().props.onChange({ target: { value: 'typed-voice' } });
+  assert.equal(draft.config.voice, 'typed-voice');
+  modelText().props.onChange({ target: { value: 'typed-model' } });
+  assert.equal(draft.config.model, 'typed-model');
+  assert.equal(h.render().some(n => n.type === 'button' && String(n.props.children) === '获取选项'), false);
+  assert.equal(html.some(n => n.props && n.props['aria-label'] === '选择语音文件'), false);
+  const cloneSwitch = html.find(n => n.type === 'input' && n.props['aria-label'] === '语音克隆')!;
+  cloneSwitch.props.onChange({ target: { checked: true } });
+  html = h.render();
+  assert.ok(html.some(n => n.props && n.props['aria-label'] === '选择语音文件'));
+  assert.equal(html.some(n => n.props && n.props['aria-label'] === '选择授权录音'), false);
+  assert.ok(html.some(n => n.type === 'button' && String(n.props.children) === '克隆音色'));
 
-  picker('播报服务').props.onChange('deepseek');
+  draft.config = { ...draft.config, model: 'custom-model', voice: 'voice_cloned', speed: 1.1 };
+  assert.equal(modelText().props.value, 'custom-model');
+  assert.equal(voiceText().props.value, 'voice_cloned');
+  assert.equal(numberInput().props.value, 1.1);
+  numberInput().props.onChange({ target: { valueAsNumber: 1.25 } });
+  assert.equal(draft.config.speed, 1.25);
+
+  picker('朗读服务').props.onChange('deepseek');
   assert.equal(draft.config.endpoint, DEEPSEEK_TTS_ENDPOINT);
   assert.equal(draft.config.voice, 'stella');
   assert.equal(h.render().filter(n => n.type === 'input' && n.props.type === 'text').length, 0);
@@ -181,6 +243,10 @@ test('播报设置按可用性与服务商切换字段，草稿改动即时落�
   assert.equal(officialVoice.props.value, 'tide');
   officialVoice.props.onChange('stella');
   assert.deepEqual(changes.slice(-1), ['voice:stella']);
+  const preview = h.render().find(n => n.type === 'button' && n.props['aria-label'] === '试听')!;
+  preview.props.onClick();
+  await Promise.resolve();
+  assert.deepEqual(changes.slice(-1), ['preview']);
 
   draft.status = { available: false };
   const warning = h.render().find(n => n.props && n.props.className === 'wb-warning');

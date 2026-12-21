@@ -12,7 +12,7 @@ export const DEDICATED_ENDPOINT_OPS: Record<DedicatedRoute, readonly string[]> =
   extensions: ['extensions'],
   rules: ['rules-save', 'settings'],
   message: ['submit-message'],
-  assistant: ['personal-save', 'speech-save', 'speech-official-voice', 'speech-synthesize', 'speech-stream-text', 'speech-stream-cancel'],
+  assistant: ['personal-save', 'speech-save', 'speech-official-voice', 'speech-preview', 'speech-synthesize', 'speech-stream-text', 'speech-stream-cancel'],
 };
 
 export async function dispatch(service: WorkbaseService, payload: unknown, owner: boolean, signal: AbortSignal, extensions?: ExtensionsPort) {
@@ -31,11 +31,13 @@ export async function dispatch(service: WorkbaseService, payload: unknown, owner
       case 'speech-status':
       case 'speech-save':
       case 'speech-official-voice':
+      case 'speech-preview':
       case 'speech-synthesize':
         if (!service.speech) throw new WorkbaseError('unavailable', '语音播报尚未就绪');
         value = command.op === 'speech-status' ? await service.speech.status()
           : command.op === 'speech-save' ? await service.speech.save(command.version, command.config, command.key, command.clearKey)
           : command.op === 'speech-official-voice' ? await service.speech.setOfficialVoice(command.voice)
+          : command.op === 'speech-preview' ? await service.speech.preview(command.config, command.key, signal)
           : await service.speech.synthesize(command.text, signal, command.manual);
         break;
       case 'personal-list': value = await service.personalList(signal); break;

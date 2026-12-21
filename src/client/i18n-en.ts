@@ -147,6 +147,80 @@ export const english: Record<string, string> = Object.fromEntries(`
 关闭自动播报|Disable automatic speech
 自动播报回复|Read replies aloud
 播报服务|Speech service
+朗读服务|Read-aloud service
+DeepSeek|DeepSeek
+小米 MiMo|Xiaomi MiMo
+硅基流动|SiliconFlow
+MiniMax|MiniMax
+豆包语音|Doubao Speech
+自定义协议|Custom protocol
+高级协议配置|Advanced protocol
+覆盖鉴权、附加请求头、请求体模板与响应解析；留空跟随服务商预设。|Override auth, extra headers, request body template and response parsing; leave blank to follow the provider preset.
+响应格式|Response format
+二进制音频|Binary audio
+JSON Base64|JSON Base64
+JSON Hex|JSON Hex
+响应字段路径|Response field path
+如 data.audio 或 choices.*.message.audio.data|e.g. data.audio or choices.*.message.audio.data
+鉴权请求头|Auth header
+留空跟随预设（Authorization / api-key / X-Api-Key）|Leave blank to follow preset (Authorization / api-key / X-Api-Key)
+鉴权前缀|Auth prefix
+跟随预设|Follow preset
+原样|Raw
+附加请求头|Extra headers
+每行一项 Name: Value|One Name: Value per line
+请求体模板|Request body template
+克隆接口地址|Clone endpoint
+留空按服务商推导|Leave blank to derive from provider
+克隆样本字段|Clone sample field
+留空使用 audio_sample|Leave blank to use audio_sample
+克隆返回字段路径|Clone response field path
+留空自动识别 id / voice_id / uri|Leave blank to detect id / voice_id / uri
+该服务商预设不支持自动语音克隆，请在服务商控制台创建音色后填写音色 ID|This provider preset does not support automatic voice cloning. Create a voice in its console and enter the voice ID.
+小米 MiMo 语音克隆仅支持 MP3 或 WAV 音频样本|Xiaomi MiMo voice cloning supports only MP3 or WAV audio samples.
+小米 MiMo 语音克隆样本编码后不能超过 10MB|Xiaomi MiMo voice cloning samples cannot exceed 10 MB after encoding.
+官方凭据存储不可用，暂不能保存语音克隆样本|The official credential store is unavailable. Voice cloning samples cannot be saved.
+当前服务商不支持自动语音克隆。|Automatic voice cloning is not supported by this provider.
+MiniMax 语音克隆仅支持 MP3、M4A 或 WAV 音频样本|MiniMax voice cloning supports only MP3, M4A or WAV audio samples.
+豆包语音语音克隆不支持该音频格式|Doubao Speech voice cloning does not support this audio format.
+语音克隆失败（{p0}）|Voice cloning failed ({p0}).
+试听|Listen
+停止试听|Stop preview
+语音克隆|Voice cloning
+开启后可上传语音文件创建自定义音色，克隆成功后自动填入音色。|Turn on to upload a voice file and create a custom voice; the created voice ID is filled in automatically.
+语音文件|Voice file
+选择语音文件|Choose voice file
+MP3、WAV、OGG、AAC、FLAC、WebM 或 MP4，最大 10MiB。|MP3, WAV, OGG, AAC, FLAC, WebM or MP4, up to 10 MiB.
+克隆音色|Clone voice
+正在克隆音色…|Cloning voice…
+语音文件不能超过 10MiB|Voice files cannot exceed 10 MiB.
+语音文件读取失败|Could not read the voice file.
+试听返回无效音频|Preview returned invalid audio.
+试听失败|Preview failed.
+音频播放失败，请重试|Audio playback failed. Try again.
+自动播放受阻，请点击试听重播|Playback was blocked. Click Listen to try again.
+DeepSeek 云端服务不支持自定义音色克隆|DeepSeek cloud service does not support custom voice cloning.
+语音克隆失败|Voice cloning failed.
+语音克隆未返回有效音色|Voice cloning did not return a valid voice.
+语音克隆失败（HTTP {p0}）|Voice cloning failed (HTTP {p0}).
+请填写朗读服务地址|Enter the read-aloud service endpoint.
+朗读服务地址必须为不含凭据和查询参数的 HTTPS 地址|Use an HTTPS read-aloud endpoint without credentials or query parameters.
+朗读服务请求失败（HTTP {p0}）|Read-aloud service request failed (HTTP {p0}).
+朗读服务返回的音频格式或大小不受支持|The returned audio format or size is unsupported.
+朗读服务返回空音频|The read-aloud service returned empty audio.
+朗读音频超过大小上限|The audio exceeds the size limit.
+语音合成失败或超时，请检查朗读服务配置|Speech synthesis failed or timed out. Check your read-aloud service settings.
+试听音频超过大小上限|Preview audio exceeds the size limit.
+试听没有返回音频|Preview returned no audio.
+试听已停止|Preview stopped.
+试听失败，请检查朗读服务配置|Preview failed. Check your read-aloud service settings.
+语音克隆参数不合法|Invalid voice cloning parameters.
+语音克隆已取消|Voice cloning was cancelled.
+语音克隆失败，请检查朗读服务配置|Voice cloning failed. Check your read-aloud service settings.
+仅支持 MP3、WAV、OGG、AAC、FLAC、WebM 或 MP4 语音文件|Only MP3, WAV, OGG, AAC, FLAC, WebM or MP4 voice files are supported.
+语音文件为空|The voice file is empty.
+朗读服务地址需以 /speech 结尾才能使用语音克隆|The read-aloud service URL must end with /speech to use voice cloning.
+语音克隆返回内容过大|The voice cloning response is too large.
 OpenAI TTS|OpenAI TTS
 服务地址（完整 HTTPS 接口）|Service URL (complete HTTPS endpoint)
 语音模型|Speech model
@@ -1743,7 +1817,6 @@ npm 官方源|Official npm registry
 未发现可清理的空会话|No empty sessions to clean up
 未发现异常|No issues found
 未发现普通冷会话列表缓存异常|No issues in inactive session list caches
-缓存缺失会自动冷读重建，不作为异常|Missing cache rows are rebuilt by cold reads automatically and are not treated as issues
 未发现母会话已缺失的子代理残留|No orphaned subagent leftovers
 未归档|Unarchived
 未能读取插件|Could not read plugins

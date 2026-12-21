@@ -103,7 +103,7 @@ export class SpeechPlayback {
   }
   get unavailableReason() {
     return !this.status.available ? '官方凭据存储不可用，暂不能保存播报配置'
-      : !this.status.config.endpoint ? '请填写播报服务地址'
+      : !this.status.config.endpoint ? '请填写朗读服务地址'
       : this.status.config.provider === 'deepseek'
         ? this.status.official?.state === 'sign-in-required' ? '请登录 DeepSeek 账号或配置 DeepSeek API Key 后启用官方语音朗读'
           : this.status.official?.state === 'unavailable' ? '官方语音朗读当前不可用'

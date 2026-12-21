@@ -632,6 +632,44 @@ textarea::placeholder{color:var(--muted);opacity:1}
 :scope .workspace-settings .setting-row>.theme-select{flex:0 0 180px;width:180px;max-width:100%}
 :scope .workspace-settings .setting-row>.theme-select .theme-select-trigger{width:100%}
 :scope .workspace-settings .setting-row>.settings-text-control{flex:0 0 180px;width:180px;max-width:100%;height:auto;min-height:40px;font-size:13px}
+/* 语音朗读：试听按钮沿用官方喇叭图标按钮与声波动画；模型、音色、语速复用短选择器，克隆文件沿用现有字段间距。 */
+:scope .workspace-settings .wb-speech-voice-control{display:flex;align-items:center;gap:8px;flex:0 0 auto;max-width:100%}
+:scope .workspace-settings .setting-row>.wb-speech-voice-control{flex:0 0 auto}
+:scope .workspace-settings .wb-speech-voice-control .theme-select{flex:0 0 180px;width:180px;max-width:100%}
+:scope .workspace-settings .wb-speech-voice-control .theme-select-trigger{width:100%}
+:scope .workspace-settings .wb-speech-voice-control .settings-text-control{flex:0 0 180px;width:180px;max-width:100%;height:auto;min-height:40px;font-size:13px}
+:scope .workspace-settings .wb-speech-preview{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;padding:6px;border:0;border-radius:7px;background:transparent;color:var(--muted)}
+:scope .workspace-settings .wb-speech-preview svg{flex:none;width:16px;height:16px}
+:scope .workspace-settings .wb-speech-preview:disabled{opacity:.4;cursor:not-allowed}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing]{color:var(--accent)}
+@media (hover:hover){:scope .workspace-settings .wb-speech-preview:hover:not(:disabled){background:var(--hover);color:var(--text)}}
+:scope .wb-speech-preview-bars{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=loading] .wb-speech-preview-bars{gap:2px}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=loading] i{width:2px;height:5px;border-radius:1px;background:currentColor;opacity:.3;animation:wb-speech-preview-loading 1s ease-in-out infinite}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=loading] i:nth-child(2){animation-delay:.15s}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=loading] i:nth-child(3){animation-delay:.3s}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=loading] i:nth-child(4){animation-delay:.45s}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] .wb-speech-preview-bars{gap:1.5px}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i{width:1.5px;border-radius:1px;background:currentColor;animation:wb-speech-preview-wave .9s ease-in-out infinite}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(1),:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(5){height:5px}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(2),:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(4){height:9px}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(3){height:14px}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(2){animation-delay:-.72s}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(3){animation-delay:-.54s}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(4){animation-delay:-.36s}
+:scope .workspace-settings .wb-speech-preview[data-speech-preview=playing] i:nth-child(5){animation-delay:-.18s}
+@keyframes wb-speech-preview-loading{0%,60%,100%{opacity:.3}30%{opacity:1}}
+@keyframes wb-speech-preview-wave{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.4)}}
+@media (prefers-reduced-motion:reduce){:scope .workspace-settings .wb-speech-preview i{animation:none}:scope .workspace-settings .wb-speech-preview[data-speech-preview=loading] i{opacity:.6}}
+:scope .workspace-settings .wb-speech-file-field{display:block;font-size:14px;font-weight:500;line-height:20px;margin:14px 0 8px}
+:scope .workspace-settings .wb-speech-file-field small{display:block;margin-top:4px;font-size:12px;font-weight:400;line-height:20px;color:var(--muted)}
+:scope .workspace-settings .wb-speech-clone .wb-speech-file-field:first-child{margin-top:4px}
+:scope .wb-speech-file{display:flex;align-items:center;gap:8px;margin-top:7px;min-width:0}
+:scope .wb-speech-file button{flex:none;min-height:40px;font-size:13px}
+:scope .wb-speech-file-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:12px;font-weight:400}
+:scope .wb-speech-actions{display:flex;align-items:center;gap:8px;margin:12px 0 4px}
+:scope .wb-speech-actions button{min-height:40px;font-size:13px}
+@container workbase-dialog (max-width:480px){:scope .workspace-settings .setting-row:has(>.wb-speech-voice-control){flex-direction:column;align-items:stretch;gap:12px}:scope .workspace-settings .setting-row>.wb-speech-voice-control{flex:0 0 auto;width:100%}:scope .workspace-settings .wb-speech-voice-control .theme-select,:scope .workspace-settings .wb-speech-voice-control .settings-text-control{flex:1;width:auto}}
 :scope .wb-archive-input{display:flex;position:relative;align-items:center;width:100%;min-width:0}
 :scope .wb-migration{min-width:0}
 :scope .wb-migration-content{min-width:0}

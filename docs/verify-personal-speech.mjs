@@ -110,7 +110,7 @@ try {
     await page.locator('button[type=submit]').click();
     await page.locator('#open').click(); await openSpeech();
     const panel = page.locator('#wb-settings-tools-panel-speech');
-    const provider = panel.getByRole('button', { name: en ? 'Speech service' : '播报服务', exact: true });
+    const provider = panel.getByRole('button', { name: en ? 'Read-aloud service' : '朗读服务', exact: true });
     const openPicker = async button => {
       // 先完成测试工具的自动滚动；共享菜单按规范在外层滚动时关闭。
       await button.scrollIntoViewIfNeeded();
@@ -136,14 +136,15 @@ try {
     assert.equal(await panel.locator('input[type=password]').inputValue(), '');
     assert.equal(await panel.getByRole('button', { name: en ? 'Voice' : '音色', exact: true }).textContent(), 'tide');
     await openPicker(provider);
-    await page.getByRole('option', { name: 'OpenAI TTS', exact: true }).click();
+    await page.getByRole('option', { name: en ? 'Custom protocol' : '自定义协议', exact: true }).click();
     assert.equal(await panel.locator('input[type=number]').count(), 1);
+    assert.equal(await panel.locator('input[type=text]').count(), 3);
     await panel.locator('input[type=text]').nth(0).fill('https://example.com/v1/audio/speech');
     await page.locator('button[type=submit]').click();
     assert.equal(await page.evaluate(() => window.speech.config.provider), 'compatible');
     await page.locator('#open').click(); await openSpeech();
     await openPicker(provider);
-    await page.getByRole('option', { name: 'DeepSeek TTS', exact: true }).click();
+    await page.getByRole('option', { name: 'DeepSeek', exact: true }).click();
     await page.getByRole('button', { name: en ? 'Cancel' : '取消', exact: true }).click();
     assert.equal(await page.evaluate(() => window.speech.config.provider), 'compatible');
     // 停用组件不被隐藏页的未完成配置阻塞，不覆盖已保存的服务配置。
