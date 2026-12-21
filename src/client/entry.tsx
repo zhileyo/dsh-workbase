@@ -20,7 +20,7 @@ import { installProjectSidebar, ProjectSidebarHeader, type ProjectSidebarSlots }
 import { defaultTerminalPalette, type TerminalPalette, catppuccinSchema } from '../shared/terminal-palette.js';
 import type { SettingsFormScope } from '@deepseek-ai/dsh-client-ui-primitives';
 import { PluginUpdateController, pluginUpdateSession, type PluginManagerPort, type UpdateProgress } from './plugin-update.js';
-import { ComposerActivity, ComposerMenu, ComposerModelSlot, ComposerProjectPicker, type NativeComposerAccess } from './NativeComposer.js';
+import { ComposerActivity, ComposerMenu, ComposerModelSlot, ComposerOfficialEntry, ComposerProjectPicker, type NativeComposerAccess } from './NativeComposer.js';
 import type { ComponentType } from 'react';
 import { createElement } from 'react';
 import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives';
@@ -712,7 +712,9 @@ export function apply(ctx: Context) {
         const entry = raw as any;
         modelChildren.push(ctx.slots.register({
           name, locale: entry.locale, inject: entry.inject, ...extra(entry),
-        }, (props: Record<string, unknown>) => createElement(entry.component as ComponentType<Record<string, unknown>>, props)));
+        }, (props: Record<string, unknown>) => createElement(ComposerOfficialEntry, {
+          ...props, component: entry.component as ComponentType<Record<string, unknown>>,
+        })));
       }
     };
     const syncModelChildren = () => {

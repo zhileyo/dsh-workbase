@@ -323,6 +323,26 @@ test('聊天模式名称与说明提供英文词典，切换语言后菜单完�
   } finally { setLanguage('zh'); }
 });
 
+test('英文模式覆盖官方模型与团队菜单插槽文案并保留宿主翻译兜底', async () => {
+  const { setLanguage } = await import('../src/client/i18n.js');
+  setLanguage('en');
+  try {
+    const original = (key: string, params?: Record<string, unknown>) => `zh:${key}${params ? `:${JSON.stringify(params)}` : ''}`;
+    const localized = nativeComposer.localizeOfficialProps({
+      t: original,
+      resolveText: (text: { zh?: string; en?: string } | string) => typeof text === 'string' ? text : text.zh ?? text.en ?? '',
+    });
+    const t = localized.t as (key: string, params?: Record<string, unknown>) => string;
+    assert.equal(t('menu.model'), 'Model');
+    assert.equal(t('menu.effort'), 'Effort');
+    assert.equal(t('command.title'), 'Agent teamwork');
+    assert.equal(t('mode.off'), 'Off');
+    assert.equal(t('trigger.ariaEffort', { model: 'M', effort: 'High' }), 'Select model, current M, reasoning effort High');
+    assert.equal(t('unknown.key'), 'zh:unknown.key');
+    assert.equal((localized.resolveText as (text: unknown) => string)({ zh: '中文', en: 'English' }), 'English');
+  } finally { setLanguage('zh'); }
+});
+
 test('原生输入初始加载失败及加载中取消均释放持有引用', async () => {
   const controller = new AbortController();
   let releases = 0;

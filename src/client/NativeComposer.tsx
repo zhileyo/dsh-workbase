@@ -1,6 +1,7 @@
 import { createElement, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { errorText, useWorkbaseLocale } from './i18n.js';
+import { errorText, languageTag, useWorkbaseLocale } from './i18n.js';
+import { officialEnglish } from './official-i18n.js';
 import type { Context } from '@deepseek-ai/cordis';
 import type { SessionReference } from '@deepseek-ai/dsh-api-session-controller/client';
 import type { SessionId } from '@deepseek-ai/dsh-session/types';
@@ -203,17 +204,46 @@ const MODEL_CHILD_ALIASES: Record<string, string> = {
   'conversation.input.model.pane': 'workbase.model-selector.pane',
 };
 /** 官方模型组件按原插槽名渲染子槽；镜像到工作台自有子槽后原样传递 owner 与 fallback。 */
+type OfficialTranslate = (key: string, params?: Record<string, unknown>) => string;
+/** 英文模式覆盖官方插槽文案；其余语言继续沿用宿主 locale 注入的翻译。 */
+export function localizeOfficialProps<T extends Record<string, unknown>>(props: T): T {
+  if (languageTag() !== 'en-US') return props;
+  const original = typeof props.t === 'function' ? props.t as OfficialTranslate : undefined;
+  const t: OfficialTranslate = (key, params) => {
+    const template = officialEnglish[key];
+    if (template === undefined) return original ? original(key, params) : key;
+    return params
+      ? template.replace(/\{(\w+)\}/g, (match, name: string) => name in params ? String(params[name]) : match)
+      : template;
+  };
+  const localized: Record<string, unknown> = { ...props, t };
+  const resolveText = props.resolveText;
+  if (typeof resolveText === 'function') {
+    localized.resolveText = (text: unknown) => {
+      if (text && typeof text === 'object' && typeof (text as { en?: unknown }).en === 'string') return (text as { en: string }).en;
+      return (resolveText as (value: unknown) => unknown)(text);
+    };
+  }
+  return localized as T;
+}
+export function ComposerOfficialEntry({ component, ...props }: {
+  component: ComponentType<Record<string, unknown>>;
+} & Record<string, unknown>) {
+  useWorkbaseLocale();
+  return createElement(component, localizeOfficialProps(props));
+}
 export function ComposerModelSlot({ component, directory, onState, ...props }: {
   component: ComponentType<Record<string, unknown>>;
   directory: { getSnapshot(): ModelDirectoryState; subscribe(listener: () => void): () => void };
   onState(state: { ready: boolean; busy: boolean }): void;
 } & Record<string, unknown>) {
+  useWorkbaseLocale();
   const renderSlot = props.renderSlot as (key: string, owner: object, opts?: unknown) => ReactNode;
   const mapped = useCallback((key: string, owner: object, opts?: unknown) =>
     renderSlot(MODEL_CHILD_ALIASES[key] ?? key, owner, opts), [renderSlot]);
   const { renderSlot: _renderSlot, ...rest } = props;
   return <ComposerModelState directory={directory} onState={onState}>
-    {createElement(component, { ...rest, directory, onState, renderSlot: mapped })}
+    {createElement(component, { ...localizeOfficialProps(rest), directory, onState, renderSlot: mapped })}
   </ComposerModelState>;
 }
 /** 官方模型组件不可用时的本地目录兜底，保持非原生链路也能选择模型。 */
