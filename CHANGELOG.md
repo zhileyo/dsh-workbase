@@ -1,3 +1,14 @@
+## [1.7.1](https://github.com/zhileyo/dsh-workbase/compare/v1.7.0...v1.7.1) (2026-12-21)
+
+
+### 问题修复
+
+* 1.7.1 同步语音、诊断与新会话文档 ([6d3ad88](https://github.com/zhileyo/dsh-workbase/commit/6d3ad88d4cb01bd066d77f3e11356aac085eaf86))
+* 1.7.1 新会话入口适配字段显隐并加入列表视图 ([a3e473b](https://github.com/zhileyo/dsh-workbase/commit/a3e473b7bde726d80cf8218e21f72cd01851a6b2))
+* 1.7.1 英文模式快捷输入模型菜单回落中文 ([9aaaf75](https://github.com/zhileyo/dsh-workbase/commit/9aaaf75c73f7667fef74df187b4885acd523ca83))
+* 1.7.1 语音朗读支持服务商预设、试听与自定义音色克隆 ([4cf5c08](https://github.com/zhileyo/dsh-workbase/commit/4cf5c086b190c00474bbe487efffc363938b3d6a))
+* 1.7.1 项目诊断支持未关联目录残留与列表缓存重建 ([460da07](https://github.com/zhileyo/dsh-workbase/commit/460da074adc4c45c65c7d3f88bf727928f926672))
+
 # [1.7.0](https://github.com/zhileyo/dsh-workbase/compare/v1.6.0...v1.7.0) (2026-12-18)
 
 
