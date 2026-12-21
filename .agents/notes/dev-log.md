@@ -6,7 +6,7 @@
 
 ### 版本、构建与安装
 
-当前源码与本地包为 `1.7.0`。最新源码构建是2026-11-22的整改版，覆盖原报告全部22项严重问题，保留迁移与72小时撤销，并加入市场／RSS 地址策略、待办详情两列对齐、失效会话恢复、诊断清理绑定核验与冷会话删除放行，以及诊断判据修正（缓存缺失不再报异常、空会话按官方冷读折叠复核）、快捷会话失效身份自动换新与延迟创建（首次输入才建空会话），并补迁移记录源状态快照与实体清单视图、语音播报服务标签改名。2026-11-23在其上叠加两轮未提交改动：迁移撤销期阻断详情移至抽屉固定页脚（m00102），及提示通道路由整改——操作回执走Toast、弹窗打开期间失败回归内联告警（m00377）。**本机 `npm run typecheck` 通过，受影响组件定向测试88项全过，`npm run build` 通过且双构建幂等；全量 `npm test` 本轮未重跑，最近一次全量为11-22整改版（755项中730通过、7跳过，18项失败全部为环境限制：符号链接权限、Git初始化、子进程ENOENT，另有backup／market两条在HEAD基线同样失败的断言）；7文件安装包扫描0命中，已装到 profile `desktop`，宿主重启后生效——11-23两轮改动未打包安装，需重新打包才能进宿主。**
+当前源码与本地包为 `1.7.0`。最新源码构建是2026-11-22的整改版，覆盖原报告全部22项严重问题，保留迁移与72小时撤销，并加入市场／RSS 地址策略、待办详情两列对齐、失效会话恢复、诊断清理绑定核验与冷会话删除放行，以及诊断判据修正（普通冷会话列表缓存按 title 可用性检查并经官方写入链重建、空会话按官方冷读折叠复核）、快捷会话失效身份自动换新与延迟创建（首次输入才建空会话），并补迁移记录源状态快照与实体清单视图、语音播报服务标签改名。2026-11-23在其上叠加两轮未提交改动：迁移撤销期阻断详情移至抽屉固定页脚（m00102），及提示通道路由整改——操作回执走Toast、弹窗打开期间失败回归内联告警（m00377）。**本机 `npm run typecheck` 通过，受影响组件定向测试88项全过，`npm run build` 通过且双构建幂等；全量 `npm test` 本轮未重跑，最近一次全量为11-22整改版（755项中730通过、7跳过，18项失败全部为环境限制：符号链接权限、Git初始化、子进程ENOENT，另有backup／market两条在HEAD基线同样失败的断言）；7文件安装包扫描0命中，已装到 profile `desktop`，宿主重启后生效——11-23两轮改动未打包安装，需重新打包才能进宿主。**
 
 2026-11-25又在未提交状态下叠加六处修复：首页技能数字未确认时按短退避重试（m00001）、订阅列表与统计时间范围解耦（m00306／m00346）、web壳下镜像子插槽不再重复声明（m00572）、技能市场失败提示只保留当前一轮读取（m00792）、统计卡用上次确认的数字填满首帧（m00931）、编辑订阅保存后回到订阅列表（m01073）。本机`tsc --noEmit`通过；`npm test`762项中737通过／18失败／7跳过（18项失败仍全为环境限制：符号链接`EPERM`、Git初始化、`spawn sqlite3 ENOENT`）；`node build.mjs`连跑两次`lib/client.js`均为1768841字节、SHA-256 `61B55C7983435433F355475D777C1A16329FCBF431DEACFE80F6870A82FD6730`（幂等）；最新预览包`dsh-workbase-1.1.1-pre.20261125.5-cb65f19c.tgz`（1011138字节，SHA-256 `CB65F19C6D88A4460B33B19C6DB4A7CA60FBF623C26EF3BE56F8A6E99CDE91B8`；`package.json`临时改为`1.1.1-pre.20261125.5`，打包后即还原`1.1.0`），装在独立profile`workbase-pre`（`bundles`为`@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`、`dsh-workbase`，依赖指向`file:D:/Projects/dsh-workbase/<该tgz>`），`desktop`profile仍是registry的`1.1.0`不受影响。本批六处修复已提交，尚未发版。2026-11-28又在未提交状态下叠加审查报告eview-2026-11-26.md认定的13条正确性High修复（逐条先红后绿，详见日志同日条目），	sc --noEmit通过、
 pm test779项中754通过／18失败（仍为环境限制与既有Windows语义断言）／7跳过、
@@ -24,7 +24,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 最近安装尝试 | 本轮以`file:D:\Projects\dsh-workbase\dsh-workbase-1.0.4-2238b2cd.tgz`重装到profile `desktop`（resolved 110／reused 4／downloaded 0／added 1，Done in 729ms，退出码1来自本机`osuply-loadtime.cmd`包装器、pnpm已成功），`dsh plugin list` 仍报 `dsh-workbase@1.0.4`，安装目录 `dist/index.js`（`6625f40a…fc0f`）与 `lib/client.js`（`8748f4c6…d292`）摘要与本机构建一致；宿主重启后才加载新代码。 |
 | 当前宿主 | profile `desktop`的`dsh-workbase`依赖现为`file:D:\Projects\dsh-workbase\dsh-workbase-1.0.4-2238b2cd.tgz`；宿主进程未重启时仍运行安装前代码。registry的1.0.4是较早提交构建（devDeps `0.2.2-rc.1`、无`THIRD_PARTY_NOTICES.md`），与本地产物内容不同，不能按版本号判断是否已装新代码。 |
 | 安装恢复证据 | 日志`/tmp/dsh-migration-native-install.log`，安装前备份`/tmp/dsh-icon-install.g7w0of/before-install.tgz`；权限600保存原插件与profile manifest。此前备份和失败日志保留。 |
-| 宿主与发布 | DSH SDK与包兼容声明为`0.3.0-rc.3`，Cordis `~4.2.0`（实测 4.2.1）；devDeps 已从 rc.2 对齐到 rc.3（2026-12-16，npm 包与 rc.2 零源码差异，`node_modules` 干净重装）；本仓库构建与测试仍按 Node 22（`engines.node >=22.15`），`0.3.0-rc.2` 宿主自身要求 `^24.22.3 \|\| >=26.13.1`。2026-12-16完成 rc.2 适配（模型目录→`modelController.catalog()`、目录打开→`desktopFiles`、诊断/维护改用 `sessionProjections` 只读与 `sessionData.open` 折叠、删除缓存重建与缓存行删除、MCP 工具注册与连接状态、React 19 类型与 `MessageId` 导入），未提交；真实宿主、`host:check` 与 `npm run matrix` 未重跑，宿主基线未接受。仓库Git元数据完整（分支`main`，此前HEAD `50b6cb4`）；此前37个文件的改动已按主题拆为7个提交（fake-ip放行、诊断判据、概览页头、快捷会话、待办对齐、迁移记录、语音标签与状态刷新），未推送或发布；2026-11-23两轮共13文件改动（迁移页脚＋提示通道）尚未提交。 |
+| 宿主与发布 | DSH SDK与包兼容声明为`0.3.0-rc.3`，Cordis `~4.2.0`（实测 4.2.1）；devDeps 已从 rc.2 对齐到 rc.3（2026-12-16，npm 包与 rc.2 零源码差异，`node_modules` 干净重装）；本仓库构建与测试仍按 Node 22（`engines.node >=22.15`），`0.3.0-rc.2` 宿主自身要求 `^24.22.3 \|\| >=26.13.1`。2026-12-16完成 rc.2 适配（模型目录→`modelController.catalog()`、目录打开→`desktopFiles`、诊断/维护改用 `sessionProjections` 只读与 `sessionData.open` 折叠、普通冷会话缓存检查与官方 `sessionProjectionCache.write` 冷重建、MCP 工具注册与连接状态、React 19 类型与 `MessageId` 导入），未提交；真实宿主、`host:check` 与 `npm run matrix` 未重跑，宿主基线未接受。仓库Git元数据完整（分支`main`，此前HEAD `50b6cb4`）；此前37个文件的改动已按主题拆为7个提交（fake-ip放行、诊断判据、概览页头、快捷会话、待办对齐、迁移记录、语音标签与状态刷新），未推送或发布；2026-11-23两轮共13文件改动（迁移页脚＋提示通道）尚未提交。 |
 
 以上是功能修改和安装尝试的既有证据。后续维护不得把旧包、旧安装或历史测试数继续追加为“当前状态”；构建标识和安装标识分别更新，过程细节只保留在下半日志。
 
@@ -42,16 +42,16 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 插件更新文案 | 通用组件的入口开关标题与读屏名称统一为「插件更新」，英文Plugin updates；正式组件、原型、词典及已有禁用状态检查同步。 |
 | 主题选择卡片 | 五个主题统一仅显示单选控件与名称，移除经典湛蓝及跟随平台的说明小字；Settings、主原型及内嵌设置演示同步，主题预览与保存行为沿用既有实现。 |
 | 其他组件 | Settings复用SettingsSubtabs呈现「通用组件／语音朗读」；通用组件保留插件更新及终端扩展开关，新增默认关闭的hostSettingsShell与speechComponentEnabled；「统一设置弹窗样式」说明开启后宿主设置弹窗改用与工作台一致的底部抽屉，设置项与保存方式不变。保存后由SpeechComponent控制会话喇叭入口、正文监听与状态轮询，停用停止音频并保留服务配置，条件页签与草稿显隐见UI规范第0.1节。 |
-| 项目与个人整理 | 宿主工作区汇总、已有目录注册、新目录创建、重复检测、重命名、移除与身份恢复；宫格／列表、字段显隐、置顶／收藏及持久化偏好。宫格卡片底部提供「新对话」入口，复用官方`uiWorkspace.connectWorkspace`（`api.newSession`）在对应项目创建并打开会话，创建中禁用，目录异常或归档禁用。归档是工作台绑定状态，归档后业务只读、个人标记可改、可恢复。 |
+| 项目与个人整理 | 宿主工作区汇总、已有目录注册、新目录创建、重复检测、重命名、移除与身份恢复；宫格／列表、字段显隐、置顶／收藏及持久化偏好。宫格卡片底部与列表操作列均提供「新会话」入口，复用官方`uiWorkspace.connectWorkspace`（`api.newSession`）在对应项目创建并打开会话，受当前视图的「新会话」字段显隐控制（旧偏好默认显示）；宫格动作行在两字段均无内容时整体收起，列表操作列在更多按钮左侧显示紧凑图标按钮，创建中禁用，目录异常或归档禁用。归档是工作台绑定状态，归档后业务只读、个人标记可改、可恢复。 |
 | 项目初始化 | `shared/project-initialization`及服务端初始化流程；「新建项目」「添加已有项目」两组配置各自带开关，只写基础文件、Agent 规范与 Git，不再生成提交规则文件，旧版提交规则字段读取时丢弃，克隆不补齐。已有关闭时整组不写盘，已有条目不覆盖；失败保存待重试记录，复用已登记工作区并支持原路径重试。 |
 | 全局与项目规则 | `server/project-rules`、`rules-save`及`ProjectRulesSettings/ProjectRuleDetail/RulesEditor`；官方AGENTS发现、全局及多项目命名规则、开关、多选范围、Markdown编辑与预览。规则详情共用设置外层，650ms防抖串行自动保存；其他设置统一点击保存。 |
 | 私人订制 | `server/personalization`、`personal-save`及设置四个子菜单；实际DSH主目录下的IDENTITY／USER／SOUL／MEMORY文件，官方fs优先、版本写入及限定目录授权，缺失时本机普通文件实现。官方systemPrompt独立section禁止插值，作用于后续提示词组装；部分成功逐文件推进，关闭不提交未保存档案。 |
-| 语音播报 | `server/speech-stream/speech-fetch/speech/speech-official`、`client/speech-stream-turns/speech-stream/speech-pcm/speech-playback/speech-session/SpeechControl/SpeechReply/SpeechSettings`；默认关闭，兼容完整回合后MP3。DeepSeek 官方播报优先走宿主官方 `textToSpeech` 服务（账号／API Key 鉴权与音色跟随官方语音朗读，自动播报与过滤 Markdown 开关仍由工作台控制）；宿主服务缺席时退回工作台密钥直连的逐句 WebSocket／PCM。顶部喇叭通过版本事务切换全局自动开关，关闭／启用使用不同图形；回复下方官方assistant-actions插槽按会话与messageId重播，当前会话播放时顶部与正在重播的回复声波动画，点击回复图标停止。关闭自动仍可显式manual播放，配置与owner校验不变。历史只更新正文索引，离会话释放索引、取消音频与该会话待播队列；手动期间遇到的实时attempt保持静音，防止抢占或从后缀续读。 |
+| 语音播报 | `server/speech-stream/speech-fetch/speech/speech-official`、`client/speech-stream-turns/speech-stream/speech-pcm/speech-playback/speech-session/SpeechControl/SpeechReply/SpeechSettings`；默认关闭，兼容完整回合后MP3。DeepSeek 官方播报优先走宿主官方 `textToSpeech` 服务（账号／API Key 鉴权与音色跟随官方语音朗读，自动播报与过滤 Markdown 开关仍由工作台控制）；宿主服务缺席时退回工作台密钥直连的逐句 WebSocket／PCM。顶部喇叭通过版本事务切换全局自动开关，关闭／启用使用不同图形；回复下方官方assistant-actions插槽按会话与messageId重播，当前会话播放时顶部与正在重播的回复声波动画，点击回复图标停止。关闭自动仍可显式manual播放，配置与owner校验不变。历史只更新正文索引，离会话释放索引、取消音频与该会话待播队列；手动期间遇到的实时attempt保持静音，防止抢占或从后缀续读。设置中的服务项为「朗读服务」，选项为「DeepSeek 云端服务」与「自定义云端服务」；DeepSeek 音色前试听使用官方 TTS 服务合成官方示例句，自定义云端服务通过同源 `/audio/voices` 与可选 `/audio/voice_consents` 上传语音文件／授权录音创建音色并试听。 |
 | 会话与快捷输入 | 导航、新建、改名、归档／恢复、永久删除；独立SessionProvider复用官方输入、项目／模式、模型／推理强度、附件及语音入口。模型控件镜像官方 `conversation.input.model` 及选项／设置子槽，子槽通过工作台别名转发，官方入口缺失时退回本地目录 Picker。跨项目／模式保留正文和引用，上传失败可重试，提交失败保留草稿。 |
 | 项目详情右栏 | `entry.tsx`、`ProjectSidebarController/ProjectSidebarHeader`；有可用会话才显示入口，只复用上次成功目标或最近候选，点击后才持有引用及展开。失效目标撤下，其他候选等待再次点击；服务契约不匹配不注册入口。 |
 | 待办与Agent | CRUD、快速／完整创建、添加与搜索共用输入、优先级筛选排序、描述Markdown、文件／旧图片兼容、会话草稿交接及5秒删除撤销。Agent工具保留当前会话／项目身份、归档及全局管理权限限制；RSS工具只读且不扩大待办授权。 |
 | 会话页项目待办 | `SessionTodoDock` 注册会话顶栏 `conversation.session.header.utilities`（order 20），`SessionTodoPanel` portal 到主会话 `[data-conversation-content]` 右侧，设置 `--dsh-chat-end-reserve:320px`；最大预留不足时按实际计算切换覆盖宽抽屉。顶栏入口不复用数量角标（数量保留悬停提示与面板副标题），与自动朗读按钮共用 `wb-header-icon-btn` 28px 方形、15px 二级色图标和 ghost 悬停色 `--dsw-alias-interactive-bg-hover`（与宿主更多按钮一致）。面板 `z-index:0` 低于宿主弹窗、菜单与输入区浮层，不遮挡其他弹窗。通用配置偏好 `sessionTodoVisible`（默认true）与 `sessionTodoPersistent`（默认false）控制入口显示与默认常驻展开，手动切换仅作用于当前会话。面板支持快速添加、完成／重开、删除、5秒状态／删除撤销、标题直达项目详情待办弹窗（`api.pendingTodo`）、底部打开项目；分组与项目详情共用 `preferences.detail[group]` 及互斥展开/隐藏组inert，无面板内收起按钮。数据复用快照RPC，15秒与焦点轮询，写入后本地更新并按 mutation 代次丢弃过期读取。 |
-| 搜索与诊断 | 搜索项目名称／目录、会话标题、待办标题／描述；正文仅接官方实验套件。诊断目录、列表缓存、孤儿子代理和空会话，进入面板自动重查；确认后分批修复／删除，记录成功、跳过及失败。修复完成的成功／跳过／失败摘要走 Toast，存在可重试失败项时在 Toast 尾部提供文字按钮，失败详情保留在原区域；重新检查失败持续内联显示。 |
+| 搜索与诊断 | 搜索项目名称／目录、会话标题、待办标题／描述；正文仅接官方实验套件。诊断目录、未关联目录残留、列表缓存、孤儿子代理和空会话，进入面板自动重查；未关联目录残留按规范化 cwd 分组，列出原目录是否存在、未归档／已归档／隐藏会话数、占用大小与活动会话，清理只删除 DSH 日志、缓存行与工作区记账，绝不删除本地目录，活动组拒绝且见证变化后跳过；列表缓存按普通冷会话（含 rewind，排除子代理、IM、已加载及活动中会话）缺少可用 title 键上报，可经官方 `sessionProjectionCache.write` 重建并回读确认；确认后分批修复／删除，记录成功、跳过及失败。修复完成的成功／跳过／失败摘要走 Toast，存在可重试失败项时在 Toast 尾部提供文字按钮，失败详情保留在原区域；重新检查失败持续内联显示。 |
 | 首页与概览 | 默认运行中／待办／近期会话／技能／订阅五卡，诊断及连接器保留在完整七项排序中，最多显示六卡；拖拽及Alt＋方向键排序。概览顺序为运行中／近期会话／待办／诊断／技能／订阅／连接器。运行中、近期会话与待办共用「标题＋用途说明＋分隔线」页头，右侧列表不再重复标题；RSS标题下补充共用用途说明。 |
 | 概览与弹窗生命周期 | `WorkbaseOverview`持有共享外层；技能／连接器／RSS及规则二级页以`ModalFlow`替换内容，保留列表、滚动、焦点与busy状态。面板操作统一根节点Toast，持久化成功但刷新失败明确区分——回执走Toast，刷新失败走顶部横幅并带陈旧数据后缀；弹窗打开期间的执行失败保留弹窗内联告警，不转投Toast。 |
 | 扩展配置入口 | 七分类顺序为通用／外观／项目／私人／扩展／其他组件／备份；技能／连接器／订阅默认值统一保存。管理页设置图标直达对应子页，Settings持有扩展子页状态，跨一级分类保留草稿；概览外层保留管理内容并恢复滚动与焦点。历史停用目录仅在快照legacyStagedCount大于0时显示于技能来源。 |
@@ -91,7 +91,7 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | 官方能力与降级 | 官方宿主及官方可选插件优先，契约与降级判据按AGENTS和HOST-COMPATIBILITY维护；权限拒绝、取消、超时、未知状态及部分成功不能无条件降级。Forge只走官方requestWorktree流程，无自建降级；历史自建目录不物理清理。 |
 | 迁移与撤销 | attachSession按不可变header.cwd拒绝跨目录；工作台持久归属为业务权威，归属／待办／回执在官方global原子写入。原生登记移除是随后独立步骤，不声称跨域原子：失败保留completed，读回已不存在可复用，仅重试登记操作。撤销登记恢复后保存失败清理本次确定新建的登记，未知存储结果不补偿删；原目录缺失要求先恢复。迁移备份允许completed源登记缺失，保留身份供撤销。需要在目标目录执行新任务时创建目标会话。 |
 | 私人订制持久化与注入 | 文件是真源，提示词使用最近已校验的快照；外部编辑须重新读取或重新启用插件，已有请求不重组装。官方服务按每次操作探测，同一文件事务固定后端；权限拒绝不自实现降级。文件与设置不构成跨域原子事务，自实现不保证断电／外部竞争的全局一致性，不自动创建示例、解析头像路径或提炼记忆。 |
-| 播报服务与队列 | 宿主无公开TTS输出服务；官方模式固定WebSocket接口及tts／bearer子协议，密钥不进URL、客户端、快照或导出。累计最多10000计费字符（汉字2）、64KiB、正文12000字符；全宿主仅一个合成，输出排队8MiB、总30分钟，浏览器提前量约4秒／首段80ms。连接15秒、输入空闲55秒，finish_text后改为音频空闲45秒；官方服务端ping由原生WebSocket自动pong，不发JSON心跳。工具、改写、失败或取消停止当前attempt，已读内容不能撤回；正文结束后取消仍停止音频，正常message＋step/end的空退休结算不停止。重连只建立静音基线，失败不续传、不重发、不切第三方。兼容HTTP保留45秒与8MiB、完整回复后三条队列及不跟随重定向；真实TTS与实际模型读取尚未验收。 |
+| 播报服务与队列 | 宿主无公开TTS输出服务；官方模式固定WebSocket接口及tts／bearer子协议，密钥不进URL、客户端、快照或导出。累计最多10000计费字符（汉字2）、64KiB、正文12000字符；全宿主仅一个合成，输出排队8MiB、总30分钟，浏览器提前量约4秒／首段80ms。连接15秒、输入空闲55秒，finish_text后改为音频空闲45秒；官方服务端ping由原生WebSocket自动pong，不发JSON心跳。工具、改写、失败或取消停止当前attempt，已读内容不能撤回；正文结束后取消仍停止音频，正常message＋step/end的空退休结算不停止。重连只建立静音基线，失败不续传、不重发、不切第三方。兼容HTTP保留45秒与8MiB、完整回复后三条队列及不跟随重定向；真实TTS与实际模型读取尚未验收。设置试听不写配置，DeepSeek 官方路径失败不回退工作台密钥；语音克隆仅支持自定义云端且要求服务地址以 `/speech` 结尾，语音样本与授权录音不落库、只回写音色 ID，单文件上限 10MiB、请求超时 120 秒，服务错误不回传供应方正文或密钥；真实服务音色克隆与浏览器试听音频尚未验收。 |
 | 播报图标与手动重播 | 已从实际宿主源码核对官方`conversation.chat.assistant-actions`的list／session／messageId契约；按声明生命周期注册，不覆盖宿主消息或复制／反馈动作，旧宿主缺插槽时不注册。顶部仅一个自动开关、通过speech-save版本事务同步，保存不传密钥；手动以owner请求的manual标记使用关闭自动的已存配置，缺配置／密钥仍拒绝。图标沿用官方尺寸与颜色令牌，错误和缺配置原因在Tooltip；当前验收仅官方原子组件与会话／TTS模拟，真实宿主消息行仍待安装后验收。 |
 | 播报状态与动画 | 顶部关闭／启用分别读取视觉真源speaker-off／speaker；播放状态限定当前session，手动播放不改变全局自动开关。声波以错相透明度循环变化，停止恢复静态，prefers-reduced-motion禁用动画；宿主插槽在工作台作用域外，动画在styles.css适配。四组浏览器验证图形差异、真实动画透明度变化、空闲静态、其他回复静态、减少动态效果及停止恢复，证据在speech-actions-checks.json。 |
 | 语音组件总开关 | 与官方`@deepseek-ai/dsh-read-aloud-bundle`共用同一启用状态：经`pluginManager.listBundles`读取、`setBundleEnabled`写入并监听`plugin-manager/changed`，任一侧切换立即双向同步；旧宿主或接口缺失时回落`preferences.speechComponentEnabled`镜像。SpeechComponent随该状态读取及轮询播报状态；关闭停止音频、释放会话索引，SpeechControl共享其可读状态。设置中的条件语音页签复用SettingsSubtabs，停用不提交隐藏语音草稿。 |
@@ -105,16 +105,17 @@ ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以�
 | RSS传输与正文 | 官方HTTP服务不满足逐跳地址校验及完整响应限制，故独立传输／存储；原文内网许可仅限订阅同源。最多500源／100组，缓存8 MiB／2000篇／每源200篇，单响应2 MiB、并发4、超时15秒、最多5跳。失败保留缓存，暂停／变更后的旧结果不提交；静态提取不执行脚本或加载资源，短于100字视为不可提取。 |
 | RSS阅读与统计 | 原生及原文共用安全结构，优先官方MarkdownText，缺失安全降级，不注入HTML或加载外部图片；首帧骨架，失败才显示摘要／旧正文。结构补齐不改sequence。首页及列表均按`home.statDays`内有效发布时间计启用来源缓存文章，不用fetchedAt，不提供局部时间例外；未刷新／失败的覆盖限制保留在说明中。 |
 | RSS导航与默认分组 | 默认分组不可改名／删除，以ungroupedPosition参与排序，全部订阅固定置顶；新建默认系统分组，OPML自身分组优先。分组整行立即筛选并切换折叠，独立控件不冒泡重复执行；分组与订阅无双击改名，F2／菜单编辑。折叠本地立即显示、后台按组串行保存，失败恢复最后成功值。删除分组保留成员，取消订阅撤销恢复同一身份及缓存。 |
-| 首页偏好与摘要 | 仅升级旧标准组合，保留自定义排序／显隐；相同标准值无法区分手动选回，按标准组合升级。完整排序保留隐藏卡；最近会话样式只在统计开启时渲染为按钮，不改保存偏好。技能按已确认全局可用调用名去重，连接器计已连接服务，诊断计四类异常总数。 |
+| 首页偏好与摘要 | 仅升级旧标准组合，保留自定义排序／显隐；相同标准值无法区分手动选回，按标准组合升级。完整排序保留隐藏卡；最近会话样式只在统计开启时渲染为按钮，不改保存偏好。技能按已确认全局可用调用名去重，连接器计已连接服务，诊断计五类异常总数。 |
 | 规则、初始化与恢复身份 | 规则默认关闭，最多50条／正文20000字符，启用须非空及有效项目；全局仅写DSH home、项目仅改标记区块，外改或旧草稿拒绝覆盖。未变化项目不阻断全局保存。补齐保留已有文件及Git，已有AGENTS不追加引用，两组共用自定义提交规则原样保留（10000字符）；仅精确匹配旧内置模板才归一化，旧扁平与模板配置按入口迁移为两组，克隆一律不补齐，Makefile保留Tab。恢复按唯一目录保留当前项目身份，无法映射阻断；文件事务不保证断电或外部进程竞争的跨域原子性。 |
 | 诊断与永久删除 | 空会话以官方blank、lastPromptAt、冷会话及完整投影水位判断，缺投影／落后不凭标题删除。保存首次日志见证并逐项复核活动、revision、水位及后代；批次最多20条／30 KiB，关闭只停止后续请求。搜索不缩小批量删除范围；失败保留未完成目标，成功才清关联，级联可能部分完成。归档项目只读，磁盘枚举失败不能回退正常。日志目录归属同时接受 Cordis 实例服务名 `sessionPersistence` 与旧后端名 `session-persistence-jsonl`，仍以 root、kind、路径编码等值校验为准。 |
+| 未关联目录残留 | 仅以官方工作区登记表／状态与记账判断：已登记会话、已登记祖先的依赖会话及 IM 不列入；隐藏计数含子代理、旁路与缓存 `sessionListMetadata.blank` 占位；按规范化 cwd 分组并生成会话集合／归档／隐藏／活动见证，检测后变化则清理跳过。清理复用共享队列与删除核心，仅删 DSH 日志、投影缓存行和记账，永不删本地目录；活动组拒绝，原目录仍在时允许显式确认清理；归档项目绑定沿用只读。 |
 | 快捷输入、附件与右栏 | 文件导入共用官方bar.addFiles、限制和上传状态，上传中／失败阻止发送。跨项目／模式按官方addAttachments→rebindDraftFiles→正文交接→removeAttachment顺序转移，失败保留旧引用；全部附件读取完成并等待界面接管后释放，无固定延时。右栏只读核项目、归档、header.cwd及有效目录，点击才连接，不创建会话或改变Agent目录。语音仅镜像官方活动组件，未挂载隐藏，不自动启用。 |
 | 待办权限与附件 | 待办删除5秒撤销保留原ID、引用及状态并增加版本；Agent不能使用用户撤销接口。附件合计10个／单个10 MiB，旧图片兼容、不删共享对象；Agent引用须来自当前会话。普通RPC32 KiB，owner规则／设置40 MiB、消息128 KiB；正文附件走owner二进制路由，原文件POST streaming、GET使用/content buffered。会话交接只准备草稿，由用户发送。 |
 | 宿主入口与更新生命周期 | 保留官方Root注册项、children与授权，只可逆适配已核契约；自定义终端只替换显示，不新建终端／目录或伪造输出。启动打开工作台默认关闭，仅桌面启动选择一次，不因重连抢页面。更新热重载只保留窗口批次，不持有旧代理；在途响应丢失为unknown，卸载停止未开始步骤，重启清批次。 |
 | 会话页项目待办停靠 | 按用户确认的方案A实现；顶栏官方 toolbar 入口负责开合，面板内不设收起按钮，顶栏不显示数量角标。右侧320px由宿主 `--dsh-chat-end-reserve` 让位，不能预留时改覆盖抽屉，不强行挤压会话。分组交互与项目详情共用偏好和互斥展开，行内操作仍走既有待办命令与5秒撤销；不新增独立待办存储或服务端端点。工作树会话按工作区归属回退解析项目；面板关闭与切换会话时释放预留和portal节点。通用配置主开关控制入口与面板整体隐藏，常驻子设置只改默认开合，不覆盖用户的会话内临时手动切换。 |
 | UI维护与文案 | 共用规格只维护UI-DESIGN第0节，样式真源及生成链见AGENTS；不在日志复述所有字号／颜色／间距。设置分区介绍保留，只有用户指定两处说明强制单行并保留全文title；错误、禁用原因、范围及覆盖／截断边界保留。弹层边界取dialog／面板／视口交集，断点按面板，能力查询留media；五卡900px以上单行，899px及以下三列、719px两列、419px单列，六卡960px及以上单行、720–959px三列。 |
 | 迁移交互与执行边界 | 按名称选择目标后直接执行；源明确缺失且绑定一致可迁入，撤销要求目录恢复。确认／撤销核验回执、实体归属、身份及运行状态，缺少官方登记生命周期能力阻止新迁移。原生源登记经官方delete移除，历史执行目录及日志不改；不暗示宿主具备跨目录会话事务。 |
-| 语言与主题 | 构建只翻译静态源码及模板，动态标签延迟查词典；用户内容、标识键及Agent草稿不自动改写，官方复用组件保持宿主语言。跟随平台按语义继承令牌，缺失逐项回退；新增客户端文案补英文词典。终端ANSI预览仅为设置页局部配色例外。 |
+| 语言与主题 | 构建只翻译静态源码及模板，动态标签延迟查词典；用户内容、标识键及Agent草稿不自动改写；官方复用组件默认保持宿主语言，英文模式下镜像的模型与智能体团队菜单插槽由 `official-i18n.ts` 覆盖工作台英文译文，未知键回落宿主翻译。跟随平台按语义继承令牌，缺失逐项回退；新增客户端文案补英文词典。终端ANSI预览仅为设置页局部配色例外。 |
 | 备份与激活边界 | 恢复先预览确认再复核摘要／版本，替换工作台前留加密回滚；会话、附件、SQLite及Profile只发布到新目录，尚不原位激活。密钥`backup/identity.txt`须独立保存；客户端草稿、自定义附件根及跨源关联未完整覆盖，观察副本不是全局一致恢复点，外部授权需重新验证。 |
 | 审查与公开边界 | C21／C22／C23未关闭：当前文件脱敏不能清除历史个人邮箱／用户路径及未确认内部示例；原索引已删除，镜像不能证明其状态。历史改写未经授权未执行，不据此完整放行公开；扫描结论只对当次文件及方法有效。 |
 
@@ -173,6 +174,159 @@ DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile
 维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-21 · 新会话入口适配字段显隐并加入列表视图
+
+**背景**：上次项目卡片新增的「新会话」入口只在宫格固定显示，没有纳入项目字段显隐设置，列表视图也没有入口。
+
+**决策**：
+1. 在 `fields`（宫格与列表分别保存）新增 `quickNew` 字段，默认 true；旧偏好缺少该键时由 schema 默认补齐显示，「显示字段」菜单在两套视图分别提供「新会话」开关。
+2. 宫格底部动作行由「最近会话」与「新会话」字段共同决定显隐，两者都无内容时不渲染空动作行和分隔线；列表视图在行尾操作列新增紧凑图标按钮，放在「更多」左侧，操作列宽度随入口显隐在 60px／28px 间调整，窄屏改为随内容自适应。
+3. 同步视觉真源 `docs/ui/ui-directions.html`（含原型字段菜单、宫格与列表渲染）并重新生成 `prototype.css`；更新 PRD、UI 规范与相关测试，文案沿用已有「新会话」等词条。
+
+**证据**：`src/shared/model.ts`、`src/client/Home.tsx`、`docs/ui/ui-directions.html`、`docs/PRD.md`、`docs/UI-DESIGN.md`、`test/home-render.test.ts`、`test/full-state.test.ts`、`test/prototype-css.test.ts`。`npm run check` 通过（secret-scan 0 命中、typecheck 通过、957 项测试中 944 通过／13 跳过／0 失败、构建通过）；连续两次 `node build.mjs` 的 `lib/client.js` 均 1932684 字节、SHA-256 `500B7C119CA8FB211042BDF0684CAD664D7984F665240576C32C1422EEBAA963`（幂等）。
+
+**遗留**：未在真实 preview 宿主里做浏览器视觉验收；列表紧凑按钮在触屏与窄面板下的实际点击区域与对齐未截图验证。未提交。已执行 `npm run pack` 生成 `dsh-workbase-1.7.0-a6cdb086.tgz`（1111550 字节，SHA-256 `a6cdb0860913e99bc9905feb4fa9c4f2d3134ff68aaf1aff663e2f92072d972d`），以 `dsh plugin --profile preview add file:D:/Projects/dsh-workbase/dsh-workbase-1.7.0-a6cdb086.tgz` 安装并重启 `dsh --profile preview --no-open --port 34720`；preview 中 `dist/index.js` 与 `lib/client.js` 摘要与工作区一致，未认证 GET 返回 401。
+
+### 2026-12-21 · 补齐 MiniMax 与豆包语音克隆并禁用不支持开关
+
+**背景**：用户要求其他供应商也适配语音克隆，并在不支持克隆时禁用克隆按钮开关。
+
+**决策**：MiniMax 先以 `purpose=voice_clone` 上传文件到 `/v1/files/upload` 解析 `file.file_id`，再调用 `/v1/voice_clone` 提交 `file_id` 与生成的自定义 `voice_id`，校验 `base_resp.status_code`；豆包语音调用 `POST /api/v3/tts/voice_clone`，提交 `speaker_id=custom_speaker_id`、`custom_speaker_id`、base64 音频与试听文本并附加 `X-Api-Request-Id`，成功后返回 `speaker_id` 并把模型切到 `seed-icl-2.0`。共享层新增 `speechCloneAvailable`，设置页在不支持自动克隆的服务商禁用语音克隆开关并显示说明，隐藏克隆文件区；同步文档、英文词典与测试。
+
+**证据**：`src/server/speech.ts`、`src/shared/speech.ts`、`src/client/SpeechSettings.tsx`、`src/client/i18n-en.ts`、`test/speech.test.ts`、`docs/PRD.md`、`docs/UI-DESIGN.md`、`README.md`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、956 项测试 943 通过／13 跳过／0 失败、构建通过；`lib/client.js` 1931855 字节、SHA-256 `C5BC92AB3B41A1731E7352F686FC5FE83E3CD0739A7323041F0D27B06299BC76`，`dist/index.js` 2934997 字节、SHA-256 `1B0CF06B33BF6C38CE66E5364E8B1D162ED4948EFE1106BD933721ED4175A4A1`，`src/client/prototype.css` 214483 字节、SHA-256 `D40050573EEC11907DD1951058318348D50F85B36840A4984795CE07908C3535`。
+
+**遗留**：已重新打包 `dsh-workbase-1.7.0-55a702ba.tgz` 并安装重启 preview；真实 MiniMax／豆包账号接口与浏览器音频未实机验收。
+
+### 2026-12-21 · 接入小米 MiMo 语音克隆
+
+**背景**：用户反馈 MiMo 预设的语音克隆不可用；MiMo 文档说明克隆不使用持久 voice ID，而是调用 `mimo-v2.5-tts-voiceclone` 并在 `audio.voice` 传入 `data:<mime>;base64,<音频>`，仅支持 MP3／WAV 且 base64 不超过 10MB。
+
+**决策**：MiMo 克隆不再提示不支持，改为在官方凭据存储的独立记录 `dsh-workbase/speech-voice-sample` 保存样本（不进入配置、快照或客户端）；克隆成功后返回 `model: mimo-v2.5-tts-voiceclone` 与 `voice: mimo-clone`，客户端自动回写模型与音色；合成／试听时若 MiMo 模型为 voiceclone 且存在样本，则以 data URI 提交到 `audio.voice`，raw/普通预设仍走原 voice。校验 MP3／WAV 与 base64 10MB 上限；文档、英文词典、测试与说明同步。
+
+**证据**：`src/server/speech.ts`、`src/client/speech-save.ts`、`src/client/i18n-en.ts`、`test/speech.test.ts`、`docs/PRD.md`、`README.md`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、954 项测试 941 通过／13 跳过／0 失败、构建通过；`lib/client.js` 1931093 字节、SHA-256 `CB9AE4E6F355AA4703C738C26504D9D80D0BCA6415B884553021401DC0A2E3D6`，`dist/index.js` 2929582 字节、SHA-256 `387BDFAE6D3345274ABFEECBA0C8984BE3BDA0303947EC0963BC6A7C03728437`，`src/client/prototype.css` 214483 字节、SHA-256 `D40050573EEC11907DD1951058318348D50F85B36840A4984795CE07908C3535`。
+
+**遗留**：已重新打包 `dsh-workbase-1.7.0-1f7d4fba.tgz` 并安装重启 preview；真实 MiMo 账号接口与浏览器音频未实机验收。
+
+### 2026-12-21 · 服务商预设合并到朗读服务下拉并统一选项文案
+
+**背景**：用户要求将独立的「服务商预设」合并到「朗读服务」，移除「OpenAI 兼容」选项，下拉文案统一为 DeepSeek、小米 MiMo、硅基流动、MiniMax、豆包语音、自定义协议。
+
+**决策**：朗读服务 Picker 统一使用 deepseek／mimo／siliconflow／minimax／volcengine／custom 六个值；DeepSeek 走官方分支，其余走 compatible 预设并清空协议与未提交文件；旧配置 provider compatible 且 vendor 为 openai 或未设置时界面显示为「自定义协议」，服务端仍保留旧 OpenAI 兼容协议处理与旧 vendor 枚举兼容，不破坏已存配置。删除独立服务商预设行与 OpenAI 兼容选项，同步原型、英文词典、需求、UI 规范、README、验证脚本与测试。
+
+**证据**：`src/client/SpeechSettings.tsx`、`src/client/i18n-en.ts`、`docs/ui/ui-directions.html`、`docs/verify-personal-speech.mjs`、`docs/PRD.md`、`docs/UI-DESIGN.md`、`README.md`、`test/ui-terminal-speech.test.ts`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、953 项测试 940 通过／13 跳过／0 失败、构建通过；`lib/client.js` 1930476 字节、SHA-256 `1A3F94C41FFDEC803BDFFCC25A2577D7FCBB11C9CB156E9CD23263D2AEA13E8D`，`dist/index.js` 2927123 字节、SHA-256 `BF0FFFD09BE506AFDBDD2A9F60D23B56C0DC1A2B649EA0E6E8B95E212503935E`，`src/client/prototype.css` 214483 字节、SHA-256 `D40050573EEC11907DD1951058318348D50F85B36840A4984795CE07908C3535`。
+
+**遗留**：已重新打包 `dsh-workbase-1.7.0-5488de46.tgz` 并安装重启 preview；浏览器视觉与真实服务商接口未验收。
+
+### 2026-12-21 · 自定义云端服务增加服务商预设与高级协议配置
+
+**背景**：用户要求按此前讨论的第 1、2 步增强自定义云端服务，支持小米 MiMo、硅基流动 CosyVoice、MiniMax、火山引擎豆包语音，并提供可展开的高级协议配置以适配更多模型商。
+
+**决策**：
+1. 共享配置新增可选 `vendor`（openai／mimo／siliconflow／minimax／volcengine／custom）与 `protocol`（鉴权头与前缀、附加请求头、请求体模板、响应格式与字段路径、克隆地址／样本字段／返回路径）；旧配置无这些字段时按 OpenAI 兼容协议解析，并按已知地址推断预设。
+2. 服务端按预设构建请求与解析响应：MiMo 使用 `/chat/completions`、`api-key`、`choices.*.message.audio.data` base64，raw PCM 包成 24kHz WAV；SiliconFlow 使用 `/audio/speech` 二进制与 Bearer；MiniMax 使用 `/t2a_v2`、`data.audio` hex 并校验 `base_resp`；Volcengine 使用 `/api/v3/tts/unidirectional`、`X-Api-Key`、`X-Api-Resource-Id`（模型字段）并合并 JSON 序列中的 `data` base64。高级配置的模板、鉴权与响应覆盖优先于预设；克隆支持 OpenAI 兼容／自定义 multipart 与 SiliconFlow `uploads/audio/voice` JSON+data URI，其余预设返回明确提示并可用自定义 `cloneUrl` 覆盖。
+3. 设置页新增「服务商预设」Picker 与「高级协议配置」开关及字段区，切换预设带入默认地址／模型／音色并清空未提交文件；保留仅文本输入的模型、音色与语速、官方同款试听按钮与语音克隆开关。同步原型、英文词典、需求、UI 规范、README 与测试。
+
+**证据**：`src/shared/speech.ts`、`src/server/speech.ts`、`src/client/SpeechSettings.tsx`、`src/client/i18n-en.ts`、`docs/ui/ui-directions.html`、`docs/PRD.md`、`docs/UI-DESIGN.md`、`README.md`、`test/speech.test.ts`、`test/ui-terminal-speech.test.ts`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、953 项测试 940 通过／13 跳过／0 失败、构建通过；`lib/client.js` 1931191 字节、SHA-256 `E7A89A45906CC7BE038B1335F0D8A745614D799F94E1A9215974658A03446117`，`dist/index.js` 2927123 字节、SHA-256 `BF0FFFD09BE506AFDBDD2A9F60D23B56C0DC1A2B649EA0E6E8B95E212503935E`，`src/client/prototype.css` 214483 字节、SHA-256 `D40050573EEC11907DD1951058318348D50F85B36840A4984795CE07908C3535`。
+
+**遗留**：已重新打包 `dsh-workbase-1.7.0-6d867b74.tgz` 并安装重启 preview；真实服务商 API、浏览器视觉与宿主音频未验收；MiniMax／MiMo／火山引擎自动语音克隆未接入（需各自独有流程），当前提示使用控制台音色 ID 或高级克隆地址。
+
+### 2026-12-21 · 移除自定义服务语音模型与音色下拉框，仅保留文本输入
+
+**背景**：用户要求移除自定义云端服务中语音模型与音色的下拉输入框及选项获取入口，只保留文字输入。
+
+**决策**：语音模型与音色改为与语速同宽（180px）的 `settings-text-control` 文本输入，音色输入前继续保留官方同款试听按钮；删除「模型与音色选项／获取选项」行、对应英文词典，以及 `speech-options` RPC、客户端 `fetchOptions`/远端选项字段、服务端 `fetchOptions` 与同源 `/models`、`/audio/voices` 获取逻辑和测试，避免残留无界面使用的接口。同步原型、需求、UI 规范与验证脚本。
+
+**证据**：`src/client/SpeechSettings.tsx`、`src/client/speech-save.ts`、`src/server/speech.ts`、`src/server/rpc.ts`、`src/shared/commands.ts`、`src/client/api.ts`、`src/client/i18n-en.ts`、`docs/ui/ui-directions.html`、`docs/verify-personal-speech.mjs`、`test/ui-terminal-speech.test.ts`、`test/speech.test.ts`、`docs/PRD.md`、`docs/UI-DESIGN.md`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、947 项测试 934 通过／13 跳过／0 失败、构建通过；`lib/client.js` 1921736 字节、SHA-256 `B877D0C67009CD01C98A89723C3C664F49F438C008B6EBDAFFDA86AA844CF97C`，`dist/index.js` 2915395 字节、SHA-256 `EC0CB400C33EEBE7F41ED40D17D2EF12980636D2315A0CD4389A546297F420BC`，`src/client/prototype.css` 214483 字节、SHA-256 `D40050573EEC11907DD1951058318348D50F85B36840A4984795CE07908C3535`。
+
+**遗留**：已重新打包 `dsh-workbase-1.7.0-850f380e.tgz` 并安装重启 preview；浏览器视觉与真实宿主音频未验收。
+
+### 2026-12-21 · 自定义服务语速等宽、选项接口获取与只保留语音文件克隆
+
+**背景**：用户要求语速输入框与音色选择器同宽；模型与音色选项尽量通过服务接口获取并允许手动文字输入；删除授权录音，只保留语音文件克隆。
+
+**决策**：
+1. 语速数字输入移入 setting-row，复用 `settings-text-control` 180px 宽度，与音色短选择器等宽；保留 0.25–4、步长 0.25 与上下步进。
+2. 新增 `speech-options` RPC 与 `Speech.fetchOptions`：从自定义服务地址推导同源 `GET /models` 与 `GET /audio/voices`，复用已保存或草稿密钥，模型优先过滤 TTS／音频相关项，音色解析数组或 `data` 对象；任一接口失败保留另一项，全部失败返回可读错误。界面增加「模型与音色选项 → 获取选项」行，失败内联显示；模型音色保留短 Picker 并在同排提供 180px 手动输入框，远端候选与预设、当前值合并去重。
+3. 语音克隆移除授权录音界面、请求字段、服务端 `/audio/voice_consents` 流程与 `consent` 提交；只上传 `audio_sample` 与名称到同源 `/audio/voices`，`cloneInput` 同步收窄。
+
+**证据**：`src/client/SpeechSettings.tsx`、`src/client/speech-save.ts`、`src/server/speech.ts`、`src/server/speech-fetch.ts`、`src/server/rpc.ts`、`src/shared/commands.ts`、`src/shared/speech.ts`、`src/client/api.ts`、`docs/ui/ui-directions.html`、`docs/verify-personal-speech.mjs`、`test/ui-terminal-speech.test.ts`、`test/speech.test.ts`、`docs/PRD.md`、`docs/UI-DESIGN.md`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、950 项测试 937 通过／13 跳过／0 失败、构建通过；`lib/client.js` 1926310 字节、SHA-256 `CD5F3AE967DBF97D6AFDF26481CB700A92C93C68166D699E5926FB4C2E73590B`，`dist/index.js` 2919689 字节、SHA-256 `D8C8403CDE5AE098C3B06B40ACC7D2E6AB0413F13D900CE833783D48F885F6EC`，`src/client/prototype.css` 215168 字节、SHA-256 `809BA0338712B5F3835388D4206958AEA327EB66BB7DBB3651BFC268958FB7DE`。
+
+**遗留**：已重新打包 `dsh-workbase-1.7.0-4e092357.tgz` 并安装重启 preview；选项接口依赖服务商提供同源 `/models` 或 `/audio/voices`，浏览器视觉、真实服务与宿主音频未验收。
+
+### 2026-12-21 · 语速恢复数字输入并支持上下步进
+
+**背景**：用户要求自定义云端服务的「语速（0.25–4）」保留可手动填写的数字输入，并支持上下加减，不改成下拉框。
+
+**决策**：语音模型与音色继续使用与朗读服务一致的短 Picker；语速恢复原全宽数字输入框，保留 `min=0.25`、`max=4`、`step=0.25` 与 `valueAsNumber` 草稿更新，浏览器原生上下步进可用。同步原型、英文文案与验证脚本的控件计数。
+
+**证据**：`src/client/SpeechSettings.tsx`、`docs/ui/ui-directions.html`、`docs/verify-personal-speech.mjs`、`test/ui-terminal-speech.test.ts`、`docs/PRD.md`、`docs/UI-DESIGN.md`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、947 项测试 934 通过／13 跳过／0 失败、构建通过；`lib/client.js` 1923663 字节、SHA-256 `C1C773CCAA8D18EE63F341513D809356B9B8150435BBAC171B7A5D484FE07063`，`dist/index.js` 2916781 字节、SHA-256 `5E78801A39D71ECF23DBC670547B346D73C90F5C2D6083D0B351A82BA483939B`，`src/client/prototype.css` 214247 字节、SHA-256 `45F2CAC4EBDDC0762BAEE423FABD6790B3D02E2659DEAD5E50DABA1E558C65AC`。
+
+**遗留**：已重新打包 `dsh-workbase-1.7.0-92427dc1.tgz` 并安装重启 preview；浏览器视觉与真实宿主音频未验收。
+
+### 2026-12-21 · 优化语音朗读自定义服务布局与官方同款试听按钮
+
+**背景**：用户反馈试听按钮应与官方朗读一致；自定义云端服务的服务地址与服务密钥使用全宽输入框且密钥紧随地址；模型、音色、语速使用与朗读服务一致的短下拉框；语音克隆改为开关控制，开启后再显示文件选择。
+
+**决策**：
+1. 试听按钮改为官方 `ReadControl` 同款：28px 透明图标按钮，空闲显示喇叭，加载显示四条脉冲、播放显示五条声波，保留 `aria-label`／`title` 的「试听／停止试听」；作为用户指定的官方一致性例外不再套用同排 40px 控件高度，并遵循减少动态效果。
+2. 自定义服务移除内部文本／数字输入：服务地址与服务密钥连续放在全宽 `field` 输入框；模型、音色、语速改为与朗读服务相同的 setting-row + Picker 短选择器（模型与音色列表保留当前任意自定义值，克隆后的音色 ID 会作为当前选项出现；语速提供 0.25–4 档并保留非档位旧值）。
+3. 语音克隆改为 setting-row 开关，默认关闭；开启后复用 `setting-dependent` 显示语音文件、可选授权录音与克隆按钮，关闭时清空未提交文件与错误；切换服务同时关闭克隆并清空文件选择。
+
+**证据**：`src/client/SpeechSettings.tsx`、`docs/ui/ui-directions.html`、`docs/verify-personal-speech.mjs`、`test/ui-terminal-speech.test.ts`、`docs/PRD.md`、`docs/UI-DESIGN.md`、`src/client/i18n-en.ts`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、947 项测试 934 通过／13 跳过／0 失败、构建通过；连续构建 `lib/client.js` 均为 1923939 字节、SHA-256 `3966DF1B1381F6C20FDBDB764CF9B40D836111832F76FBBEA0852A9D939B6FA5`，`dist/index.js` 为 2916781 字节、SHA-256 `5E78801A39D71ECF23DBC670547B346D73C90F5C2D6083D0B351A82BA483939B`（幂等），`src/client/prototype.css` 为 214247 字节、SHA-256 `45F2CAC4EBDDC0762BAEE423FABD6790B3D02E2659DEAD5E50DABA1E558C65AC`；关键帧已按约定使用 `wb-` 前缀。
+
+**遗留**：未重新打包或安装到 preview；浏览器视觉与真实宿主音频未验收。
+
+### 2026-12-21 · 语音朗读设置支持服务改名、试听与自定义音色克隆
+
+**背景**：用户要求把语音朗读设置中的「播报服务」改称「朗读服务」，下拉选项改为「DeepSeek 云端服务」与「自定义云端服务」；DeepSeek 云端服务在音色前增加试听并复用官方试听；自定义云端服务增加添加语音文件的语音克隆功能并支持试听。
+
+**决策**：
+1. 设置标签、服务选择 Picker 和无障碍名称统一改为「朗读服务」；自定义服务保留原 `provider: 'compatible'` 兼容协议，不破坏已保存配置。连带把朗读地址校验与请求失败文案中的「播报服务」统一为「朗读服务」。
+2. DeepSeek 云端试听走服务端 `Speech.preview`：宿主官方 `textToSpeech` 可用时使用官方示例句「你好，这是语音朗读的试听。」与当前音色合成，PCM 包成 WAV 返回；未登录或不可用时按官方原因拒绝，不回退工作台密钥；官方服务缺席时才走工作台密钥直连。自定义云端试听按当前草稿参数与已保存密钥合成，不要求开启自动播报。
+3. 自定义云端语音克隆按 OpenAI 自定义音色接口：从 `/v1/audio/speech` 推导同源 `/v1/audio/voices`；可选授权录音先上传 `/v1/audio/voice_consents` 取授权 ID，再连同 `audio_sample` 创建音色，返回的 `id`／`voice_id`／`voice` 写入草稿音色字段。只保存返回的音色 ID，不在本地保留音频文件；单文件限制 10MiB、请求超时 120 秒、响应最多 64KiB，错误不回传供应方正文或密钥。
+4. 语音克隆上传走独立 owner Fetch 路由 `api/workbase/speech-clone`，不扩大普通 JSON RPC 上限；试听走新增 `speech-preview` RPC 命令，响应复用既有音频返回结构。客户端 `SpeechSave` 统一管理试听请求、播放与释放，以及克隆请求和文件读取错误；界面复用现有 field、40px 按钮与辅助说明，480px 以下音色与试听纵排。
+
+**证据**：`src/shared/speech.ts`（`SPEECH_PREVIEW_TEXT`、`speechMediaSchema`、`SPEECH_AUDIO_MIME_EXTENSIONS`）、`src/server/speech.ts`（`preview`、`cloneVoice`、`requestAudio`、`draftKey`、`responseId`）、`src/server/speech-fetch.ts`（`speechCloneFetch`）、`src/client/speech-save.ts`（`togglePreview`、`cloneVoice`）、`src/client/SpeechSettings.tsx`、`src/shared/commands.ts`、`src/server/rpc.ts`、`src/client/api.ts`、`src/server/index.ts`、`docs/ui/ui-directions.html`、`docs/verify-personal-speech.mjs`；测试 `test/speech.test.ts`、`test/speech-official.test.ts`、`test/ui-terminal-speech.test.ts`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、947 项测试 934 通过／13 跳过／0 失败、构建通过；连续构建 `lib/client.js` 均为 1919197 字节、SHA-256 `150F7F90D190A872DB2EBE17F79DF34A317443DFD900228693AC6E0F9E32B267`，`dist/index.js` 为 2916781 字节、SHA-256 `5E78801A39D71ECF23DBC670547B346D73C90F5C2D6083D0B351A82BA483939B`（幂等）；`src/client/prototype.css` 生成物 SHA-256 `2319A35113B899938D62043713101E0B004E4581ED707F181456A7C12FC44472`。
+
+**遗留**：未提交、未打包、未安装到 preview 或 desktop；真实宿主中的官方试听、浏览器音频播放与第三方服务商语音克隆未验收；服务商若不提供 OpenAI 风格的 `/v1/audio/voices` 或 `/v1/audio/voice_consents`，需要在后续按实际接口单独适配。
+
+### 2026-12-19 · 新增未关联目录残留诊断与清理（不删除本地目录）
+
+**背景**：用户要求按 `dsh-archive-manager` 的诊断方案，在工作台项目诊断中增加「未关联目录残留」分类与对应清理能力，同时保留既有队列、活动检查、逐项验证、批量限制、确认与失败重试约束；不依赖第三方插件，也不允许删除本地目录。
+
+**决策**：
+1. 新增共享契约 `diagnosticKind` 的 `residue`、按 cwd 分组的 `ResidueGroupSummary`（目录存在性、未归档／已归档／隐藏计数、占用大小、活动数与见证）及 `residueCandidate { cwd, witness }`；`repair-diagnostics` 支持 `residue` 与目录组候选，结果用内部 `removedSessionIds` 驱动工作台会话标记清理后从 RPC 返回中剥离。
+2. 服务端扫描集中在 `src/server/workspace-residue.ts`，只读官方工作区登记表／状态、会话头、官方投影缓存与活动水位：排除已登记会话、已登记祖先的依赖会话与 IM，按规范化 cwd（存在目录取 realpath）分组，隐藏包含子代理、旁路及缓存 `sessionListMetadata.blank` 占位，目录不存在的组优先排序；每次诊断给出会话集合／归档／隐藏／活动摘要见证，检测结果变化则清理跳过。
+3. 清理复用 `session-maintenance.ts` 的共享队列与 `deleteCore`：先拒绝任何含活动会话的组，逐会话传入检测时的生命周期身份并允许驱逐已加载空闲会话，仅删除通过既有归属校验的 JSONL 会话目录、溢出缓存、投影缓存行（运行时探测 `delete`／`requireTable().delete`，缺失时保留日志删除）与工作区记账，清理空项目桶；永不调用针对本地目录的删除。原目录仍在时允许用户显式确认清理。
+4. 客户端 `DiagnosticsPanel` 新增第五类导航与分类空态、目录详情行（存在性、计数、KB 占用、活动提示）、工具栏与单条清理、确认弹窗（明确不删本地目录）、活动组禁用及失败重试；同步英文词典、PRD、UI 规范、宿主兼容表与当前状态。
+
+**证据**：`src/shared/diagnostics.ts:11`、`src/shared/commands.ts:96-97`、`src/server/workspace-residue.ts:83`、`src/server/session-maintenance.ts:81,255`、`src/server/diagnostics.ts:275,340`、`src/server/service.ts:1052,1070`、`src/client/DiagnosticsPanel.tsx:12,17,202,269`；新增 `test/workspace-residue.test.ts:124,159,201` 与 `test/diagnostic-panel.test.ts:301,330`。`npm run check` 通过：秘密扫描 0 命中、`tsc --noEmit` 通过、938 项测试 925 通过／13 跳过／0 失败、构建通过；连续构建 `lib/client.js` 均为 1904132 字节（1903877 字符）、SHA-256 `F64649BC9D8D633BD4C0D0A26B41CAA5BCF475E61BFEDC0ABD90B8CACC91CA2C`，`dist/index.js` 为 2903724 字节、SHA-256 `41E106D6D8F92E06A431E4CF141BB5177040D6A7011CB1BE9660B1C44AE210D6`（幂等）。
+
+**遗留**：未提交、未打包、未安装到 preview 或 desktop，真实宿主与浏览器视觉未验收；此前英文模型下拉框修复与列表缓存诊断改动仍在同一工作树。清理依赖测试替身与真实临时目录覆盖日志／缓存／记账删除，但在真正宿主的投影缓存服务方法形态需安装后按 `capabilities().residue` 与删除结果再核对。
+
+### 2026-12-19 · 恢复列表缓存缺失诊断与官方写入链重建
+
+**背景**：用户对照 `dsh-archive-manager` 截图询问为何它能诊断出 9 个会话缺少可用列表缓存，而工作台项目诊断没有上报。
+
+**决策**：
+1. 根因是工作台在 1.1.0 因旧宿主无重建接口而把缓存检查降为纯接口健康检查，1.5.0 适配 rc.2 时又移除了 `rebuildWithinQueue` 并把 `capabilities().cache` 固定为 false；`diagnostic.ts` 只调用 `getProjectionsFromCache(header, ['sessionListMetadata'])` 且忽略缺失返回，因此永远不产生 cache issue。
+2. 第三方的 `dsh-archive-manager` 用官方 `sessionProjectionCache` 服务：`getProjectionsFromCache(header, ['title'])` 判定 `values.title` 是否存在，仅普通冷会话（含 rewind，排除子代理、IM、已加载及活动中会话）参与；重建以 `sessionData.open(id,{mode:'read'})` 构造只读合成会话交给官方 `sessionProjectionCache.write`，再按 `checkpointRowsForHeader` 轮询确认；工作台不依赖该第三方插件，按同一官方服务口径自行实现。
+3. 恢复服务端 cache issue 检测（含 sizeBytes/path/identity）与客户端既有「重建列表缓存」修复链路；恢复 `capabilities().cache` 的服务能力探测（要求官方 `sessionProjectionCache.write`/`checkpointRowsForHeader`、`sessionData.open`、`sessionProjections.getProjectionsFromCache` 等）；诊断空态文案改为「未发现普通冷会话列表缓存异常」，同步 PRD、UI 规范、宿主兼容表、英文词典与当前状态。
+
+**证据**：`src/server/diagnostics.ts:65-100,177-199,307-313`、`src/server/session-maintenance.ts:76-88,244-323`、`src/server/host-contract.ts:104-131`、`src/client/DiagnosticsPanel.tsx:82`、`test/diagnostics.test.ts:236-257`、`test/session-maintenance.test.ts:77-123`。`npm run check` 通过（933 项测试中 920 通过／13 跳过／0 失败）；连续构建 `lib/client.js` 均 1896801 字节、SHA-256 `8DAE0AD0CC40F2D30473E3853AC30CF29F5E4A4023F0A84194D2114571CF7422`（幂等）；`npm run pack` 生成 `dsh-workbase-1.7.0-9fd7a889.tgz`。
+
+**遗留**：未提交或发布；本轮未停止正在运行的 preview 宿主安装新包，真实 desktop profile 的 9 个缓存缺失会话需安装新包并重启后复验。
+
+### 2026-12-18 · 修复英文模式快捷输入模型下拉框回落中文
+
+**背景**：用户截图显示工作台英文模式下，复用官方 `conversation.input.model` 的模型下拉根菜单仍显示「模型／推理等级／智能体团队协作／关闭」。
+
+**决策**：保持工作台语言偏好不改写宿主全局语言；在 `NativeComposer` 增加官方插槽属性本地化层，工作台英文模式时用 `official-i18n.ts` 中的模型与 `agent-team` 官方英文译文覆盖注入的 `t`，并覆盖 `resolveText` 优先取译文的 `en`；未知键或非英文模式继续使用宿主 `t`。根组件 `ComposerModelSlot` 和镜像子槽 `ComposerOfficialEntry` 订阅工作台语言变化，确保切换语言后即时重渲染。同步 PRD、UI 规范与当前状态表。
+
+**证据**：`src/client/official-i18n.ts`、`src/client/NativeComposer.tsx:207-251`、`src/client/entry.tsx:713-717`、`test/native-composer.test.ts:326-345`。完整 `npm run check` 通过（931 项测试中 918 通过／13 跳过／0 失败）；连续构建 `lib/client.js` 均 1897011 字节、SHA-256 `A0BA7F236C6EBD5CB8FBB8EFF7F2E7DAF7BB4BABD5693DEA95998BDA1C37D984`（幂等）；`npm run pack` 生成 `dsh-workbase-1.7.0-77ff8a36.tgz`（1090228 字节，SHA-256 `77FF8A363DF2370FC1227D47DB047FA8129C338982CE12480B2F0333B3FBBFE6`）并安装到 `preview`。
+
+**遗留**：未提交或发布；preview 当前运行修复后的包，英文模式下实际视觉待人工复看。
 
 ### 2026-12-18 · 连接器卡片移除版本号并只显示异常与账号连接状态
 

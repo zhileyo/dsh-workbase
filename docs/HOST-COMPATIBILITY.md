@@ -70,7 +70,7 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 
 ## 当前能力对照
 
-语音输出（2026-12-17）：宿主提供官方`textToSpeech`流式合成与官方语音朗读插件（`@deepseek-ai/dsh-read-aloud-bundle`）。工作台服务端合成改走官方`textToSpeech`（`speech-official.ts`），音色只读跟随官方当前音色，官方服务就绪时不再要求工作台密钥；回复逐条重播移交官方朗读插件（`SpeechReply.tsx`已删除，不再向官方回复操作插槽注册按钮，顶部保留自动播报入口）。语音开关经官方`pluginManager.setBundleEnabled`同步启停朗读插件，首次快照只记基线不触发启停。既有OpenAI兼容服务配置保留原协议；配置与密钥仍走官方credentials事务，会话触发仍走官方事件源。官方请求失败不切第三方。
+语音输出（2026-12-17，2026-12-21补充试听）：宿主提供官方`textToSpeech`流式合成与官方语音朗读插件（`@deepseek-ai/dsh-read-aloud-bundle`）。工作台服务端合成改走官方`textToSpeech`（`speech-official.ts`），音色只读跟随官方当前音色，官方服务就绪时不再要求工作台密钥；回复逐条重播移交官方朗读插件（`SpeechReply.tsx`已删除，不再向官方回复操作插槽注册按钮，顶部保留自动播报入口）。语音开关经官方`pluginManager.setBundleEnabled`同步启停朗读插件，首次快照只记基线不触发启停。设置中的 DeepSeek 云端试听复用官方`textToSpeech`服务合成官方示例句并转 WAV 返回；自定义云端语音克隆按同源`/audio/voices`与可选`/audio/voice_consents`直接对接用户配置的服务商，不涉及宿主新能力。既有OpenAI兼容服务配置保留原协议；配置与密钥仍走官方credentials事务，会话触发仍走官方事件源。官方请求失败不切第三方。
 
 | 能力 | 官方接点／当前实现 | 更新时核对 |
 | --- | --- | --- |
@@ -83,9 +83,9 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 | 连接器 | 官方`mcpManager`／`connectors`／`credentials`；面板沿用官方字段与`scanImports/importServers`，新增官方连接器详情视图，官方bundle安装支持`pendingBuilds`确认；市场来源与目录缓存保留，不读写`workbase/mcp.json`与自有凭据 | 官方字段契约、导入返回、bundle安装确认流程、详情视图数据源及官方状态映射（含`waiting-authorization`） |
 | 工作目录切换 | `workingDirectory.get/set` | 原始目录回退、`working-directory/access` 与刷盘 |
 | 工作树创建 | 官方 `forgePanel.requestWorktree(sessionId, from)`；启用时显示、禁用时隐藏，不自建降级 | 套件异步挂载与卸载、请求登记、首消息阻塞、失败重试和归档清理 |
-| 会话永久删除、空会话／孤儿清理 | 当前没有已确认的公开等价 API；`session-maintenance.ts` 适配官方 JSONL、工作区队列与日志归属 | 新增公开维护 API、活动及 revision 复查、级联与文件归属；0.3.0-rc.2 起 `sessionProjectionCache` 不再公开 `cachedSnapshot/put/requireTable/restore`，缓存行只由宿主 live 会话写路径维护，工作台不再删除或重建缓存行，`capabilities().cache` 恒为 false |
+| 会话永久删除、空会话／孤儿／未关联目录残留清理、缓存重建 | 当前没有已确认的公开等价 API；`session-maintenance.ts` 适配官方 JSONL、工作区队列与日志归属；残留目录扫描只读工作区登记表／状态、会话头、官方投影缓存与活动水位，按 cwd 分组保留归档／隐藏／活动计数与见证；清理只删 DSH 日志、缓存行与工作区记账，永不删除本地目录；缓存重建使用官方 `sessionProjectionCache.write` 写入链与 `checkpointRowsForHeader` 回读确认 | 新增公开维护 API、活动及 revision 复查、级联与文件归属、官方缓存写入返回及持久化确认；0.3.0-rc.2 起旧 `put/restore/requireTable` 不再使用，但投影缓存行删除仍按运行时能力探测 |
 | 空会话状态复核（缓存缺失时） | 官方 `sessionData.open(id, {mode:'read'})` 只读打开日志 + `sessionProjections.getProjections(data, ['sessionListMetadata'])` 折叠；不写缓存行 | 只读打开与折叠的 state 语义、注册投影 `sessionListMetadata` 的 `blank/lastPromptAt`、能力缺失时跳过而不是判空 |
-| 列表缓存健康检查 | 官方 `sessionProjections.getProjectionsFromCache(header, ['sessionListMetadata'])`（只读，缺失不算异常） | lifecycle identity 匹配、缓存缺失时的保守非空语义、投影版本过滤 |
+| 列表缓存检查与重建 | 官方 `sessionProjections.getProjectionsFromCache(header, ['title'])`／`sessionProjectionCache.checkpointRowsForHeader` 判定；缺失时经官方 `sessionProjectionCache.write` 冷重建 | lifecycle identity 匹配、普通冷会话资格与活动水位、title 键存在性、官方缓存写入返回与持久化确认、投影版本过滤 |
 | 终端显示与默认Shell | 公开侧栏显示插槽、官方`TerminalView.mount/connect`和`webTerminals.selectShell`；跟随／停用渲染原官方组件，已结束终端重新挂载时补取完整快照；Shell保存后只读核对官方浏览器偏好键`dsh.terminal.shell` | `attach`首帧完整screen与已结束终端保留、挂载／卸载、不可用反馈、官方偏好键及读写失败语义；官方`selectShell`返回void、`launchShells`可兜底首项，二者都不能单独证明持久化成功 |
 | 备份与事务恢复 | 工作台自实现归档；替换业务状态仍经官方存储 | 新增官方快照／事务接口是否满足校验、加密回滚和并发保护 |
 | 技能安装、编辑与恢复 | 官方FileSystem仍无目录提交API。受限同宿主映射通过已加载的官方`sandbox.confine(argv, policy)`约束目录变更；每次限定父目录，缺失目录逐级临时授权现有父目录，完整约束才执行，数据经stdin传递。既有事务保留摘要、独占日志、反向回滚及初始化恢复，状态通过官方`fs.writeText`提交；写后抛错读回完整新旧状态确认，未知结果保留文件和日志 | `processPathFromHostPath`必须映射同宿主路径；`confine`的argv及full enforcement、workspaceRoot必须存在、Node／Electron子进程、目录移动和二进制保留、状态写后检查抛错和读取失败。拒绝、只读、partial、不可映射和回滚失败无无约束降级；不把单文件moveFile当成目录事务 |
@@ -107,7 +107,7 @@ Forge 面板的 `requestWorktree` 登记请求，在首条消息进入队列后�
 - `rc.3` 新增实验性 DeepSeek 会话导入、`sidebar.session.action` 与 `workspace.picker` Factory，原工作台侧栏与目录流程接点保留。新增 Factory 可作为后续复用候选，不能直接替代工作台自己的项目归属与草稿交接逻辑。
 - 2026-11-13 的 rc.3 检查没有发现新增阻断性接线问题，但检查仍退出 1：最新工作台构建的 `dist/index.js`／`lib/client.js` 尚未安装。旧基线缺少声明指纹，21 个声明待复核不等于新版破坏；插件管理器与此前实际副本哈希一致，终端、语音、侧栏等本次人工补核。详细证据见 `docs/ui/verification/host/assessment.md`（被忽略的本机证据），未覆盖真实运行验收。
 - `rc.2` 删除了 Agent 的 `isOwnedBy` 与 `roots`，工作台没有调用它们。
-- 会话支持批量追加，JSONL 格式仍为 V4；工作台不包装 `Session.append`。官方列表缓存是可丢失的派生数据，缺失走冷读；空会话复核直接使用 `coldSnapshot`，不再维护单独的重建入口。
+- 会话支持批量追加，JSONL 格式仍为 V4；工作台不包装 `Session.append`。官方列表缓存缺失时按普通冷会话资格报告异常，并复用官方 `sessionProjectionCache.write` 写入链重建确认；空会话复核使用官方只读会话数据折叠，不写日志。
 - 官方工作树创建会发布 `plugin:worktree/created`，符合条件的目录可在归档后自动清理，分支与提交保留。旧工作台自建目录没有该记录，不自动交给官方清理；不能伪造该记录来接管旧目录。
 - 官方工作树创建失败可能保留分支或目录，不能再无条件启动独立 Git 创建。成功后刷盘失败也不能当作“没有创建”。
 - 模型菜单改用 CSS 锚点。现有 `NativeComposer.tsx` 的 JavaScript `top/max-height` 覆盖需要适配，不能仅凭方法名存在判为完全兼容。检查报告应持续注明这项边界，直到源码适配并完成对应验证。
