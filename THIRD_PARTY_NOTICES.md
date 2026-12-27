@@ -89,7 +89,7 @@ THE SOFTWARE.
 
 ---
 
-## @noble/curves@2.5.0
+## @noble/curves@2.5.1
 
 声明许可：MIT
 来源：node_modules/@noble/curves
@@ -151,7 +151,7 @@ THE SOFTWARE.
 
 ---
 
-## @noble/hashes@2.5.0
+## @noble/hashes@2.5.1
 
 声明许可：MIT
 来源：node_modules/@noble/hashes
