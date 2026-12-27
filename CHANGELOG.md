@@ -1,3 +1,25 @@
+# [1.8.0](https://github.com/zhileyo/dsh-workbase/compare/v1.7.1...v1.8.0) (2026-12-27)
+
+
+### 新功能
+
+* 1.8.0 增加文件树增强、诊断一键清理与快捷输入优化 ([d77a683](https://github.com/zhileyo/dsh-workbase/commit/d77a6837c5e9fe25430f81da0248ab03aeef7e50))
+
+
+### 代码重构
+
+* 1.8.0 适配宿主 0.4.0-rc.1 工作区、会话与搜索接口 ([703797b](https://github.com/zhileyo/dsh-workbase/commit/703797b9b6e1373be72c772807c776c4554620cb))
+
+
+### 编译与依赖
+
+* 1.8.0 对齐宿主 0.4.0-rc.1 依赖并新增 host-sync 脚本 ([1a66f4e](https://github.com/zhileyo/dsh-workbase/commit/1a66f4e704aab70ed1650216bc8afaed77338288))
+
+
+### 文档
+
+* 1.8.0 同步宿主兼容、需求、UI 规范与开发日志 ([cd786d1](https://github.com/zhileyo/dsh-workbase/commit/cd786d1677cb214a0ae1fc38df3c63b9aec3d122))
+
 ## [1.7.1](https://github.com/zhileyo/dsh-workbase/compare/v1.7.0...v1.7.1) (2026-12-21)
 
 

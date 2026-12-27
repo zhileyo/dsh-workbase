@@ -6,7 +6,7 @@
 
 ### 版本、构建与安装
 
-当前源码与本地包为 `1.7.1`；宿主兼容声明为 `0.4.0-rc.1`（Cordis `~4.3.0`），devDeps 已对齐 rc.1。当前工作区基于 HEAD `00d08e2`，包含未提交的 0.4.0-rc.1 适配、诊断/删除/搜索改造、文件树增强与界面修复；最近一次 `npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、989 项测试 976 通过／13 跳过／0 失败、构建通过），最新构建 `lib/client.js` 1963788 字符。最新包 `dsh-workbase-1.7.1-0147c4e6.tgz` 已安装到 preview 并重启（端口 3210），安装后 `dist/index.js`、`lib/client.js` 摘要与工作区构建一致。
+当前源码与本地包为 `1.8.0`；宿主兼容声明为 `0.4.0-rc.1`（Cordis `~4.3.0`），devDeps 已对齐 rc.1。当前工作区基于 HEAD `00d08e2`，包含未提交的 0.4.0-rc.1 适配、诊断/删除/搜索改造、文件树增强与界面修复；最近一次 `npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、989 项测试 976 通过／13 跳过／0 失败、构建通过），最新构建 `lib/client.js` 1963788 字符。最新包 `dsh-workbase-1.7.1-0147c4e6.tgz` 已安装到 preview 并重启（端口 3210），安装后 `dist/index.js`、`lib/client.js` 摘要与工作区构建一致。
 
 | 项目 | 最近一次已记录状态 |
 | --- | --- |
@@ -82,7 +82,7 @@ node docs/ui/design-color-check.cjs
 
 ### 安装与发布
 
-当前版本 `1.7.1`；registry包完整性校验入口为 `dsh-workbase-1.7.1.tgz`（完整性校验用 `npm view dsh-workbase@1.7.1 dist.integrity`）。registry integrity 仅校验 registry 包；本地包使用实际产出路径及 SHA-256，同版本号不证明内容一致。本地 pack 前必须 build，`npm run pack` 会构建并输出带哈希后缀的 tarball；发布前按当前文件重新检查，不沿用旧扫描结论。
+当前版本 `1.8.0`；registry包完整性校验入口为 `dsh-workbase-1.8.0.tgz`（完整性校验用 `npm view dsh-workbase@1.8.0 dist.integrity`）。registry integrity 仅校验 registry 包；本地包使用实际产出路径及 SHA-256，同版本号不证明内容一致。本地 pack 前必须 build，`npm run pack` 会构建并输出带哈希后缀的 tarball；发布前按当前文件重新检查，不沿用旧扫描结论。
 
 版本由 semantic-release 按提交 type 推断，GitHub Actions 发布、CNB 定时镜像及凭据配置统一见 [AGENTS 发版规则](../../AGENTS.md#发版)。维护本节时保留 `当前源码与本地包为`、`当前版本`、版本化 tgz 名、完整性校验提示及唯一的 `## 日志` 分界，供 `release-sync-docs.mjs` 匹配；过程日志保持原文，不把旧安装记录重新解释为当前状态。
 ## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
