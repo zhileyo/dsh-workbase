@@ -62,6 +62,8 @@
 .wb-plugin-update-output-toggle{margin:8px 0 0;border:0;background:none;padding:0;font:inherit;font-size:12px;color:var(--dsw-alias-label-secondary);cursor:pointer}
 .wb-plugin-update-output-toggle:focus-visible{outline:2px solid var(--dsw-focus-ring-color);outline-offset:2px}
 .wb-plugin-update-output{border-radius:var(--dsw-radius-md);background:var(--dsw-alias-bg-module-platform);max-height:200px;font-family:var(--ds-font-family-code);color:var(--dsw-alias-label-secondary);white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;padding:10px 12px;font-size:12px;line-height:16px;overflow:auto}
+/* 官方侧栏文件树拖到会话输入框时的投放提示；树行拖拽标记由 sidebar-files 脚本维护。 */
+[data-composer-card][data-workbase-file-drop="active"]{outline:2px solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4d6bfe));outline-offset:2px}
 /* 官方菜单锚定原输入卡；按钮位置和尺寸沿用工作台工具行。 */
 .wb .composer-body{position:relative}
 .wb .wb-command-popup{position:fixed;inset:auto;margin:0;padding:0;border:0;background:transparent;color:var(--text);overflow:visible}
@@ -266,11 +268,13 @@ header:has(>[data-conversation-header-leading] .wb-return) [data-conversation-he
 [data-workbase-terminal-settings]{container:workbase-terminal/inline-size;min-width:0}
 [data-workbase-terminal-settings] h4{margin:0 0 12px;font-size:16px;line-height:24px;font-weight:600;color:var(--dsw-alias-label-primary)}
 [data-workbase-terminal-settings] .wb-terminal-description{margin:0 0 12px;font-size:12px;line-height:1.5;color:var(--dsw-alias-label-tertiary)}
-/* 官方 minWidthFromAnchor 写入实时锚点宽度；width:0 防止长选项额外撑宽。 */
-.wb-terminal-shell-menu,.wb-terminal-font-menu,.wb-terminal-palette-menu{width:0;max-width:calc(100vw - 24px);max-height:min(320px,var(--dsh-anchored-max-height,320px));overflow:hidden}
-.wb-terminal-font-menu{height:320px}
-.wb-terminal-shell-menu,.wb-terminal-palette-menu{height:auto;min-height:0}
-.wb-terminal-shell-menu>[role=presentation],.wb-terminal-font-menu>[role=presentation],.wb-terminal-palette-menu>[role=presentation]{flex:1;min-height:0;overflow:auto}
+/* 官方 minWidthFromAnchor 写入实时锚点宽度；width:0 防止长选项额外撑宽。
+   官方 Menu 的 portal／scrollable 规则（height:fit-content、整屏 max-height）会覆盖单类声明，
+   这里固定高度与可用空间上限必须带 !important，否则字体菜单会被内容撑到整屏高。 */
+.wb-terminal-shell-menu,.wb-terminal-font-menu,.wb-terminal-palette-menu{width:0!important;max-width:calc(100vw - 24px)!important;max-height:min(320px,var(--dsh-anchored-max-height,320px),calc(100dvh - 24px))!important;overflow:hidden}
+.wb-terminal-font-menu{height:min(320px,calc(100dvh - 24px))!important}
+.wb-terminal-shell-menu,.wb-terminal-palette-menu{height:auto!important;min-height:0}
+.wb-terminal-shell-menu>[role=presentation],.wb-terminal-font-menu>[role=presentation],.wb-terminal-palette-menu>[role=presentation]{flex:1;min-height:0;overflow:auto!important}
 .wb-terminal-font-menu>[role=presentation]{scrollbar-gutter:stable}
 .wb-terminal-font-status p{margin:0;padding:8px 12px;font-size:12px;line-height:18px;color:var(--dsw-alias-label-tertiary)}
 .wb-terminal-picker{display:block;width:100%;min-width:0}
@@ -348,6 +352,15 @@ header:has(>[data-conversation-header-leading] .wb-return) [data-conversation-he
   /* 控件宽度按设置行对齐：下拉与文本输入共用 240px，不再随文案长短伸缩。 */
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child :is(select,input[type="text"],input[type="password"],input[type="number"],input[type="url"],input[type="email"],input[type="search"]){box-sizing:border-box;width:240px;min-width:240px;max-width:100%}
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child button[aria-haspopup="menu"]{box-sizing:border-box;width:240px;min-width:240px;max-width:100%;justify-content:space-between;gap:8px}
+  /* 辅助模型行是宿主三列网格，控件宽度跟随列，不能套用上面的固定 240px。
+     共享默认行没有 data-auxiliary-slot，按「标签 + 两个菜单按钮 span」的行结构兜底。 */
+  html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child [data-auxiliary-slot] :is(select,input[type="text"],input[type="number"],button[aria-haspopup="menu"]),
+  html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child div:has(> span + span > button[aria-haspopup="menu"]) :is(select,input[type="text"],input[type="number"],button[aria-haspopup="menu"]){box-sizing:border-box;width:100%!important;min-width:0!important;max-width:none!important}
+  /* 宿主辅助模型行按 1:1.55 分列，抽屉铺开后模型下拉被拉得比其它设置控件宽很多；宽容器下把模型列收窄到 320px，窄容器继续用宿主自己的换行布局。 */
+  @container (min-width:500px){
+    html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child [data-auxiliary-slot],
+    html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child div:has(> span + span > button[aria-haspopup="menu"]){grid-template-columns:minmax(0,1fr) minmax(0,min(320px,40%)) minmax(0,8.5rem)}
+  }
   /* 模型卡片展开的是表单，输入框吃满卡片宽度，不受上面的控件宽度限制。 */
   html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])>[data-shortcut-modal="settings"]>:last-child ul:has([data-slot="settings.models.provider-card"]) input[type]{box-sizing:border-box;width:100%;min-width:0;max-width:none}
   /* 宿主菜单用锚点定位、宽度按内容算，比 240px 的触发按钮窄；这里让菜单至少与触发按钮同宽，菜单本身更宽时保持原样。 */
@@ -403,7 +416,9 @@ button.wb-header-icon-btn[aria-expanded="true"]{background:var(--dsw-alias-inter
    窄列改为覆盖抽屉。关闭入口只在顶栏清单按钮，面板内不设收起按钮。 */
 .wb-session-todos-mount{display:contents}
 .wb-session-todos{position:absolute;top:0;right:0;bottom:0;z-index:0;box-sizing:border-box;width:320px;display:flex;flex-direction:column;min-height:0;container:wb-session-todos / inline-size;background:var(--dsw-alias-bg-base,#fff);color:var(--dsw-alias-label-primary,#1f2329);border-left:1px solid var(--dsw-alias-border-l3,#e1e4e8);font-family:inherit;font-size:14px;line-height:20px;animation:wb-session-todos-in .18s cubic-bezier(.22,1,.36,1) both}
+.wb-session-todos[data-closing="true"]{animation:wb-session-todos-out .18s cubic-bezier(.4,0,1,1) both;pointer-events:none}
 @keyframes wb-session-todos-in{from{opacity:0;transform:translateX(8px)}to{opacity:1;transform:none}}
+@keyframes wb-session-todos-out{from{opacity:1;transform:none}to{opacity:0;transform:translateX(8px)}}
 .wb-session-todos *{box-sizing:border-box}
 .wb-session-todos button{font-family:inherit}
 .wb-session-todos button:focus-visible{outline:var(--dsw-focus-ring-width,2px) solid var(--dsw-focus-ring-color,var(--dsw-alias-state-business-primary,#4d6bfe));outline-offset:2px}
@@ -478,4 +493,4 @@ button.wb-header-icon-btn[aria-expanded="true"]{background:var(--dsw-alias-inter
 .wb-session-todo-link{display:inline-flex;align-items:center;gap:4px;padding:0;border:0;background:transparent;color:var(--dsw-alias-state-business-primary,#4d6bfe);font:inherit;font-size:12px;line-height:18px;cursor:pointer}
 .wb-session-todo-link:hover{text-decoration:underline}
 @container wb-session-todos (max-width:300px){.wb-session-todo-attachment-unit{display:none}}
-@media(prefers-reduced-motion:reduce){.wb-session-todos{animation:none}.wb-session-todo-groups,.wb-session-todo-group-chevron svg{transition:none}}
+@media(prefers-reduced-motion:reduce){.wb-session-todos,.wb-session-todos[data-closing="true"]{animation:none}.wb-session-todo-groups,.wb-session-todo-group-chevron svg{transition:none}}

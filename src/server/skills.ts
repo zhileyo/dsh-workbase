@@ -105,6 +105,8 @@ export class SkillsManager {
   private discoveryEpoch = 0;
   private discoveryFs?: FileSystem;
   private scanSignature?: string;
+  private summaryScannedAt = 0;
+  private summaryStale = true;
   private integrity = new Map<string, { digest: string; stamps: Map<string, string> }>();
   private checkingIntegrity = new Map<string, Promise<boolean>>();
   constructor(private readonly options: SkillsManagerOptions) {
@@ -290,7 +292,12 @@ export class SkillsManager {
     if (method === 'recover') return this.recoverCommit(signal);
     return this.serial(async () => {
       switch (method) {
-        case 'summary': await this.scan(); return this.summaryNow();
+        case 'summary': {
+          const options = z.object({ cached: z.boolean().optional() }).strict().parse(input ?? {});
+          // 统计卡高频轮询走缓存：未失效且仍在 TTL 内直接返回上次扫描结果；显式 summary 仍立即重扫。
+          if (!options.cached || this.summaryStale || Date.now() - this.summaryScannedAt >= 30_000) await this.scan();
+          return this.summaryNow();
+        }
         case 'reveal-staging': {
           const path = join(this.directory, 'disabled');
           await this.permission([path], 'write'); await safePath(path); await mkdir(path, { recursive: true, mode: 0o700 });
@@ -686,6 +693,7 @@ export class SkillsManager {
     this.discovery.clear(); this.discovering.clear();
     this.integrity.clear(); this.checkingIntegrity.clear();
     this.checkedAt = null;
+    this.summaryStale = true;
   }
   private async fileStamp(path: string) {
     try {
@@ -862,6 +870,8 @@ export class SkillsManager {
     if (signature !== this.scanSignature) { this.host.refresh(); this.scanSignature = signature; }
     await this.checkEffects();
     await this.watchSources();
+    this.summaryScannedAt = Date.now();
+    this.summaryStale = false;
   }
   private async checkEffects() {
     const read = this.effectReader(), epoch = this.discoveryEpoch;

@@ -10,6 +10,20 @@ export function Search({ snapshot, api, memory, mutate, notify }: {
   mutate(command: Command): Promise<boolean>; notify(message: string): void;
 }) {
   const [text, setText] = useState(memory.search);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const latestSearch = useRef(memory.search);
+  const rememberSearch = (value: string) => {
+    latestSearch.current = value;
+    if (searchTimer.current !== undefined) return;
+    searchTimer.current = setTimeout(() => {
+      searchTimer.current = undefined;
+      memory.search = latestSearch.current;
+    }, 200);
+  };
+  useEffect(() => () => {
+    if (searchTimer.current !== undefined) { clearTimeout(searchTimer.current); searchTimer.current = undefined; }
+    if (latestSearch.current !== memory.search) memory.search = latestSearch.current;
+  }, [memory]);
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<'all' | 'project' | 'session' | 'todo'>('all');
   const [remote, setRemote] = useState<SessionSearch>({ items: [], hasMore: false });
@@ -105,7 +119,7 @@ export function Search({ snapshot, api, memory, mutate, notify }: {
   }}>
     <div className="search"><Icon name="search"/><input ref={input} role="combobox" aria-autocomplete="list" aria-label="搜索项目、会话和待办" placeholder={bodyEnabled ? '搜索项目、会话全文、待办…' : '搜索项目、会话标题、待办…'} value={text} maxLength={500}
       aria-expanded={open} aria-controls="wb-global-listbox" aria-activedescendant={open && hits[selected] ? `wb-search-hit-${selected}` : undefined} onFocus={() => setOpen(true)} onClick={() => setOpen(true)}
-      onChange={e => { setText(e.target.value); memory.search = e.target.value; setOpen(true); }}/><kbd>⌘ K</kbd></div>
+      onChange={e => { setText(e.target.value); rememberSearch(e.target.value); setOpen(true); }}/><kbd>⌘ K</kbd></div>
     {open && <section className="wb-search-popover search-panel" id="wb-global-results" aria-label="搜索结果">
       <Tabs value={kind} options={[{ value: 'all', label: '全部' }, { value: 'project', label: '项目' }, { value: 'session', label: '会话' }, { value: 'todo', label: '待办' }]} onChange={value => { setKind(value); setIndex(0); }}/>
       <div className="wb-search-scroll search-results" id="wb-global-listbox" role="listbox" aria-label="全局搜索结果">

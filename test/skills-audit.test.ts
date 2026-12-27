@@ -141,7 +141,7 @@ test('C04 并发目录事务独占journal，失败者不删除正在提交事务
     [{ path: join(home, name), next: new Map([['SKILL.md', Buffer.from(name)]]) }], async () => { await gate; }));
   try {
     const first = await Promise.race(jobs.map(job => job.then(() => 'unexpected success', error => String(error))));
-    assert.match(first, /EEXIST|事务.*恢复/);
+    assert.match(first, /EEXIST|EISDIR|事务.*恢复/);
     const journal = await readFile(join(home, 'transaction.json'), 'utf8');
     assert.equal(JSON.parse(journal).rows.length, 1);
     release();

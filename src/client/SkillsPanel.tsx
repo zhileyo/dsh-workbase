@@ -29,9 +29,10 @@ const skillError = (row: SkillRecord): row is SkillRecord & { issue: string } =>
 const marketInstallations = new WeakMap<object, Map<string, string>>();
 
 /** 管理与详情共用ModalFlow，独立打开和嵌入概览使用同一内容。 */
-export function SkillsPanel({ api, projects, onClose, memory, navigation, notify, embedded, onModalState, onSettings }: {
+export function SkillsPanel({ api, projects, onClose, memory, navigation, notify, embedded, onModalState, onSettings, defaultSourceId }: {
   api: ClientPort; projects: Project[]; onClose(): void; memory?: UiMemory; navigation?: ReactNode; notify?: Notify; embedded?: boolean; onModalState?(state: ModalState): void;
-  onSettings?(): void;
+  onSettings?(): void; /** 已从上层快照传入的默认安装位置；缺省时打开表单再补读一次快照。 */
+  defaultSourceId?: string;
 }) {
   const installations = apiScopedMap(marketInstallations, api);
   const remembered = memory?.extensions.skills;
@@ -69,6 +70,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
   const requestRevision = useRef(0);
   const marketDetailRequest = useRef<AbortController | undefined>(undefined);
   const mounted = useRef(true);
+  const backgroundScan = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const lock = useRef(false);
   const renameComposing = useRef(false);
   const pageMemory = useRef(new Map<Tab, { group: string; search: string; scroll: number }>());
@@ -105,13 +107,24 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
     void extensionCall<SkillsSnapshot>(api, 'skills', 'snapshot', undefined, controller.signal).then(value => {
       if (!mounted.current) return;
       setSnapshot(value);
-      return extensionCall<SkillsSnapshot>(api, 'skills', 'scan', undefined, controller.signal).then(next => {
-        if (mounted.current) setSnapshot(next);
-      });
+      const checkedAt = value.summary?.checkedAt;
+      if (typeof checkedAt === 'number' && Date.now() - checkedAt < 30_000) return;
+      // 已缓存的快照先上屏，发现目录可能过期时再后台补一次扫描，不阻塞打开面板。
+      backgroundScan.current = setTimeout(() => {
+        backgroundScan.current = undefined;
+        if (!mounted.current || controller.signal.aborted) return;
+        void extensionCall<SkillsSnapshot>(api, 'skills', 'scan', undefined, controller.signal).then(next => {
+          if (mounted.current && !controller.signal.aborted) setSnapshot(next);
+        }).catch(() => {});
+      }, 0);
     }).catch(err => { if (mounted.current && !controller.signal.aborted) setError(errorText(err)); });
-    return () => { mounted.current = false; requestRevision.current++; controller.abort(); marketDetailRequest.current?.abort(); };
+    return () => {
+      mounted.current = false; requestRevision.current++; controller.abort(); marketDetailRequest.current?.abort();
+      if (backgroundScan.current !== undefined) { clearTimeout(backgroundScan.current); backgroundScan.current = undefined; }
+    };
   }, [api]);
   useEffect(() => {
+    if (defaultSourceId !== undefined) return;
     if (detail?.kind !== 'add' && detail?.kind !== 'market') return;
     const controller = new AbortController();
     void api.call({ op: 'snapshot' }, controller.signal).then(result => {
@@ -120,7 +133,7 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
         setSourceDefault({ api, id: value.preferences.extensionConfig.skills.defaultSourceId });
     }).catch(reason => { if (!controller.signal.aborted) setSourceError(errorText(reason)); });
     return () => controller.abort();
-  }, [api, detail?.kind]);
+  }, [api, detail?.kind, defaultSourceId]);
   useEffect(() => {
     if (tab !== 'market') return;
     const controller = new AbortController();
@@ -226,13 +239,16 @@ export function SkillsPanel({ api, projects, onClose, memory, navigation, notify
     if (detail?.row) editDrafts.current.set(detail.row.id, value);
   };
   const writableSources = snapshot?.sources.filter(source => source.writable && source.scope !== 'project') ?? [];
-  const defaultSource = sourceDefault?.api === api
-    ? writableSources.find(source => source.id === sourceDefault.id)?.id
+  const resolvedSourceDefault = defaultSourceId !== undefined
+    ? { api, id: defaultSourceId }
+    : sourceDefault?.api === api ? sourceDefault : undefined;
+  const defaultSource = resolvedSourceDefault
+    ? writableSources.find(source => source.id === resolvedSourceDefault.id)?.id
       ?? writableSources.find(source => source.id === 'dsh')?.id ?? writableSources[0]?.id ?? ''
     : '';
   const defaultPending = draft.scope === 'global' && !draft.sourceId
     && (detail?.kind === 'market' || detail?.kind === 'add' && addTab === 'create')
-    && sourceDefault?.api !== api;
+    && resolvedSourceDefault?.api !== api;
   const scopeValues = toScopeValues(draft);
   const skillProjects = projects.filter(project => snapshot?.skills.some(row => row.scope === 'project'
     && row.sourceId === `project-agents-${project.projectId}` && !row.deletedAt && row.body.trim()));

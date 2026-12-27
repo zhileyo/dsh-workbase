@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import type { Context } from '@deepseek-ai/cordis';
 import { UiMemory } from '../src/client/api.js';
 import { editDraft, prepareNativeComposer, composerModelStatus, composerModelOptions } from '../src/client/NativeComposer.js';
@@ -167,6 +168,22 @@ test('快捷下拉始终位于按钮下方，最多360px且按面板剩余空间
   assert.deepEqual(bounds!({ bottom: 100 }, { top: 0, bottom: 260 }), { top: 108, maxHeight: 144 });
   assert.deepEqual(bounds!({ bottom: 250 }, { top: 0, bottom: 260 }), { top: 258, maxHeight: 0 });
   assert.deepEqual(bounds!({ bottom: 0 }, { top: 30, bottom: 260 }), { top: 38, maxHeight: 214 });
+});
+
+test('官方模型菜单在快捷输入下固定在模型按钮下方，并限制在可见区域内', async () => {
+  const bounds = (nativeComposer as unknown as { composerModelMenuBounds?: (
+    trigger: { left: number; bottom: number },
+    frame: { left: number; right: number; top: number; bottom: number }, width: number, gap?: number,
+  ) => { top: number; left: number; maxHeight: number } }).composerModelMenuBounds;
+  assert.equal(typeof bounds, 'function');
+  assert.deepEqual(bounds!({ left: 90, bottom: 205 }, { left: 0, right: 470, top: 0, bottom: 386 }, 293),
+    { top: 213, left: 90, maxHeight: 165 });
+  assert.deepEqual(bounds!({ left: 400, bottom: 205 }, { left: 0, right: 470, top: 0, bottom: 700 }, 293),
+    { top: 213, left: 169, maxHeight: 360 });
+  const source = await readFile(new URL('../src/client/NativeComposer.tsx', import.meta.url), 'utf8');
+  assert.match(source, /menu\.hasAttribute\('data-model-menu'\)/);
+  assert.match(source, /set\('position-area', 'none'\)/);
+  assert.match(source, /set\('top', `\$\{bounds\.top\}px`\)/);
 });
 
 test('官方模型配置未就绪、不可用或正在切换时禁止发送', () => {

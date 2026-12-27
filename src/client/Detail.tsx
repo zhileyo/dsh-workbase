@@ -30,7 +30,25 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
   const [todoPriority, setTodoPriority] = useState<Priority | 'all'>('all');
   const [tab, setTab] = useState(saved.tab);
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
+  // 滚动与草稿输入每帧都会变，先攒在内存里，停止输入 150ms 或离开项目时一次落盘。
+  const pendingMemory = useRef<Partial<Record<'sessions' | 'pending' | 'done' | 'draft', string | number>>>({});
+  const memoryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const flushMemory = () => {
+    if (memoryTimer.current !== undefined) { clearTimeout(memoryTimer.current); memoryTimer.current = undefined; }
+    const pending = pendingMemory.current;
+    if (pending.sessions !== undefined) saved.sessions = pending.sessions as number;
+    if (pending.pending !== undefined) saved.pending = pending.pending as number;
+    if (pending.done !== undefined) saved.done = pending.done as number;
+    if (pending.draft !== undefined) saved.draft = pending.draft as string;
+    pendingMemory.current = {};
+  };
+  const scheduleMemory = (key: 'sessions' | 'pending' | 'done' | 'draft', value: string | number) => {
+    pendingMemory.current[key] = value;
+    if (memoryTimer.current !== undefined) return;
+    memoryTimer.current = setTimeout(() => { memoryTimer.current = undefined; flushMemory(); }, 150);
+  };
   useEffect(() => { setPicked(new Set()); }, [p.projectId]);
+  useEffect(() => () => { flushMemory(); memory.flush(); }, [memory]);
   const togglePick = (sessionId: string) => setPicked(current => {
     const next = new Set(current);
     if (next.has(sessionId)) next.delete(sessionId); else next.add(sessionId);
@@ -158,7 +176,7 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
             <button type="button" className="wb-new batch-archive" disabled={busy || !pickedIds.length} onClick={archivePicked}>{`归档所选（${pickedIds.length}）`}</button>
             <button type="button" className="wb-new" disabled={busy} onClick={() => setPicked(new Set())}>取消选择</button>
           </>}</div>
-        <div className="wb-session-results detail-scroll" ref={sessionList} onScroll={e => { saved.sessions = e.currentTarget.scrollTop; }}>
+        <div className="wb-session-results detail-scroll" ref={sessionList} onScroll={e => { scheduleMemory('sessions', e.currentTarget.scrollTop); }}>
           {sessions.map(s => {
             const mark = snapshot.sessionMarks[s.sessionId] ?? emptyMark();
             return <article className="wb-session-row session-row" key={s.sessionId}>
@@ -201,13 +219,13 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
           <details className="agent-permission"><summary aria-label="查看当前项目 Agent 权限"><Icon name="bot"/><span>Agent 权限{!snapshot.preferences.agentManageTodos || !p.agentCanChangeStatus ? ' · 受限' : ''}</span><span className="permission-chevron"><Icon name="down"/></span></summary><div className="agent-info"><strong>{snapshot.preferences.agentManageTodos ? '允许管理待办' : '仅允许查询待办'}</strong><p>{snapshot.preferences.agentManageTodos ? `Agent 可在当前项目创建、查询、编辑和删除待办${p.agentCanChangeStatus ? '，并修改完成状态' : '；旧项目状态修改权限仍关闭，保存全局设置后统一生效'}。` : 'Agent 仅可查询当前项目待办，不能创建、编辑、删除或修改完成状态。'}权限在「工作台设置 → 项目配置 → 全局设置」中统一调整。</p></div></details>
         </div></div>
         <TodoToolbar draft={draft} query={todoQuery} priority={todoPriority} busy={busy} archived={p.archived} inputRef={input}
-          onDraftChange={value => { setDraft(value); saved.draft = value; }} onQueryChange={setTodoQuery} onPriorityChange={setTodoPriority}
+          onDraftChange={value => { setDraft(value); scheduleMemory('draft', value); }} onQueryChange={setTodoQuery} onPriorityChange={setTodoPriority}
           onCreate={title => mutate({ op: 'create', projectId: p.projectId, title })} onFullCreate={createTodo}/>
         <div id="todo-results" className="wb-todo-groups" data-layout={snapshot.preferences.layout} data-group={prefs.group}>
           <button type="button" className="wb-group todo-group-toggle" aria-expanded={prefs.group === 'pending'} aria-controls="wb-pending" disabled={busy} onClick={() => void setPrefs({ group: prefs.group === 'pending' ? 'done' : 'pending' })}><span className="todo-group-chevron"><Icon name="chevron"/></span>待处理 · {p.todos.filter(t => !t.done && matchesTodo(t)).length}</button>
-          <div id="wb-pending" className="wb-group-container todo-group-panel" aria-hidden={prefs.group !== 'pending'} {...(prefs.group !== 'pending' ? { inert: true } : {})}><div className="wb-group-scroll todo-group-scroll" ref={pendingList} onScroll={e => { saved.pending = e.currentTarget.scrollTop; }}>{todoRows(false)}</div></div>
+          <div id="wb-pending" className="wb-group-container todo-group-panel" aria-hidden={prefs.group !== 'pending'} {...(prefs.group !== 'pending' ? { inert: true } : {})}><div className="wb-group-scroll todo-group-scroll" ref={pendingList} onScroll={e => { scheduleMemory('pending', e.currentTarget.scrollTop); }}>{todoRows(false)}</div></div>
           <button type="button" className="wb-group todo-group-toggle completed-toggle" aria-expanded={prefs.group === 'done'} aria-controls="wb-done" disabled={busy} onClick={() => void setPrefs({ group: prefs.group === 'done' ? 'pending' : 'done' })}><span className="todo-group-chevron"><Icon name="chevron"/></span>已完成 · {p.todos.filter(t => t.done && matchesTodo(t)).length}</button>
-          <div id="wb-done" className="wb-group-container todo-group-panel" aria-hidden={prefs.group !== 'done'} {...(prefs.group !== 'done' ? { inert: true } : {})}><div className="wb-group-scroll todo-group-scroll" ref={doneList} onScroll={e => { saved.done = e.currentTarget.scrollTop; }}>{todoRows(true)}</div></div>
+          <div id="wb-done" className="wb-group-container todo-group-panel" aria-hidden={prefs.group !== 'done'} {...(prefs.group !== 'done' ? { inert: true } : {})}><div className="wb-group-scroll todo-group-scroll" ref={doneList} onScroll={e => { scheduleMemory('done', e.currentTarget.scrollTop); }}>{todoRows(true)}</div></div>
         </div>
       </section>
     </div>

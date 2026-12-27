@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSy
 import type { Command } from '../shared/commands.js';
 import type { ProjectInitializationResult } from '../shared/project-initialization.js';
 import type { HostSession, Preferences, Project, SessionPreview, Snapshot, Todo } from '../shared/model.js';
-import { readSnapshot, type ClientPort, type UiMemory } from './api.js';
+import { cachedSnapshot, isConnectionError, readSnapshot, rememberSnapshot, type ClientPort, type UiMemory } from './api.js';
 import { themeStyle } from './theme.js';
 import { Home, StatsOverview } from './Home.js';
 import { Detail } from './Detail.js';
@@ -15,7 +15,7 @@ import { cloneTargetName, cloneUrlIssue } from '../shared/project-clone.js';
 import { cloneCompletedMessages, cloneDetailText, cloneInProgress, cloneStatusText } from './clone-tasks.js';
 import { Brand } from './Brand.js';
 import { TodoDetail } from './TodoDetail.js';
-import { errorText, languageTag, useWorkbaseLocale } from './i18n.js';
+import { errorText, languageTag, t, useWorkbaseLocale } from './i18n.js';
 import type { Diagnosis } from '../shared/diagnostics.js';
 import { fallbackDiagnosis } from './DiagnosticsPanel.js';
 import { SkillsPanel } from './SkillsPanel.js';
@@ -71,6 +71,13 @@ function savedMessage(command: Command): string {
     default: return '操作已完成';
   }
 }
+/** 偏好补丁与服务端合并口径一致：backup／detail 是子对象增量合并，其余字段整份替换。 */
+type PreferencesPatch = Extract<Command, { op: 'preferences' }>['patch'];
+const mergePreferences = (base: Preferences, patch: PreferencesPatch): Preferences => ({
+  ...base, ...patch,
+  backup: { ...base.backup, ...patch.backup },
+  detail: { ...base.detail, ...patch.detail },
+});
 const noUpdates = () => false;
 const noPendingProject = () => undefined;
 const noPendingTodo = () => undefined;
@@ -118,7 +125,7 @@ export function WorkbaseOverview({ kind, api, snapshot, busy, diagnosis, onRepor
     drawer className={active.presentation?.className ?? (extension ? '' : 'stats-drawer')} busy={busy || active.busy} suspended={active.suspended}
     onClose={active.presentation?.onClose ?? (extension ? returnToManager : onClose)}>
     <div ref={managerRoot} hidden={!!extension} style={{ display: extension ? 'none' : 'contents' }}>
-    {kind === 'skills' && <SkillsPanel {...props} onSettings={settings ? () => openSettings('skills') : undefined}/>}
+    {kind === 'skills' && <SkillsPanel {...props} defaultSourceId={snapshot.preferences.extensionConfig.skills.defaultSourceId} onSettings={settings ? () => openSettings('skills') : undefined}/>}
     {kind === 'mcp' && <McpPanel {...props} onSettings={settings ? () => openSettings('mcp') : undefined}/>}
     {kind === 'rss' && <RssPanel {...props} recentDays={snapshot.preferences.home.statDays} onSettings={settings ? () => openSettings('rss') : undefined}/>}
     {kind !== 'skills' && kind !== 'mcp' && kind !== 'rss' && <StatsOverview {...props} stat={kind} snapshot={snapshot} busy={busy}
@@ -135,9 +142,17 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
     api.pluginUpdateBusy?.getSnapshot ?? noUpdates,
     noUpdates,
   );
-  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(() => cachedSnapshot(api) ?? null);
+  // 视图／导航偏好先本地覆盖，写入与快照刷新在后台完成，避免每次切项目、切筛选都卡住界面。
+  const [optimisticPreferences, setOptimisticPreferences] = useState<Preferences | null>(null);
+  const view = snapshot && optimisticPreferences ? { ...snapshot, preferences: optimisticPreferences } : snapshot;
+  const snapshotRevision = useRef(snapshot?.revision ?? -1);
+  const preferenceGeneration = useRef(0);
+  const preferenceInFlight = useRef(0);
+  const preferenceQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const connectionNotice = useRef('');
   const dialogErrorId = useId();
   const [notice, setNotice] = useState<{ message: string; tone: 'success' | 'info'; action?: ToastAction; undo?: { projectId: string; token: string; expiresAt: number } } | null>(null);
   const notify = useCallback((message: string, tone: 'success' | 'info' = 'info', action?: ToastAction) =>
@@ -164,16 +179,41 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
     const controller = new AbortController();
     request.current = controller;
     try {
-      const view = await readSnapshot(api, controller.signal);
+      const next = await readSnapshot(api, controller.signal);
       if (controller.signal.aborted || !mounted.current) return;
-      setSnapshot(previous => !previous || view.revision >= previous.revision ? view : previous);
+      snapshotRevision.current = Math.max(snapshotRevision.current, next.revision);
+      rememberSnapshot(api, next);
+      setSnapshot(previous => !previous || next.revision >= previous.revision ? next : previous);
+      if (preferenceInFlight.current === 0) setOptimisticPreferences(previous => previous === null ? previous : null);
+      connectionNotice.current = '';
       setError('');
     } catch (error) {
       if (controller.signal.aborted || !mounted.current) return;
-      setError(error instanceof Error ? error.message : '读取失败');
+      const message = error instanceof Error ? error.message : '读取失败';
+      if (isConnectionError(error)) {
+        setError('');
+        if (connectionNotice.current !== message) {
+          connectionNotice.current = message;
+          notify(message, 'info', { label: '重试', run: () => { void load().catch(() => {}); } });
+        }
+      } else {
+        setError(message);
+      }
       throw error;
     }
-  }, [api]);
+  }, [api, notify]);
+  /** 写入后的刷新：若入口层已经拿到新 revision 的快照（preferences／settings 会刷新导航），直接复用，不再多发一轮。 */
+  const refreshAfterWrite = async (beforeRevision: number) => {
+    const cached = cachedSnapshot(api);
+    if (cached && cached.revision > beforeRevision) {
+      snapshotRevision.current = Math.max(snapshotRevision.current, cached.revision);
+      setSnapshot(previous => !previous || cached.revision >= previous.revision ? cached : previous);
+      if (preferenceInFlight.current === 0) setOptimisticPreferences(previous => previous === null ? previous : null);
+      setError('');
+      return;
+    }
+    await load();
+  };
   // 克隆是后台任务：进行中把轮询从 15s 缩到 2s，卡片进度才跟得上。
   const cloning = cloneInProgress(snapshot?.cloning);
   useEffect(() => {
@@ -208,17 +248,22 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
     return () => clearTimeout(timer);
   }, [notice]);
   /** 执行一次写入并刷新快照；把服务端回执一并交回，需要 revision 的调用方不必再发一次请求。 */
-  const execute = async (action: () => Promise<unknown>, successNotice = '操作已完成'): Promise<{ ok: boolean; value: unknown }> => {
+  const execute = async (action: () => Promise<unknown>, successNotice = '操作已完成', useCachedSnapshot = false): Promise<{ ok: boolean; value: unknown }> => {
     if (working.current) return { ok: false, value: false };
     working.current = true;
     setBusy(true);
     let committed = false;
     let receipt = '';
+    const beforeRevision = snapshotRevision.current;
     try {
       const result = await action();
       if (result === false) receipt = '项目已存在，原有数据已保留';
       else { committed = true; receipt = successNotice; }
-      if (mounted.current) { await load(); if (receipt) notify(receipt, committed ? 'success' : 'info'); }
+      if (mounted.current) {
+        // 只有 settings 这类入口层会在写入后立刻刷新导航快照；普通写入仍以本次 load 为准，避免复用并发轮询的旧快照。
+        if (useCachedSnapshot) await refreshAfterWrite(beforeRevision); else await load();
+        if (receipt) notify(receipt, committed ? 'success' : 'info');
+      }
       return { ok: true, value: result };
     } catch (error) {
       // 未落盘的操作失败走顶部 Toast；只有写入有结果后的刷新失败继续保留横幅与重试入口。
@@ -233,10 +278,44 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
   };
   const run = async (action: () => Promise<unknown>, successNotice = '操作已完成'): Promise<boolean> =>
     (await execute(action, successNotice)).ok;
-  const mutate = (command: Command) => run(() => api.call(command), savedMessage(command));
+  /** 偏好写入：先覆盖本地视图，再串行落盘；不占用全局 busy，切换筛选／项目立即生效。 */
+  const mutatePreferences = async (command: Extract<Command, { op: 'preferences' }>): Promise<boolean> => {
+    const base = optimisticPreferences ?? snapshot?.preferences;
+    if (!base) return false;
+    const generation = ++preferenceGeneration.current;
+    preferenceInFlight.current += 1;
+    setOptimisticPreferences(mergePreferences(base, command.patch));
+    let committed = false, refreshed = false;
+    const beforeRevision = snapshotRevision.current;
+    try {
+      const pending = preferenceQueue.current.then(() => api.call(command), () => api.call(command));
+      preferenceQueue.current = pending.catch(() => undefined);
+      await pending;
+      committed = true;
+      if (generation === preferenceGeneration.current) {
+        await refreshAfterWrite(beforeRevision);
+        refreshed = true;
+      }
+      return true;
+    } catch (error) {
+      if (mounted.current) {
+        const message = error instanceof Error ? error.message : '操作失败';
+        if (committed) setError(`刷新失败：${message}`);
+        else notify(message, 'info');
+      }
+      return committed;
+    } finally {
+      preferenceInFlight.current -= 1;
+      if (preferenceInFlight.current === 0 && generation === preferenceGeneration.current && (!committed || refreshed))
+        setOptimisticPreferences(previous => previous === null ? previous : null);
+    }
+  };
+  const mutate = (command: Command) => command.op === 'preferences'
+    ? mutatePreferences(command)
+    : run(() => api.call(command), savedMessage(command));
   /** 与 mutate 相同，但成功时返回写入回执：设置抽屉保留后要接着用新的 revision 再保存一次。 */
   const mutateValue = async (command: Command): Promise<boolean | { revision?: unknown }> => {
-    const { value } = await execute(() => api.call(command), savedMessage(command));
+    const { value } = await execute(() => api.call(command), savedMessage(command), true);
     return typeof value === 'object' && value !== null ? value as { revision?: unknown } : Boolean(value);
   };
   const removeTodo = async (todo: Todo) => {
@@ -283,10 +362,10 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
   }, [api, pendingTodo, snapshot]);
   const activeClones = (snapshot?.cloning ?? []).filter(task => task.phase === 'cloning' || task.phase === 'registering');
   // 直达暂存在途时优先渲染目标项目详情：preferences 回执未到前由它兜底，不先闪一帧首页。
-  const focusProjectId = pendingProjectId && snapshot?.projects.some(project => project.projectId === pendingProjectId)
+  const focusProjectId = pendingProjectId && view?.projects.some(project => project.projectId === pendingProjectId)
     ? pendingProjectId
-    : snapshot?.preferences.selectedProject ?? null;
-  const selected = focusProjectId === null ? undefined : snapshot?.projects.find(project => project.projectId === focusProjectId);
+    : view?.preferences.selectedProject ?? null;
+  const selected = focusProjectId === null ? undefined : view?.projects.find(project => project.projectId === focusProjectId);
   useLayoutEffect(() => {
     api.projectSidebar?.select(selected ? {
       projectId: selected.projectId, workspaceId: selected.workspaceId, path: selected.path, available: selected.available,
@@ -355,12 +434,12 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
     }
   };
   // 只缓存服务端确认的主题，不缓存设置预览或明暗状态。
-  const chosenTheme = themePreview ?? snapshot?.preferences.theme ?? memory.theme ?? 'violet';
+  const chosenTheme = themePreview ?? view?.preferences.theme ?? memory.theme ?? 'violet';
   const lastActivity = Math.max(0, ...snapshot?.projects.map(p => p.updatedAt) ?? []);
   return <div lang={languageTag()} className={`wb ${chosenTheme === 'warm' ? 'c' : 'a'} ${chosenTheme} ${dark ? 'dark' : 'light'}`} data-style={chosenTheme === 'follow' ? 'dsh' : chosenTheme} data-theme={chosenTheme} data-dark={dark} style={themeStyle(chosenTheme, dark)}>
     <header className="wb-header app-header" style={!snapshot && !memory.theme ? { visibility: 'hidden' } : undefined}>
       <Brand/>
-      <Search snapshot={snapshot} api={api} memory={memory} mutate={mutate} notify={notify}/>
+      <Search snapshot={view} api={api} memory={memory} mutate={mutate} notify={notify}/>
       {snapshot && <button type="button" className="wb-sync sync flat" disabled={busy} title={`最近同步 ${dateText(snapshot.syncedAt)} · 点击刷新`} onClick={() => { if (!busy) void load().catch(() => {}); }}><i className="sync-dot"/><span>{error ? '同步中断' : '已同步'}</span>{lastActivity > 0 && <span className="header-activity">最近活动 · {dateText(lastActivity)}</span>}</button>}
       <div className="header-actions"><button type="button" className="header-add primary" aria-label="添加项目" title="添加项目" disabled={busy || !snapshot} onClick={() => setDialog({ kind: 'add' })}><Icon name="plus"/><span className="action-label">添加项目</span></button>
       <IconButton name="settings" outlined label="工作台设置" disabled={!snapshot || busy} onClick={() => setDialog({ kind: 'settings' })}/>
@@ -388,17 +467,18 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
         <button type="button" onClick={() => dismissClone(entry.id)} aria-label="关闭提示" title="关闭提示">关闭</button>
       </div>)}
     </div>}
-    {!snapshot && (error ? <div className="wb-empty empty"><Icon name="alert"/><p>暂时无法读取项目，请重试。</p></div> : <div className="wb-skeleton" role="status" aria-label="正在读取项目"><span className="sr-only">正在读取 Harness 项目…</span>
+    {!snapshot && (error ? <div className="wb-empty empty"><Icon name="alert"/><p>无法读取项目</p></div> : <div className="wb-skeleton" role="status" aria-label="正在读取项目"><span className="sr-only">正在读取 Harness 项目…</span>
       <i className="s-composer"/>
       <div className="s-row"><i/><i/><i/><i/></div>
       <div className="s-row s-projects"><i/><i/><i/></div>
     </div>)}
     {snapshot?.conflicts.map(conflict => <div className="wb-binding" key={conflict.workspaceId}><p>「{conflict.title}」目录重新注册，需确认项目身份：<span>{conflict.path}</span></p>
+      <p className="wb-help">{t('恢复原项目将保留 {p0} 个待办、{p1} 个同目录会话，以及项目标记与规则；作为新项目不会带入旧项目数据。', { p0: conflict.todos, p1: conflict.sessions })}</p>
       <button type="button" disabled={busy} onClick={() => void mutate({ op: 'binding', projectId: conflict.projectId, workspaceId: conflict.workspaceId, choice: 'restore' })}>恢复原项目</button>
       <button type="button" disabled={busy} onClick={() => void mutate({ op: 'binding', projectId: conflict.projectId, workspaceId: conflict.workspaceId, choice: 'new' })}>作为新项目</button>
     </div>)}
-    {snapshot && (selected ?
-      <Detail key={selected.projectId} project={selected} snapshot={snapshot} api={api} memory={memory} busy={busy} mutate={mutate}
+    {view && (selected ?
+      <Detail key={selected.projectId} project={selected} snapshot={view} api={api} memory={memory} busy={busy} mutate={mutate}
         run={run} navigate={navigate} rename={project => setDialog({ kind: 'rename', project })}
         edit={todo => setTodoDialog({ projectId: todo.projectId, todo })} remove={todo => { void removeTodo(todo); }}
         createTodo={() => setTodoDialog({ projectId: selected.projectId })}
@@ -408,14 +488,14 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
         removeProject={project => setDialog({ kind: 'remove-project', project })} notify={notify}
         migration={(project, records) => setMigration({ project, records })}
         showSession={session => setDialog({kind:'read-session',project:selected,session})}/>
-      : <Home snapshot={snapshot} api={api} memory={memory} busy={busy} mutate={mutate} navigate={navigate} refresh={load}
+      : <Home snapshot={view} api={api} memory={memory} busy={busy} mutate={mutate} navigate={navigate} refresh={load}
           rename={project => setDialog({ kind: 'rename', project })} removeProject={project => setDialog({ kind: 'remove-project', project })} notify={notify} openOverview={setOverview} diagnosis={diagnosis}
           migration={(project, records) => setMigration({ project, records })}/>)}
     {migration && snapshot && <MigrationPanel api={api} project={snapshot.projects.find(p => p.projectId === migration.project.projectId) ?? migration.project}
       projects={snapshot.projects} revision={snapshot.revision} records={migration.records} onClose={() => setMigration(null)}
       onMigrated={async (targetProjectId, reverted) => { await load(); navigate(targetProjectId); notify(reverted ? '项目迁移已撤销' : '项目迁移已完成', 'success'); }}/>}
-    {snapshot && overview && <WorkbaseOverview kind={overview} api={api} snapshot={snapshot} busy={busy} diagnosis={diagnosis}
-      onReport={report => setFreshDiagnosis({ snapshot, report })} refresh={load} navigate={navigate}
+    {view && overview && <WorkbaseOverview kind={overview} api={api} snapshot={view} busy={busy} diagnosis={diagnosis}
+      onReport={report => setFreshDiagnosis({ snapshot: snapshot ?? view, report })} refresh={load} navigate={navigate}
       settings={{ preview: setThemePreview, resetPreview: () => setThemePreview(null), save: mutateValue, pluginUpdateBusy, dark,
         onRestored: () => { setOverview(null); setThemePreview(null); void load().catch(() => {}); notify(RESTORED_NOTICE, 'success'); } }}
       memory={memory} navigation={overviewNavigation} notify={notify} onClose={() => setOverview(null)}/>}
@@ -424,14 +504,14 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
       return project ? <TodoDetail key={todoDialog.todo?.id ?? `new-${project.projectId}`} api={api} project={project}
         initial={todoDialog.todo} refresh={load} onClose={() => setTodoDialog(null)}/> : null;
     })()}
-    {dialog && snapshot && (dialog.kind === 'read-session' ?
+    {dialog && view && (dialog.kind === 'read-session' ?
       <SessionPreviewDialog api={api} project={dialog.project} session={dialog.session} onClose={close}/>
       : <Modal drawer={dialog.kind === 'settings'} title={dialogTitle(dialog, settingsModal.presentation?.title)}
         leading={dialog.kind === 'settings' ? settingsModal.presentation?.leading : undefined}
         className={dialog.kind === 'settings' ? settingsModal.presentation?.className : dialog.kind === 'notes' ? 'wb-release-notes-dialog' : undefined}
         busy={busy} onClose={dialog.kind === 'settings' ? settingsModal.presentation?.onClose ?? close : close}>
       {error && <p id={dialogErrorId} className="wb-warning" role="alert">{errorText(error)}</p>}
-      {dialogBody(dialog, snapshot)}
+      {dialogBody(dialog, view)}
     </Modal>)}
   </div>;
 }

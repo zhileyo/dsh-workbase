@@ -19,6 +19,15 @@ const residueDetail = (residue: NonNullable<Diagnosis['issues'][number]['residue
   + ` · ${t('已归档')} ${residue.archivedCount} · ${t('隐藏')} ${residue.hiddenCount} · ${t('共')} ${residue.totalCount}`
   + ` · ${t('占用约')} ${(residue.totalSizeBytes / 1024).toFixed(1)} KB`
   + (residue.hasActive ? ` · ${t('活动会话')} ${residue.activeCount}` : '');
+type RepairBatch = { kind: DiagnosticRepairKind; items: DiagnosticRepairItem[] };
+type RepairFeedback = { kind: DiagnosticRepairKind; result: DiagnosticRepairResult }[];
+type RepairAction = { kind: DiagnosticRepairKind; items: DiagnosticRepairItem[]; label: string; hint: string; disabled: boolean };
+function combinedRepairDescription(kind: DiagnosticRepairKind, count: number) {
+  if (kind === 'residue') return t('清理 {p0} 个目录的残留会话日志、索引和缓存，不会删除本地目录。', { p0: count });
+  if (kind === 'cache') return t('重建 {p0} 个会话的列表缓存。', { p0: count });
+  if (kind === 'orphan') return t('永久清理 {p0} 个子代理的日志、索引和缓存。', { p0: count });
+  return t('永久删除 {p0} 个空会话的日志、索引和缓存。', { p0: count });
+}
 
 export function fallbackDiagnosis(snapshot: Snapshot): Diagnosis {
   return {
@@ -110,9 +119,8 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
 }) {
   const [working, setWorking] = useState(false);
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState<{ kind: DiagnosticRepairKind; result: DiagnosticRepairResult } | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
-  const [confirmation, setConfirmation] = useState<{ kind: 'orphan' | 'empty' | 'residue'; items: DiagnosticRepairItem[] } | null>(null);
+  const [confirmation, setConfirmation] = useState<{ batches: RepairBatch[] } | null>(null);
   const mounted = useRef(true);
   const lock = useRef(false);
   const refreshRequest = useRef<AbortController | null>(null);
@@ -146,37 +154,49 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
     });
     return () => { active = false; };
   }, [busy]);
-  const repair = async (kind: DiagnosticRepairKind, items: DiagnosticRepairItem[]) => {
-    if (lock.current || busy || !items.length) return;
-    lock.current = true; setWorking(true); setError(''); setConfirmation(null); setProgress({ done: 0, total: items.length });
+  const repair = async (batches: RepairBatch[]) => {
+    const activeBatches = batches.filter(batch => batch.items.length);
+    if (lock.current || busy || !activeBatches.length) return;
+    const total = activeBatches.reduce((sum, batch) => sum + batch.items.length, 0);
+    lock.current = true; setWorking(true); setError(''); setConfirmation(null); setProgress({ done: 0, total });
     try {
-      const result = await runDiagnosticRepair(api, kind, items,
-        (done, total) => { if (mounted.current) setProgress({ done, total }); }, () => mounted.current);
-      if (!mounted.current) return;
-      setFeedback(result.failures.length ? { kind, result } : null);
+      const results: RepairFeedback = [];
+      let done = 0;
+      for (const batch of activeBatches) {
+        const result = await runDiagnosticRepair(api, batch.kind, batch.items,
+          batchDone => { if (mounted.current) setProgress({ done: done + batchDone, total }); }, () => mounted.current);
+        results.push({ kind: batch.kind, result });
+        done += batch.items.length;
+        if (!mounted.current) return;
+      }
+      const failures = results.flatMap(({ kind, result }) => result.failures.map(failure => ({ kind, ...failure })));
       let current: Diagnosis | undefined;
       try { current = (await refresh()) as Diagnosis; }
       catch (reason) {
         if (mounted.current) setError(`重新检查失败：${reason instanceof Error ? reason.message : '读取失败'}`);
       }
       if (!mounted.current) return;
-      const retry = result.failures.length
-        ? candidatesFor(current ?? report, kind, result.failures.map(f => f.sessionId)) : [];
+      const retry = failures.length ? results.map(({ kind, result }) => ({
+        kind, items: candidatesFor(current ?? report, kind, result.failures.map(f => f.sessionId)),
+      })).filter(batch => batch.items.length) : [];
+      const succeeded = results.reduce((sum, { result }) => sum + result.succeeded.length, 0);
+      const skipped = results.reduce((sum, { result }) => sum + result.skipped.length, 0);
       const message = t('{p0}：成功 {p1} · 跳过 {p2} · 失败 {p3}', {
-        p0: t(repairOutcomeLabels[kind]),
-        p1: result.succeeded.length, p2: result.skipped.length, p3: result.failures.length,
+        p0: t(activeBatches.length > 1 ? '一键清理' : repairOutcomeLabels[activeBatches[0]!.kind]),
+        p1: succeeded, p2: skipped, p3: failures.length,
       });
-      notify?.(message, result.failures.length ? 'info' : 'success', retry.length
-        ? { label: t('重试失败项（{p0}）', { p0: retry.length }), run: () => { void repair(kind, retry); } } : undefined);
+      notify?.(message, failures.length ? 'info' : 'success', retry.length
+        ? { label: t('重试失败项（{p0}）', { p0: retry.reduce((sum, batch) => sum + batch.items.length, 0) }), run: () => { void repair(retry); } } : undefined);
     } finally {
       lock.current = false;
       if (mounted.current) { setWorking(false); setProgress(null); }
     }
   };
-  const requestRepair = (kind: DiagnosticRepairKind, items: DiagnosticRepairItem[]) => {
-    if (working || busy || !items.length) return;
-    if (kind !== 'cache') setConfirmation({ kind, items });
-    else void repair(kind, items);
+  const requestRepair = (batches: RepairBatch[], confirm: boolean) => {
+    const activeBatches = batches.filter(batch => batch.items.length);
+    if (working || busy || !activeBatches.length) return;
+    if (confirm) setConfirmation({ batches: activeBatches });
+    else void repair(activeBatches);
   };
   const unsupported = '宿主缺少诊断修复所需的底层能力，请更新宿主';
   /** 条目与其来源异常按 kind 成对保留，分组时不再按下标回查 report.issues。 */
@@ -204,11 +224,11 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
             disabled: working || busy || issue.readOnly || !report.repair.residue || residue.hasActive,
             hint: issue.readOnly ? '项目已归档，恢复后可修复' : !report.repair.residue ? unsupported
               : residue.hasActive ? t('存在 {p0} 个活动会话，请先停止后再清理', { p0: residue.activeCount }) : undefined,
-            run: () => requestRepair('residue', [{ cwd: residue.cwd, witness: residue.witness }]) }] : []
+            run: () => requestRepair([{ kind: 'residue', items: [{ cwd: residue.cwd, witness: residue.witness }] }], true) }] : []
         : [{ label: repairLabels[issue.kind], danger: issue.kind !== 'cache',
           disabled: working || busy || issue.readOnly || !report.repair[issue.kind],
           hint: issue.readOnly ? '项目已归档，恢复后可修复' : report.repair[issue.kind] ? undefined : unsupported,
-          run: () => requestRepair(issue.kind as DiagnosticRepairKind, [{ sessionId: issue.sessionId!, identity: issue.identity! }]) }],
+          run: () => requestRepair([{ kind: issue.kind as DiagnosticRepairKind, items: [{ sessionId: issue.sessionId!, identity: issue.identity! }] }], issue.kind !== 'cache') }],
     };
     return { kind: issue.kind, entry };
   });
@@ -223,6 +243,53 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
   const residueSize = residueIssues.reduce((sum, issue) => sum + (issue.residue?.totalSizeBytes ?? 0), 0);
   const emptyState = diagnosticEmptyState(report);
   const incomplete = emptyState.title === t('检查未完成');
+  const buildActions = (category: string | null): RepairAction[] => {
+    const actions: RepairAction[] = [];
+    const push = (kind: DiagnosticRepairKind, items: DiagnosticRepairItem[], label: string, hint: string) => {
+      actions.push({ kind, items, label, hint: report.repair[kind] ? hint : unsupported, disabled: working || busy || !report.repair[kind] });
+    };
+    if (category === null) {
+      if (residues.length) push('residue', residues, `清理目录残留（${residues.length}）`, '清理所有未关联目录残留，不受搜索条件影响');
+      if (caches.length) push('cache', caches, `重建缓存（${caches.length}）`, '重建所有列表缓存，不受搜索条件影响');
+      if (orphans.length) push('orphan', orphans, `清理残留（${orphans.length}）`, '清理所有孤儿子代理残留，不受搜索条件影响');
+      if (empties.length) push('empty', empties, `删除全部空会话（${empties.length}）`, '删除所有项目中的可清理空会话，不受搜索条件影响');
+    } else if (category === 'residue' && residues.length) {
+      push('residue', residues, `清理全部（${residues.length}）`, '清理所有未关联目录残留，不受搜索条件影响');
+    } else if (category === 'cache' && caches.length) {
+      push('cache', caches, `重建全部（${caches.length}）`, '重建所有列表缓存，不受搜索条件影响');
+    } else if (category === 'orphan' && orphans.length) {
+      push('orphan', orphans, `清理全部（${orphans.length}）`, '清理所有孤儿子代理残留，不受搜索条件影响');
+    } else if (category === 'empty' && empties.length) {
+      push('empty', empties, `删除全部（${empties.length}）`, '删除所有项目中的可清理空会话，不受搜索条件影响');
+    }
+    return actions;
+  };
+  const renderHeader = (category: string | null, count: number) => {
+    const actions = buildActions(category);
+    const combined = category === null && actions.length > 1;
+    const total = actions.reduce((sum, action) => sum + action.items.length, 0);
+    const allSupported = actions.every(action => !!report.repair[action.kind]);
+    const notes: string[] = [];
+    if ((category === null || category === 'residue') && residueIssues.length) notes.push(t('发现 {p0} 个未关联目录残留（共 {p1} 个会话，约 {p2} KB）；清理只删除 DSH 内的会话日志、索引和缓存，不会删除本地目录。', {
+      p0: residueIssues.length, p1: residueSessions, p2: (residueSize / 1024).toFixed(1),
+    }));
+    if ((category === null || category === 'orphan') && orphanIssues.length) notes.push(`残留日志已知大小约 ${(knownSize / 1024).toFixed(1)} KB${unknownSize ? `，另有 ${unknownSize} 项大小未知` : ''}；不包含附件及其他目录占用。`);
+    return <div className="diagnostic-list-header">
+      <div className="diagnostic-list-bar">
+        <strong>{category ? issueTitles[category as DiagnosticKind] : '全部异常'} · {count}</strong>
+        {actions.length > 0 && <div className="diagnostic-list-actions">
+          {combined
+            ? <button type="button" className="danger" disabled={working || busy || !allSupported}
+              title={allSupported ? '一次清理全部可处理异常，不受搜索条件影响' : unsupported}
+              onClick={() => setConfirmation({ batches: actions.map(action => ({ kind: action.kind, items: action.items })) })}>{t('一键清理（{p0}）', { p0: total })}</button>
+            : actions.map(action => <button type="button" key={action.kind} className={action.kind === 'cache' ? undefined : 'danger'}
+              disabled={action.disabled} title={action.hint}
+              onClick={() => requestRepair([{ kind: action.kind, items: action.items }], action.kind !== 'cache')}>{action.label}</button>)}
+        </div>}
+      </div>
+      {notes.map((note, index) => <p className="diagnostic-list-note" key={index}>{note}</p>)}
+    </div>;
+  };
   return <>
     <div className="stats-page-header">
       <h3 className="stats-page-heading">项目诊断</h3>
@@ -232,32 +299,10 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
     </div>
     <p className="dialog-description stats-page-description">检查目录、未关联目录残留、列表缓存、孤儿子代理及空会话；缓存缺失的会话按需读取日志复核空会话状态。</p>
     {incomplete && <p className="diagnostic-message">{emptyState.detail}</p>}
-    {(!!caches.length || !!orphans.length || !!residues.length) && <div className="diagnostic-toolbar">
-      {!!caches.length && <button type="button" disabled={working || busy || !report.repair.cache}
-        title={report.repair.cache ? undefined : unsupported} onClick={() => requestRepair('cache', caches)}>重建缓存（{caches.length}）</button>}
-      {!!orphans.length && <button type="button" className="danger" disabled={working || busy || !report.repair.orphan}
-        title={report.repair.orphan ? undefined : unsupported} onClick={() => requestRepair('orphan', orphans)}>清理残留（{orphans.length}）</button>}
-      {!!residues.length && <button type="button" className="danger" disabled={working || busy || !report.repair.residue}
-        title={report.repair.residue ? undefined : unsupported} onClick={() => requestRepair('residue', residues)}>清理目录残留（{residues.length}）</button>}
-    </div>}
-    {!!orphanIssues.length && <p className="diagnostic-message">残留日志已知大小约 {(knownSize / 1024).toFixed(1)} KB{unknownSize ? `，另有 ${unknownSize} 项大小未知` : ''}；不包含附件及其他目录占用。</p>}
-    {!!residueIssues.length && <p className="diagnostic-message">{t('发现 {p0} 个未关联目录残留（共 {p1} 个会话，约 {p2} KB）；清理只删除 DSH 内的会话日志、索引和缓存，不会删除本地目录。', {
-      p0: residueIssues.length, p1: residueSessions, p2: (residueSize / 1024).toFixed(1),
-    })}</p>}
     {error && <p className="diagnostic-message" role="alert">{errorText(error)}</p>}
-    {feedback && <details className="diagnostic-feedback">
-      <summary>失败详情</summary>
-      {feedback.result.failures.map(f => <p key={f.sessionId}>{f.sessionId}：{errorText(f.message)}</p>)}
-    </details>}
     <StatsProjectPanel entries={entries} empty={working ? progress ? '正在处理…' : '正在检查…' : error ? '最近操作失败' : emptyState.title}
       emptyDetail={working ? '完成后将更新检查结果' : error ? '当前保留上次检查结果，请重新检查' : emptyState.detail}
-      resultHeader={(category, count) => <div className="diagnostic-list-header">
-        <strong>{category ? issueTitles[category as DiagnosticKind] : '全部异常'} · {count}</strong>
-        {(category === null || category === 'empty') && !!empties.length && <button type="button" className="danger"
-          disabled={working || busy || !report.repair.empty}
-          title={report.repair.empty ? '删除所有项目中的可清理空会话，不受搜索条件影响' : unsupported}
-          onClick={() => requestRepair('empty', empties)}>{category === 'empty' ? '删除全部' : '删除全部空会话'}（{empties.length}）</button>}
-      </div>}
+      resultHeader={renderHeader}
       categories={issueKinds.map(kind => {
         const state = diagnosticEmptyState(report, kind);
         return { id: kind, title: issueTitles[kind],
@@ -266,19 +311,32 @@ export function DiagnosticsPanel({ report, api, busy, onReport, openProject, not
           emptyDetail: working ? '完成后将更新检查结果' : error ? '当前保留上次检查结果，请重新检查' : state.detail,
         };
       })}/>
-    {confirmation && <Modal title={confirmation.kind === 'empty' ? '删除空会话' : confirmation.kind === 'residue' ? '清理未关联目录残留' : '清理孤儿子代理'} onClose={() => setConfirmation(null)}>
-      <p className="dialog-description">{confirmation.kind === 'empty'
-        ? `将永久删除 ${confirmation.items.length} 个空会话的日志、索引和缓存，无法撤销。批量删除覆盖所有项目的可清理空会话，不受搜索条件影响。执行前逐项复查；已开始对话、正在使用或状态变化的会话会跳过。`
-        : confirmation.kind === 'residue'
-          ? t('将从 DSH 中永久删除 {p0} 个目录的残留会话日志、索引和缓存，不会删除本地目录，也无法撤销。执行前会再次复查目录是否仍关联、是否有活动会话及会话变化。', { p0: confirmation.items.length })
-          : `将永久清理 ${confirmation.items.length} 个子代理的日志、索引和缓存，无法撤销。执行前会再次检查母会话是否仍然缺失、子代理是否活跃。`}</p>
-      <div className="diagnostic-confirm-list">{confirmation.items.map(i => {
-        const id = repairItemId(i);
-        return <p key={id}>{id}</p>;
-      })}</div>
-      <footer className="dialog-footer"><button type="button" onClick={() => setConfirmation(null)}>取消</button>
-        <button type="button" className="danger" disabled={working || busy}
-          onClick={() => void repair(confirmation.kind, confirmation.items)}>{confirmation.kind === 'empty' ? '永久删除' : '永久清理'}</button></footer>
-    </Modal>}
+    {confirmation && (() => {
+      const combined = confirmation.batches.length > 1;
+      const total = confirmation.batches.reduce((sum, batch) => sum + batch.items.length, 0);
+      const singleKind = confirmation.batches[0]!.kind;
+      return <Modal title={combined ? t('一键清理全部异常') : singleKind === 'empty' ? '删除空会话' : singleKind === 'residue' ? '清理未关联目录残留' : '清理孤儿子代理'} onClose={() => setConfirmation(null)}>
+        {combined ? <>
+          <p className="dialog-description">{t('将处理 {p0} 项可清理异常；永久删除操作无法撤销。执行前会逐项复查，已开始对话、正在使用或状态变化的对象会跳过。', { p0: total })}</p>
+          <ul className="diagnostic-confirm-groups">{confirmation.batches.map(batch => <li key={batch.kind}>
+            <strong>{issueTitles[batch.kind]}（{batch.items.length}）</strong>
+            <span>{combinedRepairDescription(batch.kind, batch.items.length)}</span>
+          </li>)}</ul>
+        </> : <>
+          <p className="dialog-description">{singleKind === 'empty'
+            ? `将永久删除 ${total} 个空会话的日志、索引和缓存，无法撤销。批量删除覆盖所有项目的可清理空会话，不受搜索条件影响。执行前逐项复查；已开始对话、正在使用或状态变化的会话会跳过。`
+            : singleKind === 'residue'
+              ? t('将从 DSH 中永久删除 {p0} 个目录的残留会话日志、索引和缓存，不会删除本地目录，也无法撤销。执行前会再次复查目录是否仍关联、是否有活动会话及会话变化。', { p0: total })
+              : `将永久清理 ${total} 个子代理的日志、索引和缓存，无法撤销。执行前会再次检查母会话是否仍然缺失、子代理是否活跃。`}</p>
+          <div className="diagnostic-confirm-list">{confirmation.batches[0]!.items.map(i => {
+            const id = repairItemId(i);
+            return <p key={id}>{id}</p>;
+          })}</div>
+        </>}
+        <footer className="dialog-footer"><button type="button" onClick={() => setConfirmation(null)}>取消</button>
+          <button type="button" className="danger" disabled={working || busy}
+            onClick={() => void repair(confirmation.batches)}>{combined ? t('确认清理') : singleKind === 'empty' ? '永久删除' : '永久清理'}</button></footer>
+      </Modal>;
+    })()}
   </>;
 }

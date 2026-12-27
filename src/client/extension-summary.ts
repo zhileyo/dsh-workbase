@@ -80,7 +80,8 @@ export function useExtensionSummaries(api: ClientPort, enabled: Record<Extension
       let waiting = modules.length, unconfirmed = false;
       for (const module of modules) {
         const generation = ++generations[module];
-        void extensionCall<ExtensionSummary>(api, module, 'summary', module === 'rss' ? { days } : undefined, controller.signal).then(value => {
+        const input = module === 'rss' ? { days } : module === 'skills' ? { cached: true } : undefined;
+        void extensionCall<ExtensionSummary>(api, module, 'summary', input, controller.signal).then(value => {
           if (value.count === null) unconfirmed = true;
           if (controller.signal.aborted || generations[module] !== generation) return;
           rememberSummary(api, module, days, value);
@@ -111,7 +112,14 @@ export function useExtensionSummaries(api: ClientPort, enabled: Record<Extension
     };
     refresh();
     const timer = setInterval(() => { retries = 0; refresh(); }, 15000);
-    const unsubscribe = api.subscribe(() => { retries = 0; refresh(); });
+    // 工作区列表可能在同一轮事件里连续推送多次，订阅触发的重读合并为一次；首条通知仍同步发起。
+    let subscribeQueued = false;
+    const unsubscribe = api.subscribe(() => {
+      if (subscribeQueued) return;
+      subscribeQueued = true;
+      void Promise.resolve().then(() => { subscribeQueued = false; });
+      retries = 0; refresh();
+    });
     const stopChanges = onExtensionsChanged(() => { retries = 0; refresh(); });
     return () => {
       controller.abort(); clearInterval(timer); unsubscribe(); stopChanges();

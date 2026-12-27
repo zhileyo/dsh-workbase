@@ -4,7 +4,7 @@ import { Button, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives';
 import type { Snapshot } from '../shared/model.js';
 import { Icon } from './ui.js';
 import { t, useWorkbaseLocale } from './i18n.js';
-import { messageOf, resolveSessionTodoOpen, SessionTodoPanel, findSessionProject, pendingTodos, type SessionTodoClient } from './SessionTodos.js';
+import { isSessionRightSidebarOpen, messageOf, resolveSessionTodoOpen, SessionTodoPanel, findSessionProject, pendingTodos, type SessionTodoClient } from './SessionTodos.js';
 
 export interface SessionTodoDockProps {
   sessionId: string;
@@ -90,19 +90,85 @@ function useSessionSnapshot(sessionId: string, client: SessionTodoClient) {
 export function SessionTodoDock({ sessionId, client, openProject }: SessionTodoDockProps) {
   useWorkbaseLocale();
   const [manual, setManual] = useState<{ sessionId: string; open: boolean } | null>(null);
+  const [rightbar, setRightbar] = useState<{ sessionId: string; open: boolean; suppressed: boolean }>({ sessionId, open: false, suppressed: false });
+  const [panel, setPanel] = useState<{ sessionId: string; present: boolean; closing: boolean }>({ sessionId, present: false, closing: false });
   const { snapshot, error, refresh, updateSnapshot } = useSessionSnapshot(sessionId, client);
   const enabled = snapshot?.preferences.sessionTodoVisible !== false;
   const persistent = snapshot?.preferences.sessionTodoPersistent === true;
   useEffect(() => { setManual(null); }, [enabled, persistent, sessionId]);
-  const open = resolveSessionTodoOpen(sessionId, enabled, persistent, manual);
+  const baseOpen = resolveSessionTodoOpen(sessionId, enabled, persistent, manual);
+  const sidebar = rightbar.sessionId === sessionId ? rightbar : { sessionId, open: false, suppressed: false };
+  const open = baseOpen && !(sidebar.open && sidebar.suppressed);
+  const baseOpenRef = useRef(baseOpen);
+  baseOpenRef.current = baseOpen;
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  const rightbarRef = useRef(sidebar);
+  rightbarRef.current = sidebar;
+
+  useEffect(() => {
+    const root = typeof document !== 'undefined' ? document.body ?? document.documentElement : null;
+    const read = () => isSessionRightSidebarOpen(sessionId);
+    let current = read();
+    const apply = (next: boolean) => {
+      const state = { sessionId, open: next, suppressed: next };
+      rightbarRef.current = state;
+      setRightbar(state);
+    };
+    apply(current);
+    if (!root || typeof MutationObserver !== 'function') return;
+    const sync = () => {
+      const next = read();
+      if (next === current) return;
+      current = next;
+      const previous = rightbarRef.current;
+      apply(next);
+      if (!next && previous.suppressed && baseOpenRef.current) void refreshRef.current();
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-sidebar-right-open', 'data-sidebar-right-session', 'hidden'] });
+    return () => observer.disconnect();
+  }, [sessionId]);
   const project = findSessionProject(snapshot, sessionId, client.workspaceIdOf?.(sessionId));
   const projectId = project?.projectId;
   const pending = project ? pendingTodos(project.todos) : [];
   const visible = open && !!project && !!snapshot;
+  const activePanel = panel.sessionId === sessionId ? panel : { sessionId, present: false, closing: false };
+  const present = activePanel.present;
+  const closing = activePanel.closing;
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (closeTimer.current !== undefined) {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = undefined;
+    }
+    if (visible) {
+      setPanel({ sessionId, present: true, closing: false });
+      return;
+    }
+    if (!present) return;
+    const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reducedMotion) {
+      setPanel({ sessionId, present: false, closing: false });
+      return;
+    }
+    setPanel({ sessionId, present: true, closing: true });
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = undefined;
+      setPanel(current => current.sessionId === sessionId ? { sessionId, present: false, closing: false } : current);
+    }, 180);
+    return () => {
+      if (closeTimer.current !== undefined) {
+        clearTimeout(closeTimer.current);
+        closeTimer.current = undefined;
+      }
+    };
+  }, [visible, sessionId]);
   const [mount, setMount] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    if (!visible || !projectId) { setMount(null); return; }
+    if (!present || !projectId) { setMount(null); return; }
     const content = document.querySelector<HTMLElement>('[data-conversation-content][data-conversation-variant="main"]');
     if (!content) return;
     const node = document.createElement('div');
@@ -127,12 +193,17 @@ export function SessionTodoDock({ sessionId, client, openProject }: SessionTodoD
       else content.style.removeProperty('--dsh-chat-end-reserve');
       node.remove();
     };
-  }, [projectId, sessionId, visible]);
+  }, [projectId, sessionId, present]);
 
   if (!project || !enabled) return null;
   const label = pending.length > 0 ? t('项目待办：{p0} 项待处理', { p0: pending.length }) : t('项目待办');
   const toggle = () => {
     const next = !open;
+    if (sidebar.open) {
+      const state = { sessionId, open: true, suppressed: false };
+      rightbarRef.current = state;
+      setRightbar(state);
+    }
     setManual({ sessionId, open: next });
     if (next) void refresh();
   };
@@ -141,8 +212,8 @@ export function SessionTodoDock({ sessionId, client, openProject }: SessionTodoD
       <Button variant="ghost" size="sm" className="wb-header-icon-btn" aria-label={label} aria-expanded={open} aria-controls="wb-session-todos-panel"
         data-workbase-session-todos onClick={toggle}><Icon name="stats-todos" size={16}/></Button>
     </Tooltip>
-    {visible && mount && snapshot ? createPortal(
+    {present && mount && snapshot ? createPortal(
       <SessionTodoPanel key={project.projectId} project={project} snapshot={snapshot} client={client}
-        loadError={error} refresh={refresh} updateSnapshot={updateSnapshot} openProject={openProject}/>, mount) : null}
+        loadError={error} refresh={refresh} updateSnapshot={updateSnapshot} openProject={openProject} closing={closing}/>, mount) : null}
   </>;
 }

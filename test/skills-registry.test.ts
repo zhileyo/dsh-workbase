@@ -504,6 +504,22 @@ test('目录未完成时每批核对每个作用域只收集一次，不随技�
   } finally { stop(); await f.close(); }
 });
 
+test('统计卡缓存摘要跳过重复扫描，显式摘要仍立即重扫', async () => {
+  const f = await existingFixture();
+  const measured = f.manager as unknown as { scan(): Promise<void> };
+  let scans = 0;
+  const scan = measured.scan.bind(f.manager);
+  measured.scan = async () => { scans += 1; await scan(); };
+  try {
+    assert.equal((await f.manager.handle('summary', { cached: true }) as { count: number }).count, 1);
+    assert.equal(scans, 1, '首次缓存摘要仍需扫描确认');
+    await f.manager.handle('summary', { cached: true });
+    assert.equal(scans, 1, 'TTL 内缓存摘要不再全量扫描');
+    await f.manager.handle('summary');
+    assert.equal(scans, 2, '显式摘要保持立即重扫语义');
+  } finally { await f.close(); }
+});
+
 test('只读快照不等待正在进行的宿主生效检查，取消的快照仍拒绝', async () => {
   const f = await existingFixture();
   let release!: () => void, started!: () => void;

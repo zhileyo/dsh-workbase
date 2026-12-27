@@ -121,6 +121,16 @@ export function composerDropdownBounds(anchor: { bottom: number }, frame: { top:
   const top = Math.max(frame.top, anchor.bottom) + 8;
   return { top, maxHeight: Math.min(360, Math.max(0, frame.bottom - top - 8)) };
 }
+/** 快捷输入的模型菜单固定展开在模型按钮下方，水平跟随模型按钮并限制在工作台可见区域。 */
+export function composerModelMenuBounds(
+  trigger: { left: number; bottom: number },
+  frame: { left: number; right: number; top: number; bottom: number }, width: number, gap = 8,
+) {
+  const top = Math.max(frame.top + gap, trigger.bottom + gap);
+  const maxHeight = Math.min(360, Math.max(0, frame.bottom - top - gap));
+  const left = Math.max(frame.left + gap, Math.min(frame.right - width - gap, trigger.left));
+  return { top, left, maxHeight };
+}
 /** 官方模型暂不开放方向参数；只按关联菜单调整几何，不复制其内容与交互。 */
 function useComposerDropdown(menuClass?: string) {
   const root = useRef<HTMLDivElement>(null);
@@ -151,6 +161,27 @@ function useComposerDropdown(menuClass?: string) {
         }
       }
       if (!menu || !trigger) return;
+      // 0.4.0 官方模型菜单默认用 CSS anchor 向上展开；工作台快捷输入在页面上方，改为固定定位在模型按钮下方。
+      if (!menuClass && menu.hasAttribute('data-model-menu')) {
+        const area = container.closest<HTMLElement>('.wb')?.getBoundingClientRect();
+        const viewport = view.visualViewport;
+        const frame = {
+          top: Math.max(area?.top ?? 0, viewport?.offsetTop ?? 0),
+          bottom: Math.min(area?.bottom ?? view.innerHeight, (viewport?.offsetTop ?? 0) + (viewport?.height ?? view.innerHeight)),
+          left: Math.max(area?.left ?? 0, 0),
+          right: Math.min(area?.right ?? view.innerWidth, view.innerWidth),
+        };
+        const bounds = composerModelMenuBounds(trigger.getBoundingClientRect(), frame, menu.getBoundingClientRect().width);
+        set('position-anchor', 'auto');
+        set('position-area', 'none');
+        set('margin', '0');
+        set('right', 'auto');
+        set('bottom', 'auto');
+        set('left', `${bounds.left}px`);
+        set('top', `${bounds.top}px`);
+        set('max-height', `${bounds.maxHeight}px`);
+        return;
+      }
       const area = container.closest('.wb')?.getBoundingClientRect();
       const viewport = view.visualViewport;
       const frame = { top: Math.max(area?.top ?? 0, viewport?.offsetTop ?? 0),
@@ -478,6 +509,7 @@ export function ComposerMenu({ ctx, memory, workspaceId, preset, disabled, model
   const file = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
+  const dismissMenu = useRef<(() => void) | null>(null);
   const [container, setContainer] = useState<Element | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const callbacks = useRef({ onReady, onState, disabled });
@@ -512,6 +544,18 @@ export function ComposerMenu({ ctx, memory, workspaceId, preset, disabled, model
       if (panel.matches(':popover-open')) panel.hidePopover();
     };
   }, [container]);
+  // 官方 MenuView 只在点击 composer card 之外时关闭；工作台快捷输入卡里点击其它位置也应关闭。
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (popup.current?.contains(target) || button.current?.contains(target)) return;
+      dismissMenu.current?.();
+    };
+    document.addEventListener('pointerdown', onPointerDown, true);
+    return () => document.removeEventListener('pointerdown', onPointerDown, true);
+  }, [menuOpen]);
   useEffect(() => {
     const abort = new AbortController();
     const disposers: (() => void)[] = [];
@@ -526,9 +570,14 @@ export function ComposerMenu({ ctx, memory, workspaceId, preset, disabled, model
       const service = ctx.get('inputTriggers') as { sessionOf(ctx: Context): {
         toggleSource(source: string, hit: { trigger: '/'; query: string; quoted: boolean; position: 'leading' | 'inline'; span: { start: number; end: number; draftRev: number } }): void;
         arbitrate(key: ArbitrateKey, composing: boolean): string;
+        dismiss?(): void;
       } } | undefined;
       if (!service) throw new Error('Harness 添加菜单服务不可用');
       const trigger = service.sessionOf(next.binding.ctx);
+      dismissMenu.current = () => {
+        if (typeof trigger.dismiss === 'function') trigger.dismiss();
+        else trigger.arbitrate('escape', false);
+      };
       let submitting = false;
       const fileActions = () => {
         const entry = ctx.slots.entriesOfSlot?.('conversation.composer.bar')[0];
@@ -660,7 +709,7 @@ export function ComposerMenu({ ctx, memory, workspaceId, preset, disabled, model
     }).catch(e => {
       if (!abort.signal.aborted) setError(e instanceof Error ? e.message : '添加菜单加载失败');
     });
-    return () => { abort.abort(); disposers.forEach(dispose => dispose()); bridge.current = null; callbacks.current.onReady(null); };
+    return () => { abort.abort(); disposers.forEach(dispose => dispose()); bridge.current = null; dismissMenu.current = null; callbacks.current.onReady(null); };
   }, [ctx, memory, workspaceId, preset, retry, access]);
   return <>
       <button ref={button} className="wb-icon field-settings" type="button" aria-label="添加上下文" aria-haspopup="menu" aria-expanded={menuOpen} title="添加上下文" disabled={disabled || !bridge.current} onClick={e => {

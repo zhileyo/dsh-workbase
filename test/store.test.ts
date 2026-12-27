@@ -72,6 +72,16 @@ test('宿主设置外壳开关随偏好持久化，默认关闭且补丁不互�
   assert.equal((await f.service.snapshot()).preferences.hostSettingsShell, true);
 });
 
+test('文件树增强开关随偏好持久化，默认关闭且补丁不互相覆盖', async () => {
+  const f = fixture();
+  const defaults = initialState().preferences;
+  assert.equal(defaults.workspaceFilesEnhanced, false);
+  await f.service.saveSettings(defaults.theme, {}, { home: defaults.home, root: '', workspaceFilesEnhanced: true });
+  assert.equal((await f.service.snapshot()).preferences.workspaceFilesEnhanced, true);
+  await f.service.setPreferences({ theme: 'warm' });
+  assert.equal((await f.service.snapshot()).preferences.workspaceFilesEnhanced, true);
+});
+
 test('首页统计卡顺序通过偏好持久化，恢复与隐藏卡保留顺序，失败不改旧值', async () => {
   const f = fixture();
   const home = initialState().preferences.home;

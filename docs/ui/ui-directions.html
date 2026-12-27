@@ -261,21 +261,25 @@ input::placeholder{color:var(--muted)}h1,h2,h3,p{margin:0}h1{font-size:29px;line
 .app .diagnostic-empty svg{display:block;margin:0 auto 10px}
 .app .diagnostic-empty strong{display:block;font-size:14px;font-weight:500;color:var(--text)}
 .app .diagnostic-empty p{margin:8px 0 0;font-size:12px;color:var(--muted)}
-.app .diagnostic-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none;margin-bottom:12px}
-.app .diagnostic-list-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;flex:none;min-height:44px;padding:0 16px 12px;border-bottom:1px solid var(--line)}
-.app .diagnostic-list-header strong{font-size:14px;font-weight:500;overflow-wrap:anywhere}
-.app .diagnostic-list-header button{margin-left:auto;flex:none}
-.app .diagnostic-toolbar button,.app .diagnostic-list-header button,.app .diagnostic-item button,.app .diagnostic-feedback button{min-height:32px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12px;background:var(--panel);color:var(--text);white-space:nowrap}
-.app .diagnostic-toolbar button:hover,.app .diagnostic-list-header button:hover,.app .diagnostic-item button:hover,.app .diagnostic-feedback button:hover{background:var(--hover)}
-.app :is(.diagnostic-toolbar,.diagnostic-list-header,.diagnostic-item) button.danger{color:var(--danger-text)}
-.app :is(.diagnostic-toolbar,.diagnostic-list-header,.diagnostic-item,.diagnostic-feedback) button:disabled{opacity:.5;cursor:not-allowed}
+.app .diagnostic-list-header{display:flex;flex-direction:column;gap:8px;flex:none;padding:0 16px 12px;border-bottom:1px solid var(--line)}
+.app .diagnostic-list-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-height:32px}
+.app .diagnostic-list-bar>strong{font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.app .diagnostic-list-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-left:auto}
+.app .diagnostic-list-note{margin:0;font-size:12px;line-height:18px;color:var(--muted);overflow-wrap:anywhere}
+.app .diagnostic-list-header button,.app .diagnostic-item button{min-height:32px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12px;background:var(--panel);color:var(--text);white-space:nowrap}
+.app .diagnostic-list-header button{flex:none}
+.app .diagnostic-list-header button:hover,.app .diagnostic-item button:hover{background:var(--hover)}
+.app :is(.diagnostic-list-header,.diagnostic-item) button.danger{color:var(--danger-text)}
+.app :is(.diagnostic-list-header,.diagnostic-item) button:disabled{opacity:.5;cursor:not-allowed}
 .app .diagnostic-item{cursor:default;flex-wrap:wrap;gap:10px}
 .app .diagnostic-item .stats-item-copy{min-width:140px}
-.app .diagnostic-message,.app .diagnostic-feedback{flex:none;font-size:12px;overflow-wrap:anywhere;margin:0 0 12px;color:var(--muted)}
+.app .diagnostic-message{flex:none;font-size:12px;overflow-wrap:anywhere;margin:0 0 12px;color:var(--muted)}
 .app .diagnostic-message[role="alert"]{color:var(--danger-text)}
-.app .diagnostic-feedback{max-height:180px;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:10px}
-.app .diagnostic-feedback p{margin:0 0 8px}
 .app .diagnostic-confirm-list{max-height:200px;overflow:auto;font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
+.app .diagnostic-confirm-groups{display:flex;flex-direction:column;gap:10px;max-height:240px;margin:0;padding:0;overflow:auto;list-style:none}
+.app .diagnostic-confirm-groups>li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.app .diagnostic-confirm-groups strong{font-size:13px;line-height:20px;font-weight:600}
+.app .diagnostic-confirm-groups span{font-size:12px;line-height:18px;color:var(--muted)}
 .stats-empty{padding:28px 0;color:var(--muted);font-size:13px}
 .stats-diagnostic-state{padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
 .stats-diagnostic-state p{font-size:13px;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
@@ -1318,7 +1322,7 @@ body:has(.app[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 .app .app-header{flex-wrap:nowrap}
 .app .app-header .header-activity{max-width:130px;overflow:hidden;text-overflow:ellipsis}
 .app .app-header .global-search{position:relative;left:auto;transform:none;width:auto;min-width:0;max-width:720px;margin:0 auto;flex:1 1 140px}
-.app .app-header .sync{margin-left:auto;height:36px;min-height:36px;flex:none}
+.app .app-header .sync{height:36px;min-height:36px;flex:none}
 .app .app-header .sync-dot{flex:none}
 .app .app-header .global-search input{height:36px;min-height:36px;padding-top:0;padding-bottom:0;line-height:20px}
 .app .app-header .global-search kbd{top:50%;transform:translateY(-50%)}
@@ -1332,9 +1336,8 @@ body:has(.app[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 .app .app-header .header-actions>button.wb-icon:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 /* 主按钮压不过行内基础规则时补一条悬停反馈：实心底色只压暗一点，不换成 --hover。 */
 .app .app-header .header-actions>button.primary:hover:not(:disabled){filter:brightness(.95)}
-.app .app-header .header-actions{margin-left:auto;gap:6px}
-/* 有 sync 时由 sync 独占左侧弹性间距，避免两个 auto 把中间空隙平分。 */
-.app .app-header .sync+.header-actions{margin-left:0}
+.app .app-header .header-actions{margin-left:0;gap:6px}
+/* 搜索框用自身 auto 外边距在品牌与右侧组之间弹性分配空间，避免固定预留宽度。 */
 /* 宿主窗口工具例外：复用官方紧凑Button，避免工作台工具按钮和温暖主题覆盖。 */
 .app .app-header .wb-project-sidebar-control{display:inline-flex;align-items:center;flex:none;gap:8px}
 .app .app-header .header-actions:has(.wb-project-sidebar-control){gap:8px}
@@ -1346,11 +1349,7 @@ body:has(.app[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 @media(hover:hover){.app .app-header .wb-project-sidebar-control button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,var(--hover))}}
 .app .app-header .wb-project-sidebar-control button:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active,var(--hover))}
 .app .app-header .wb-project-sidebar-control button svg{width:15px;height:15px;stroke-width:1;transform:scaleX(-1)}
-/* 搜索框按整个顶栏居中：绝对定位脱离 flex 剩余空间，左右两组（品牌 154+32 与状态区加按钮约 227）宽度不等也不再把中心带偏。
-   带宽按两侧占位推算：>1100 无「最近活动」时左右各占 200/227，有活动时右侧再占 130+13，故活动出现时单独收窄带宽，任何宽度下都不与右侧状态文字重叠。 */
-@media(min-width:751px){.app .app-header .global-search{position:absolute;inset-inline-start:50%;top:50%;transform:translate(-50%,-50%);width:clamp(240px,calc(100% - 560px),720px);max-width:none;margin:0;flex:none}}
-@media(min-width:751px) and (max-width:1100px){.app .app-header .global-search{width:clamp(240px,calc(100% - 540px),560px)}}
-@media(min-width:1101px){.app .app-header:has(.header-activity) .global-search{width:clamp(240px,calc(100% - 780px),720px)}}
+/* 搜索框不绝对定位：按品牌、同步状态和操作钮的实际宽度弹性占用剩余空间，达到 720px 上限后由 auto 外边距居中，面板或宿主侧栏收窄时不会重叠。 */
 .app .workbase-return{height:32px;padding:0 8px;gap:6px;font-size:13px}
 .app .directory-picker{display:flex;position:relative;width:100%}
 .app .directory-picker input{width:100%;min-width:0;padding-right:42px;cursor:text}
@@ -2025,7 +2024,7 @@ function extensionConfig(){
  const defaults=defaultExtensionConfig(),saved=homepage.extensionConfig;
  return {skills:{source:typeof saved?.skills?.source==='string'?saved.skills.source:defaults.skills.source,autoEnable:typeof saved?.skills?.autoEnable==='boolean'?saved.skills.autoEnable:defaults.skills.autoEnable},mcp:{injection:['always','session'].includes(saved?.mcp?.injection)?saved.mcp.injection:defaults.mcp.injection,timeoutSec:Number.isInteger(saved?.mcp?.timeoutSec)&&saved.mcp.timeoutSec>=1&&saved.mcp.timeoutSec<=300?saved.mcp.timeoutSec:defaults.mcp.timeoutSec,autoReconnect:typeof saved?.mcp?.autoReconnect==='boolean'?saved.mcp.autoReconnect:defaults.mcp.autoReconnect}};
 }
-const defaultHomepage=()=>({composer:true,recent:true,projects:true,stats:true,recentLayout:'cards',statCards:{running:true,recent:true,pending:true,diagnostic:false,skills:true,mcp:false,rss:true},statOrder:['running','pending','recent','skills','rss','diagnostic','mcp'],statDays:7,openOnStartup:false,agentManageTodos:true,pluginUpdateVisible:true,pluginAutoUpdate:false,terminalSettingsVisible:false,speechComponentEnabled:false,extensionConfig:defaultExtensionConfig(),navigation:{sidebarVisible:true,sidebarName:'项目概览',sidebarPosition:2,headerButtonVisible:true}});
+const defaultHomepage=()=>({composer:true,recent:true,projects:true,stats:true,recentLayout:'cards',statCards:{running:true,recent:true,pending:true,diagnostic:false,skills:true,mcp:false,rss:true},statOrder:['running','pending','recent','skills','rss','diagnostic','mcp'],statDays:7,openOnStartup:false,agentManageTodos:true,pluginUpdateVisible:true,pluginAutoUpdate:false,terminalSettingsVisible:false,workspaceFilesEnhanced:false,speechComponentEnabled:false,extensionConfig:defaultExtensionConfig(),navigation:{sidebarVisible:true,sidebarName:'项目概览',sidebarPosition:2,headerButtonVisible:true}});
 function modernizeHomepageStats(home){
  const oldOrder=['running','recent','pending','diagnostic','skills','mcp','rss'],cards=home.statCards;
  const standardOrder=home.statOrder===undefined||Array.isArray(home.statOrder)&&home.statOrder.length===7&&home.statOrder.every((key,i)=>key===oldOrder[i]);
@@ -7242,6 +7241,7 @@ function workspaceSettings(){
  <div class="settings-subtabs" role="tablist" aria-label="其他组件分类"><button type="button" id="settings-tools-tab-general" data-tools-subtab="general" role="tab" aria-selected="true" aria-controls="settings-tools-panel-general">通用组件</button><button type="button" id="settings-tools-tab-speech" data-tools-subtab="speech" role="tab" aria-selected="false" tabindex="-1" aria-controls="settings-tools-panel-speech" ${homepage.speechComponentEnabled?'':'hidden'}>语音朗读</button></div>
  <div class="settings-subpanel" id="settings-tools-panel-general" data-tools-subpanel="general" role="tabpanel" aria-labelledby="settings-tools-tab-general">
  ${row('plugin-update-visible','插件更新','在插件页提供已安装插件的一键更新。',homepage.pluginUpdateVisible)}<div class="setting-dependent" id="plugin-update-options">${row('plugin-auto-update','开启自动更新','启动时后台更新插件，保存后下次启动生效。',homepage.pluginAutoUpdate)}</div>${row('terminal-settings-visible','终端扩展','配置终端字体、字号、配色和 Shell，关闭后保留设置。',homepage.terminalSettingsVisible)}
+ ${row('workspace-files-enhanced','文件树增强','官方侧栏文件树显示隐藏文件和文件夹，并支持拖到会话输入框。',homepage.workspaceFilesEnhanced)}
  ${row('speech-component-enabled','语音朗读','与官方语音朗读插件共用同一开关，切换立即生效；关闭时停止播放，保留配置与密钥。',homepage.speechComponentEnabled)}</div>
  <div class="settings-subpanel" id="settings-tools-panel-speech" data-tools-subpanel="speech" role="tabpanel" aria-labelledby="settings-tools-tab-speech" hidden>${speech}</div>`;
  const backupTabs=[['backup','数据备份'],['restore','数据恢复'],['status','执行状态']];
@@ -7377,7 +7377,7 @@ function saveWorkspaceSettings(){
  const speech={enabled:checked('speech-enabled'),provider:speechOfficial?'deepseek':'compatible',vendor:speechOfficial?undefined:value('speech-provider'),filterMarkdown:checked('speech-filter-markdown'),endpoint:speechOfficial?'https://api.deepseek.com/v1/tools/tts':value('speech-endpoint').trim(),model:value('speech-model').trim(),voice:speechOfficial?value('speech-official-voice'):value('speech-voice').trim(),speed:Number(value('speech-speed'))};
  try{if(checked('speech-component-enabled')){if(speech.endpoint){const url=new URL(speech.endpoint);if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash)throw Error()}if(speech.enabled&&!speech.endpoint||!speech.model||!speech.voice||speech.speed<0.25||speech.speed>4||!Number.isFinite(speech.speed))throw Error()}}catch{selectSettingsTab('tools');selectToolsSettingsTab('speech');return error('请检查播报地址、模型、音色与语速')}
  root=nextRoot;workbaseTheme=document.querySelector('input[name="workbase-theme"]:checked').value;
- homepage={...homepage,language,projectInitialization,rules,...Object.fromEntries(['composer','recent','projects','stats'].map(key=>[key,checked('show-'+key)])),recentLayout:settingsDraft.recentLayout,statCards:Object.fromEntries(statsTabs.map(([key])=>[key,checked('show-stat-'+key)])),statDays:Number(value('stat-days')),openOnStartup:checked('open-on-startup'),agentManageTodos:checked('agent-permission'),pluginUpdateVisible:checked('plugin-update-visible'),pluginAutoUpdate:checked('plugin-auto-update'),terminalSettingsVisible:checked('terminal-settings-visible'),speechComponentEnabled:checked('speech-component-enabled'),navigation:{sidebarName,sidebarVisible:checked('sidebar-visible'),sidebarPosition:Number(value('sidebar-position')),headerButtonVisible:checked('header-button-visible')}};
+ homepage={...homepage,language,projectInitialization,rules,...Object.fromEntries(['composer','recent','projects','stats'].map(key=>[key,checked('show-'+key)])),recentLayout:settingsDraft.recentLayout,statCards:Object.fromEntries(statsTabs.map(([key])=>[key,checked('show-stat-'+key)])),statDays:Number(value('stat-days')),openOnStartup:checked('open-on-startup'),agentManageTodos:checked('agent-permission'),pluginUpdateVisible:checked('plugin-update-visible'),pluginAutoUpdate:checked('plugin-auto-update'),terminalSettingsVisible:checked('terminal-settings-visible'),workspaceFilesEnhanced:checked('workspace-files-enhanced'),speechComponentEnabled:checked('speech-component-enabled'),navigation:{sidebarName,sidebarVisible:checked('sidebar-visible'),sidebarPosition:Number(value('sidebar-position')),headerButtonVisible:checked('header-button-visible')}};
  homepage.extensionConfig=nextExtensions;
  homepage.personalization=Object.fromEntries(['IDENTITY.md','USER.md','SOUL.md','MEMORY.md'].map(file=>[file,value('personal-content-'+file)]));
  if(homepage.speechComponentEnabled)homepage.speech=speech;

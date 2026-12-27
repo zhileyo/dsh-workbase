@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
-import type { ReadAloudControl, ReadAloudControlState } from './api.js';
+import { isConnectionError, type ReadAloudControl, type ReadAloudControlState } from './api.js';
 import type { Command } from '../shared/commands.js';
 import type { Preferences, Snapshot } from '../shared/model.js';
 import { Icon, IconButton, Modal, ModalFlow, Picker, preventImeSubmit, type ModalState } from './ui.js';
@@ -129,6 +129,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
   const [sessionTodoVisible, setSessionTodoVisible] = useEditableState(snapshot.preferences.sessionTodoVisible ?? true, edited);
   const [sessionTodoPersistent, setSessionTodoPersistent] = useEditableState(snapshot.preferences.sessionTodoPersistent ?? false, edited);
   const [hostSettingsShell, setHostSettingsShell] = useEditableState(snapshot.preferences.hostSettingsShell ?? false, edited);
+  const [workspaceFilesEnhanced, setWorkspaceFilesEnhanced] = useEditableState(snapshot.preferences.workspaceFilesEnhanced ?? false, edited);
   // 宿主设置外壳重绘依赖 :has() 锚定 DOM；旧引擎里开关会静默无效，所以直接禁用并说明。
   const hostShellSupported = typeof CSS !== 'undefined' && CSS.supports('selector(:has(*))');
   const [backup, setBackup] = useEditableState(snapshot.preferences.backup, edited);
@@ -273,7 +274,7 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
         expectedRevision,
         options: { language, home, root: root.trim(),
       projectInitialization: initialization, extensionConfig,
-      openOnStartup, agentManageTodos, pluginAutoUpdate, terminalSettingsVisible, speechComponentEnabled, sessionTodoVisible, sessionTodoPersistent, hostSettingsShell, backup: { ...backup, directory: backup.directory.trim() },
+      openOnStartup, agentManageTodos, pluginAutoUpdate, terminalSettingsVisible, speechComponentEnabled, sessionTodoVisible, sessionTodoPersistent, hostSettingsShell, workspaceFilesEnhanced, backup: { ...backup, directory: backup.directory.trim() },
       ...(!pluginUpdateBusy ? { pluginUpdateVisible } : {}),
       navigation: { ...navigation, sidebarName: navigation.sidebarName.trim() || snapshot.preferences.navigation.sidebarName } } });
       if (!current()) return;
@@ -285,7 +286,11 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
       // 保存后保留抽屉：多数场景是接着改另一项，关掉再重开比继续编辑更贵。
       notify?.(t('设置已保存'), 'success');
       } catch (error) {
-        if (current()) setSaveError(error instanceof Error ? error.message : '保存失败');
+        if (current()) {
+          const message = error instanceof Error ? error.message : '保存失败';
+          if (isConnectionError(error) && notify) notify(message, 'info');
+          else setSaveError(message);
+        }
       } finally {
         if (task.current.lock === 'save') task.current.lock = '';
         if (task.current.mounted) setSubmitting(false);
@@ -431,6 +436,8 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
             <input type="checkbox" aria-label="终端扩展" checked={terminalSettingsVisible} disabled={busy} onChange={e => setTerminalSettingsVisible(e.target.checked)}/></label>
           <label className="wb-setting-row setting-row"><div><strong>统一设置弹窗样式</strong><small>{hostShellSupported ? '开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。' : '当前宿主不支持该样式，无法启用。'}</small></div>
             <input type="checkbox" aria-label="统一设置弹窗样式" checked={hostSettingsShell} disabled={busy || !hostShellSupported} onChange={e => setHostSettingsShell(e.target.checked)}/></label>
+          <label className="wb-setting-row setting-row"><div><strong>文件树增强</strong><small>官方侧栏文件树显示隐藏文件和文件夹，并支持拖到会话输入框。</small></div>
+            <input type="checkbox" aria-label="文件树增强" checked={workspaceFilesEnhanced} disabled={busy} onChange={e => setWorkspaceFilesEnhanced(e.target.checked)}/></label>
           {pluginUpdateBusy && <p className="settings-inline-note" role="status">插件正在检查或更新，完成后可调整入口显示。</p>}
           <label className="wb-setting-row setting-row"><div><strong>语音朗读</strong><small>与官方语音朗读插件共用同一开关，切换立即生效；关闭时停止播放，保留配置与密钥。</small></div>
             <input type="checkbox" aria-label="语音朗读" checked={speechComponentEnabled} disabled={busy || restoreBusy || speechSave.busy || speechReadAloudBusy}

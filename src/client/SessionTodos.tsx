@@ -42,12 +42,20 @@ export function resolveSessionTodoOpen(sessionId: string, enabled: boolean, pers
   return manual && manual.sessionId === sessionId ? manual.open : persistent;
 }
 
+/** 当前会话的官方右侧边栏是否展开；未选中的会话面板带 hidden，不误判为打开。 */
+export function isSessionRightSidebarOpen(sessionId: string, root: ParentNode | null = typeof document !== 'undefined' ? document : null): boolean {
+  if (!root || typeof root.querySelectorAll !== 'function') return false;
+  const panels = Array.from(root.querySelectorAll<HTMLElement>('[data-sidebar-right-open]'));
+  return panels.some(panel => panel.getAttribute('data-sidebar-right-session') === sessionId
+    && !(typeof panel.closest === 'function' && panel.closest('[hidden]')));
+}
+
 type UndoState =
   | { kind: 'toggle'; todo: Todo; previousDone: boolean; expiresAt: number }
   | { kind: 'delete'; token: string; title: string; expiresAt: number };
 
 /** 项目待办的会话侧栏：分组、行内操作与项目详情共用同一套偏好和写入命令。 */
-export function SessionTodoPanel({ project, snapshot, client, loadError, refresh, updateSnapshot, openProject }: {
+export function SessionTodoPanel({ project, snapshot, client, loadError, refresh, updateSnapshot, openProject, closing = false }: {
   project: Project;
   snapshot: Snapshot;
   client: SessionTodoClient;
@@ -55,6 +63,7 @@ export function SessionTodoPanel({ project, snapshot, client, loadError, refresh
   refresh(): Promise<void>;
   updateSnapshot(updater: (current: Snapshot) => Snapshot): void;
   openProject(projectId: string, todoId?: string): void;
+  closing?: boolean;
 }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
@@ -216,7 +225,7 @@ export function SessionTodoPanel({ project, snapshot, client, loadError, refresh
     <p>{t(groupKey === 'pending' ? '记录下一步或在对话中让 Agent 创建。' : '完成的待办会显示在这里。')}</p>
   </div>;
 
-  return <aside id="wb-session-todos-panel" className="wb-session-todos" aria-label={t('项目待办')}>
+  return <aside id="wb-session-todos-panel" className="wb-session-todos" aria-label={t('项目待办')} data-closing={closing ? 'true' : undefined}>
     <div className="wb-session-todos-head">
       <span className="wb-session-todos-icon" aria-hidden="true"><Icon name="stats-todos" size={16}/></span>
       <div className="wb-session-todos-heading">

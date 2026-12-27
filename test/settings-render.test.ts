@@ -52,10 +52,10 @@ test('其他组件默认显示通用组件，语音二级菜单仅在组件开�
   assert.match(html(false), /id="wb-settings-tools-tab-speech"[^>]*hidden=""/);
   assert.doesNotMatch(html(true), /id="wb-settings-tools-tab-speech"[^>]*hidden=""/);
   const general = html(false).split('id="wb-settings-tools-panel-general"')[1]!.split('id="wb-settings-tools-panel-speech"')[0]!;
-  for (const text of ['插件更新', '终端扩展', 'aria-label="语音朗读"', '当前宿主不支持该样式，无法启用。'])
+  for (const text of ['插件更新', '终端扩展', 'aria-label="统一设置弹窗样式"', 'aria-label="文件树增强"', 'aria-label="语音朗读"', '当前宿主不支持该样式，无法启用。'])
     assert.ok(general.includes(text), text);
-  // 宿主设置弹窗开关排在终端扩展之后、语音朗读之前。
-  assert.match(general, /终端扩展[\s\S]*aria-label="统一设置弹窗样式"[\s\S]*aria-label="语音朗读"/);
+  // 宿主设置弹窗开关排在终端扩展之后，文件树增强位于其与语音朗读之间。
+  assert.match(general, /终端扩展[\s\S]*aria-label="统一设置弹窗样式"[\s\S]*aria-label="文件树增强"[\s\S]*aria-label="语音朗读"/);
   assert.ok(source.includes('开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。'));
 });
 
@@ -100,6 +100,11 @@ test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内
     'ul:has([data-plugin-entry])',
     // 模型卡片内的输入框不受 240px 限制；下拉菜单至少与触发按钮同宽。
     'ul:has([data-slot="settings.models.provider-card"]) input[type]{box-sizing:border-box;width:100%',
+    '[data-auxiliary-slot] :is(select,input[type="text"],input[type="number"],button[aria-haspopup="menu"])',
+    'div:has(> span + span > button[aria-haspopup="menu"]) :is(select,input[type="text"],input[type="number"],button[aria-haspopup="menu"]){box-sizing:border-box;width:100%!important;min-width:0!important;max-width:none!important}',
+    // 辅助模型行在宽容器下收窄模型列，避免下拉随抽屉宽度拉得过长。
+    '@container (min-width:500px){',
+    'grid-template-columns:minmax(0,1fr) minmax(0,min(320px,40%)) minmax(0,8.5rem)',
     '[role="menu"]{min-width:anchor-size(width)}',
   ];
   for (const fragment of required) assert.ok(block.includes(fragment), fragment);

@@ -7,7 +7,8 @@ import { runInNewContext } from 'node:vm';
 import { webcrypto as crypto } from 'node:crypto';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { SessionTodoPanel, completedTodos, findSessionProject, pendingTodos, resolveSessionTodoOpen, type SessionTodoClient } from '../src/client/SessionTodos.js';
+import { parseHTML } from 'linkedom';
+import { SessionTodoPanel, completedTodos, findSessionProject, isSessionRightSidebarOpen, pendingTodos, resolveSessionTodoOpen, type SessionTodoClient } from '../src/client/SessionTodos.js';
 import { defaultDetail, emptyMark, initialState, type Project, type Snapshot, type Todo } from '../src/shared/model.js';
 import { setLanguage } from '../src/client/i18n.js';
 import type { ClientPort } from '../src/client/api.js';
@@ -227,6 +228,20 @@ test('待办入口开合遵从总开关与常驻设置，手动切换只作用�
   assert.equal(resolveSessionTodoOpen('s1', true, false, { sessionId: 's1', open: true }), true);
 });
 
+test('只把当前可见会话的官方右侧边栏展开当作打开状态', () => {
+  const { document } = parseHTML(`<main>
+    <div data-sidebar-right-session="s1"><div data-sidebar-right-session="s1" data-sidebar-right-open="true"></div></div>
+    <div data-sidebar-right-session="s2" hidden><div data-sidebar-right-session="s2" data-sidebar-right-open="true"></div></div>
+    <div data-sidebar-right-session="s3"><div data-sidebar-right-session="s3"></div></div>
+  </main>`);
+  const root = document as unknown as ParentNode;
+  assert.equal(isSessionRightSidebarOpen('s1', root), true);
+  assert.equal(isSessionRightSidebarOpen('s2', root), false);
+  assert.equal(isSessionRightSidebarOpen('s3', root), false);
+  assert.equal(isSessionRightSidebarOpen('s4', root), false);
+  assert.equal(isSessionRightSidebarOpen('s1', null), false);
+});
+
 test('顶栏待办与自动朗读按钮共用 28px 方形规格，选中态复用悬停色且不再显示数量角标', async () => {
   const css = await readFile(new URL('../src/client/styles.css', import.meta.url), 'utf8');
   const dock = await readFile(new URL('../src/client/SessionTodoDock.tsx', import.meta.url), 'utf8');
@@ -235,6 +250,10 @@ test('顶栏待办与自动朗读按钮共用 28px 方形规格，选中态复�
   assert.match(css, /button\.wb-header-icon-btn\[aria-expanded="true"\]\{background:var\(--dsw-alias-interactive-bg-hover\)/);
   assert.match(css, /button\.wb-header-icon-btn\[aria-pressed="true"\]/);
   assert.match(css, /\.wb-session-todos\{[^}]*z-index:0;/);
+  assert.match(css, /\.wb-session-todos\[data-closing="true"\]\{animation:wb-session-todos-out \.18s cubic-bezier\(\.4,0,1,1\) both;pointer-events:none\}/);
+  assert.match(css, /@keyframes wb-session-todos-out\{from\{opacity:1;transform:none\}to\{opacity:0;transform:translateX\(8px\)\}\}/);
+  assert.match(css, /@media\(prefers-reduced-motion:reduce\)\{\.wb-session-todos,\.wb-session-todos\[data-closing="true"\]\{animation:none\}/);
+  assert.match(dock, /setTimeout\(\(\) => \{[\s\S]*?\}, 180\);/);
   assert.ok(!css.includes('wb-session-todo-badge') && !dock.includes('wb-session-todo-badge'));
   assert.match(dock, /<Button variant="ghost" size="sm" className="wb-header-icon-btn"/);
   assert.match(speech, /<Button variant="ghost" size="sm" className="wb-header-icon-btn"/);

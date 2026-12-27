@@ -257,21 +257,25 @@ input::placeholder{color:var(--muted)}h1,h2,h3,p{margin:0}h1{font-size:29px;line
 :scope .diagnostic-empty svg{display:block;margin:0 auto 10px}
 :scope .diagnostic-empty strong{display:block;font-size:14px;font-weight:500;color:var(--text)}
 :scope .diagnostic-empty p{margin:8px 0 0;font-size:12px;color:var(--muted)}
-:scope .diagnostic-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;flex:none;margin-bottom:12px}
-:scope .diagnostic-list-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;flex:none;min-height:44px;padding:0 16px 12px;border-bottom:1px solid var(--line)}
-:scope .diagnostic-list-header strong{font-size:14px;font-weight:500;overflow-wrap:anywhere}
-:scope .diagnostic-list-header button{margin-left:auto;flex:none}
-:scope .diagnostic-toolbar button,:scope .diagnostic-list-header button,:scope .diagnostic-item button,:scope .diagnostic-feedback button{min-height:32px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12px;background:var(--panel);color:var(--text);white-space:nowrap}
-:scope .diagnostic-toolbar button:hover,:scope .diagnostic-list-header button:hover,:scope .diagnostic-item button:hover,:scope .diagnostic-feedback button:hover{background:var(--hover)}
-:scope :is(.diagnostic-toolbar,.diagnostic-list-header,.diagnostic-item) button.danger{color:var(--danger-text)}
-:scope :is(.diagnostic-toolbar,.diagnostic-list-header,.diagnostic-item,.diagnostic-feedback) button:disabled{opacity:.5;cursor:not-allowed}
+:scope .diagnostic-list-header{display:flex;flex-direction:column;gap:8px;flex:none;padding:0 16px 12px;border-bottom:1px solid var(--line)}
+:scope .diagnostic-list-bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;min-height:32px}
+:scope .diagnostic-list-bar>strong{font-size:14px;font-weight:500;overflow-wrap:anywhere}
+:scope .diagnostic-list-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-left:auto}
+:scope .diagnostic-list-note{margin:0;font-size:12px;line-height:18px;color:var(--muted);overflow-wrap:anywhere}
+:scope .diagnostic-list-header button,:scope .diagnostic-item button{min-height:32px;padding:5px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12px;background:var(--panel);color:var(--text);white-space:nowrap}
+:scope .diagnostic-list-header button{flex:none}
+:scope .diagnostic-list-header button:hover,:scope .diagnostic-item button:hover{background:var(--hover)}
+:scope :is(.diagnostic-list-header,.diagnostic-item) button.danger{color:var(--danger-text)}
+:scope :is(.diagnostic-list-header,.diagnostic-item) button:disabled{opacity:.5;cursor:not-allowed}
 :scope .diagnostic-item{cursor:default;flex-wrap:wrap;gap:10px}
 :scope .diagnostic-item .stats-item-copy{min-width:140px}
-:scope .diagnostic-message,:scope .diagnostic-feedback{flex:none;font-size:12px;overflow-wrap:anywhere;margin:0 0 12px;color:var(--muted)}
+:scope .diagnostic-message{flex:none;font-size:12px;overflow-wrap:anywhere;margin:0 0 12px;color:var(--muted)}
 :scope .diagnostic-message[role="alert"]{color:var(--danger-text)}
-:scope .diagnostic-feedback{max-height:180px;overflow:auto;padding:12px;border:1px solid var(--line);border-radius:10px}
-:scope .diagnostic-feedback p{margin:0 0 8px}
 :scope .diagnostic-confirm-list{max-height:200px;overflow:auto;font-size:12px;overflow-wrap:anywhere;color:var(--muted)}
+:scope .diagnostic-confirm-groups{display:flex;flex-direction:column;gap:10px;max-height:240px;margin:0;padding:0;overflow:auto;list-style:none}
+:scope .diagnostic-confirm-groups>li{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+:scope .diagnostic-confirm-groups strong{font-size:13px;line-height:20px;font-weight:600}
+:scope .diagnostic-confirm-groups span{font-size:12px;line-height:18px;color:var(--muted)}
 .stats-empty{padding:28px 0;color:var(--muted);font-size:13px}
 .stats-diagnostic-state{padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}
 .stats-diagnostic-state p{font-size:13px;color:var(--muted);margin-top:8px;overflow-wrap:anywhere}
@@ -1314,7 +1318,7 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .app-header{flex-wrap:nowrap}
 :scope .app-header .header-activity{max-width:130px;overflow:hidden;text-overflow:ellipsis}
 :scope .app-header .global-search{position:relative;left:auto;transform:none;width:auto;min-width:0;max-width:720px;margin:0 auto;flex:1 1 140px}
-:scope .app-header .sync{margin-left:auto;height:36px;min-height:36px;flex:none}
+:scope .app-header .sync{height:36px;min-height:36px;flex:none}
 :scope .app-header .sync-dot{flex:none}
 :scope .app-header .global-search input{height:36px;min-height:36px;padding-top:0;padding-bottom:0;line-height:20px}
 :scope .app-header .global-search kbd{top:50%;transform:translateY(-50%)}
@@ -1328,9 +1332,8 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 :scope .app-header .header-actions>button.wb-icon:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 /* 主按钮压不过行内基础规则时补一条悬停反馈：实心底色只压暗一点，不换成 --hover。 */
 :scope .app-header .header-actions>button.primary:hover:not(:disabled){filter:brightness(.95)}
-:scope .app-header .header-actions{margin-left:auto;gap:6px}
-/* 有 sync 时由 sync 独占左侧弹性间距，避免两个 auto 把中间空隙平分。 */
-:scope .app-header .sync+.header-actions{margin-left:0}
+:scope .app-header .header-actions{margin-left:0;gap:6px}
+/* 搜索框用自身 auto 外边距在品牌与右侧组之间弹性分配空间，避免固定预留宽度。 */
 /* 宿主窗口工具例外：复用官方紧凑Button，避免工作台工具按钮和温暖主题覆盖。 */
 :scope .app-header .wb-project-sidebar-control{display:inline-flex;align-items:center;flex:none;gap:8px}
 :scope .app-header .header-actions:has(.wb-project-sidebar-control){gap:8px}
@@ -1342,11 +1345,7 @@ body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
 @media(hover:hover){:scope .app-header .wb-project-sidebar-control button:hover:not(:disabled){background:var(--dsw-alias-interactive-bg-hover,var(--hover))}}
 :scope .app-header .wb-project-sidebar-control button:active:not(:disabled){background:var(--dsw-alias-interactive-bg-active,var(--hover))}
 :scope .app-header .wb-project-sidebar-control button svg{width:15px;height:15px;stroke-width:1;transform:scaleX(-1)}
-/* 搜索框按整个顶栏居中：绝对定位脱离 flex 剩余空间，左右两组（品牌 154+32 与状态区加按钮约 227）宽度不等也不再把中心带偏。
-   带宽按两侧占位推算：>1100 无「最近活动」时左右各占 200/227，有活动时右侧再占 130+13，故活动出现时单独收窄带宽，任何宽度下都不与右侧状态文字重叠。 */
-@container workbase (min-width:751px){:scope .app-header .global-search{position:absolute;inset-inline-start:50%;top:50%;transform:translate(-50%,-50%);width:clamp(240px,calc(100% - 560px),720px);max-width:none;margin:0;flex:none}}
-@container workbase (min-width:751px) and (max-width:1100px){:scope .app-header .global-search{width:clamp(240px,calc(100% - 540px),560px)}}
-@container workbase (min-width:1101px){:scope .app-header:has(.header-activity) .global-search{width:clamp(240px,calc(100% - 780px),720px)}}
+/* 搜索框不绝对定位：按品牌、同步状态和操作钮的实际宽度弹性占用剩余空间，达到 720px 上限后由 auto 外边距居中，面板或宿主侧栏收窄时不会重叠。 */
 :scope .workbase-return{height:32px;padding:0 8px;gap:6px;font-size:13px}
 :scope .directory-picker{display:flex;position:relative;width:100%}
 :scope .directory-picker input{width:100%;min-width:0;padding-right:42px;cursor:text}

@@ -139,6 +139,10 @@ export const english: Record<string, string> = Object.fromEntries(`
 开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。|Use the same bottom-sheet style as Workbase for the host settings dialog; its items and save behavior stay unchanged.
 当前宿主不支持该样式，无法启用。|This host does not support this style, so it cannot be enabled.
 与官方语音朗读插件共用同一开关，切换立即生效；关闭时停止播放，保留配置与密钥。|Shares one switch with the official read-aloud plugin; changes take effect immediately. Turning it off stops playback and keeps settings and credentials.
+文件树增强|File tree enhancements
+官方侧栏文件树显示隐藏文件和文件夹，并支持拖到会话输入框。|Show hidden files and folders in the official sidebar file tree, and drag them into the session input.
+当前会话正在提交，暂时无法插入文件|The session is submitting, so files cannot be inserted right now.
+输入框未接受文件引用，请重试|The input box did not accept the file reference. Try again.
 通用组件|General components
 其他组件分类|Other component categories
 保存后启用会话播报；关闭时停止播放，保留配置与密钥。|Save to enable conversation speech. Disabling stops playback and keeps settings and credentials.
@@ -1553,7 +1557,6 @@ npm 官方源|Official npm registry
 外观布局分类|Appearance sections
 大小未知|Unknown size
 失败|Failed
-失败详情|Failure details
 孤儿|Orphaned
 孤儿子代理|Orphaned subagents
 孤儿子代理尚未检查，请重新检查|Orphaned subagents have not been checked; check again
@@ -1781,7 +1784,7 @@ npm 官方源|Official npm registry
 暂时无法打开目录，请在项目详情复制路径后手动打开|Could not open the directory. Copy its path from project details and open it manually.
 暂时无法打开目录，请复制路径后手动打开|Could not open the directory. Copy its path and open it manually.
 暂时无法读取会话内容|Session content is temporarily unavailable
-暂时无法读取项目，请重试。|Projects are temporarily unavailable. Retry.
+无法读取项目|Projects could not be read.
 更新|Update
 更新于|Updated
 更新全部（|Update all (
@@ -2168,6 +2171,7 @@ Agent 不允许撤销删除|Agents cannot undo deletion
 当前宿主不支持添加项目|The host does not support adding projects
 当前宿主不支持创建目录|The host does not support directory creation
 该目录重新注册，请选择恢复原项目或作为新项目|This directory is being registered again. Restore the original project or add it as new.
+恢复原项目将保留 {p0} 个待办、{p1} 个同目录会话，以及项目标记与规则；作为新项目不会带入旧项目数据。|Restoring keeps {p0} tasks, {p1} sessions from this directory, project marks and rules; adding as a new project will not carry over the old data.
 当前宿主不支持会话全文检索|The host does not support full-text session search
 当前宿主不提供模式和模型目录|The host does not provide mode and model catalogs
 当前宿主不支持创建会话|The host does not support session creation
@@ -2334,7 +2338,11 @@ https://github.com/用户名/仓库.git 或 git@主机:路径|https://github.com
 查看全部版本|View all versions
 当前|Current
 这一版还没有写更新说明。|No release notes for this version yet.
-工作台服务端未加载，请重启 DeepSeek Harness 后重试|Workbase server is not loaded. Restart DeepSeek Harness and try again.
+工作台服务端未加载。请重启 DeepSeek Harness 后重试；若仍失败，请检查工作台插件是否与当前版本兼容并更新插件。|Workbase server is not loaded. Restart DeepSeek Harness and try again; if it still fails, check whether the plugin is compatible with this version and update it.
+工作台插件与当前 DeepSeek Harness 版本不兼容，服务端未加载。请在插件管理页查看版本要求并更新工作台插件，然后重启。|The Workbase plugin is incompatible with this DeepSeek Harness version, so the server was not loaded. Check the version requirement in the plugin manager, update the plugin, then restart.
+工作台插件不支持当前平台，服务端未加载。请安装支持当前平台的插件版本后重启。|The Workbase plugin does not support this platform, so the server was not loaded. Install a plugin version that supports this platform, then restart.
+工作台服务端加载失败。请在插件管理页查看工作台插件错误详情，修复或更新插件后重启。|The Workbase server failed to load. Check the plugin error details in the plugin manager, fix or update the plugin, then restart.
+无法连接 DeepSeek Harness，请检查宿主是否正在运行后重试|Cannot connect to DeepSeek Harness. Check that the host is running and try again.
 搬移失败|Move failed
 不初始化时不能启用 Git|Git cannot be enabled without initialization
 读不到会话记录|Cannot read the session record
@@ -2454,6 +2462,26 @@ Git 初始化|Git initialization
 将从 DSH 中永久删除 {p0} 个目录的残留会话日志、索引和缓存，不会删除本地目录，也无法撤销。执行前会再次复查目录是否仍关联、是否有活动会话及会话变化。|Permanently delete leftover session logs, indexes and caches for {p0} directories from DSH. Local directories are not deleted. This cannot be undone. Each directory is rechecked for workspace association, active sessions and session changes.
 目录下存在 {p0} 个活动会话，已停止清理|{p0} sessions are active in this directory; cleanup stopped.
 修复候选与异常类型不匹配|Repair candidates do not match the issue type.
+一键清理|Clean up all
+一键清理（{p0}）|Clean up all ({p0})
+一键清理全部异常|Clean up all issues
+确认清理|Confirm cleanup
+一次清理全部可处理异常，不受搜索条件影响|Clean up all repairable issues at once, regardless of search filters
+将处理 {p0} 项可清理异常；永久删除操作无法撤销。执行前会逐项复查，已开始对话、正在使用或状态变化的对象会跳过。|Process {p0} repairable issues. Permanent deletions cannot be undone. Each item is rechecked; started, active or changed items are skipped.
+清理 {p0} 个目录的残留会话日志、索引和缓存，不会删除本地目录。|Clean up leftover session logs, indexes and caches for {p0} directories without deleting local directories.
+重建 {p0} 个会话的列表缓存。|Rebuild list caches for {p0} sessions.
+永久清理 {p0} 个子代理的日志、索引和缓存。|Permanently remove logs, indexes and caches of {p0} subagents.
+永久删除 {p0} 个空会话的日志、索引和缓存。|Permanently delete logs, indexes and caches of {p0} empty sessions.
+清理目录残留（{p0}）|Clean up directory leftovers ({p0})
+重建缓存（{p0}）|Rebuild cache ({p0})
+清理残留（{p0}）|Clean up leftovers ({p0})
+删除全部空会话（{p0}）|Delete all empty sessions ({p0})
+清理全部（{p0}）|Clean up all ({p0})
+重建全部（{p0}）|Rebuild all ({p0})
+删除全部（{p0}）|Delete all ({p0})
+清理所有未关联目录残留，不受搜索条件影响|Clean up all unassociated directory leftovers, regardless of search filters
+重建所有列表缓存，不受搜索条件影响|Rebuild all list caches, regardless of search filters
+清理所有孤儿子代理残留，不受搜索条件影响|Clean up all orphaned subagent leftovers, regardless of search filters
 `.trim().split('\n').map(line => {
   const divider = line.indexOf('|');
   return [line.slice(0, divider), line.slice(divider + 1)];

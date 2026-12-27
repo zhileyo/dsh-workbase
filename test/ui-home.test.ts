@@ -223,6 +223,37 @@ test('首页统计卡拖拽与键盘排序保存偏好，失败恢复，拖后�
   assert.equal(card('running').props.draggable, false);
 });
 
+test('项目跳转先乐观切换视图，不等待偏好写入完成也不占用全局 busy', async () => {
+  const { snapshot } = fixture();
+  const second = { ...snapshot.projects[0]!, projectId: 'p2', workspaceId: 'w2', title: '另一个', path: '/other' };
+  const withSecond = { ...snapshot, projects: [snapshot.projects[0]!, second] };
+  let finish!: () => void;
+  let current = withSecond;
+  const api = {
+    subscribe() { return () => {}; }, forgeAvailable: () => false,
+    call(command: any) {
+      if (command.op === 'snapshot') return Promise.resolve(current);
+      if (command.op === 'preferences') {
+        current = { ...current, preferences: { ...current.preferences, ...command.patch } };
+        return new Promise(resolve => { finish = () => resolve({ saved: true, revision: 2 }); });
+      }
+      return Promise.resolve(current);
+    },
+  };
+  const h = await harness('src/client/Workbase.tsx', 'Workbase', { api: api as any, memory: new UiMemory() },
+    { effects: true, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} });
+  h.seedSnapshot(snapshot);
+  h.render(); h.commitLayout(); await flush();
+  const home = h.render().find(n => n.type?.name === 'Home')!;
+  home.props.navigate('p2');
+  const optimistic = h.render();
+  assert.ok(optimistic.some(n => n.type?.name === 'Detail' && n.props.project.projectId === 'p2'), '目标项目详情立即渲染');
+  assert.equal(optimistic.some(n => String(n.props?.className ?? '').includes('wb-saving')), false, '偏好切换不锁全局 busy');
+  await flush();
+  finish(); await flush();
+  assert.ok(h.render().some(n => n.type?.name === 'Detail' && n.props.project.projectId === 'p2'));
+});
+
 test('未落盘的操作失败改为 Toast，写入成功后的刷新失败仍保留顶部横幅', async () => {
   const { snapshot } = fixture();
   let failAction = true, failRefresh = false;
@@ -247,9 +278,45 @@ test('未落盘的操作失败改为 Toast，写入成功后的刷新失败仍�
   assert.equal(tree.find(n => String(n.props?.className ?? '').includes('wb-error banner')), undefined);
   failAction = false;
   failRefresh = true;
-  await mutate({ projectFilter: 'archived' });
+  const committed = await mutate({ projectFilter: 'archived' });
   tree = h.render();
+  assert.equal(committed, true, '写入已提交但刷新失败时仍返回成功');
   assert.ok(tree.find(n => String(n.props?.className ?? '').includes('wb-error banner')), '刷新失败继续显示顶部横幅');
+});
+
+test('较早的偏好写入失败不清空较新请求的乐观状态', async () => {
+  const { snapshot } = fixture();
+  const pending: { resolve(value: unknown): void; reject(error: Error): void }[] = [];
+  let current = snapshot;
+  const api = {
+    subscribe() { return () => {}; }, forgeAvailable: () => false,
+    call(command: any) {
+      if (command.op === 'snapshot') return Promise.resolve(current);
+      if (command.op === 'preferences') {
+        return new Promise((resolve, reject) => pending.push({ resolve, reject }));
+      }
+      return Promise.resolve(current);
+    },
+  };
+  const h = await harness('src/client/Workbase.tsx', 'Workbase', { api: api as any, memory: new UiMemory() },
+    { effects: true, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {} });
+  h.seedSnapshot(snapshot);
+  h.render(); h.commitLayout(); await flush();
+  const home = h.render().find(n => n.type?.name === 'Home')!;
+  const first = home.props.mutate({ op: 'preferences', patch: { projectFilter: 'favorite' } });
+  const second = home.props.mutate({ op: 'preferences', patch: { projectFilter: 'archived' } });
+  await flush();
+  assert.equal(pending.length, 1, '偏好写入串行排队');
+  pending[0]!.reject(new Error('参数不合法'));
+  await flush();
+  assert.equal(h.render().find(n => n.type?.name === 'Home')!.props.snapshot.preferences.projectFilter, 'archived', '较新请求的乐观偏好保留');
+  assert.equal(pending.length, 2, '第二个写入继续执行');
+  current = { ...snapshot, preferences: { ...snapshot.preferences, projectFilter: 'archived' } };
+  pending[1]!.resolve({ saved: true, revision: 2 });
+  await flush();
+  await Promise.allSettled([first, second]);
+  assert.equal(h.render().find(n => n.type?.name === 'Home')!.props.snapshot.preferences.projectFilter, 'archived');
+  h.unmount();
 });
 
 test('头部入口直达：挂载后消费暂存项目切到详情，未知项目只清暂存不切换', async () => {

@@ -16,6 +16,13 @@ function checkCases(cases: readonly (readonly [string, () => void])[]) {
 
 test('原型样式生成、剪枝与响应式不变量', () => {
   checkCases([
+    ['顶栏搜索弹性分配剩余宽度，不与品牌或右侧控件重叠', () => {
+      assert.match(css, /:scope \.app-header \.global-search\{position:relative;[^}]*margin:0 auto;flex:1 1 140px\}/);
+      assert.match(css, /:scope \.app-header \.sync\{height:36px;min-height:36px;flex:none\}/);
+      assert.match(css, /:scope \.app-header \.header-actions\{margin-left:0;gap:6px\}/);
+      assert.doesNotMatch(css, /\.app-header \.global-search\{[^}]*position:absolute/);
+      assert.doesNotMatch(css, /calc\(100% - (?:540|560|780)px\)/);
+    }],
     ['项目右栏入口保持官方28px控件与15px镜像图标，展开后隐藏整个分隔组', () => {
       assert.match(css, /\.wb-project-sidebar-control button\{[^}]*width:28px;min-width:28px;height:28px;min-height:28px;[^}]*font-size:12px;line-height:18px/);
       assert.match(css, /\.wb-project-sidebar-control button svg\{width:15px;height:15px;stroke-width:1;transform:scaleX\(-1\)\}/);
@@ -92,6 +99,14 @@ test('原型样式生成、剪枝与响应式不变量', () => {
       assert.match(css, /\.integration-detail-head\{[^}]*height:72px;min-height:72px/);
       assert.match(css, /@container workbase \(max-width:650px\)\{:scope \.integration-detail-head\{height:60px;min-height:60px/);
     }],
+    ['诊断列表标题栏收纳批量操作与分类说明，旧独立工具栏样式已移除', () => {
+      assert.match(css, /\.diagnostic-list-header\{display:flex;flex-direction:column;gap:8px/);
+      assert.match(css, /\.diagnostic-list-bar\{display:flex;align-items:center;justify-content:space-between/);
+      assert.match(css, /\.diagnostic-list-actions\{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-left:auto\}/);
+      assert.match(css, /\.diagnostic-list-note\{margin:0;font-size:12px;line-height:18px;color:var\(--muted\)/);
+      assert.match(css, /\.diagnostic-confirm-groups>li\{display:flex;flex-direction:column/);
+      assert.doesNotMatch(css, /\.diagnostic-toolbar/);
+    }],
     ['剪枝后规则块仍然配平，且保留原型注释与关键帧', () => {
       assert.equal(css.split('{').length, css.split('}').length);
       assert.match(css, /@keyframes/);
@@ -152,6 +167,20 @@ test('原型外围组件样式契约', () => {
       assert.match(css, /\.stats-item\[data-migration-state=expired\] \.stats-item-state\{color:var\(--warntext\)\}/);
       assert.match(css, /\.stats-item\[data-migration-state=reverted\] \.stats-item-state\{color:var\(--muted\)\}/);
       assert.match(css, /\.stats-item \.stats-item-when\{flex:none;font-size:12px;color:var\(--muted\);font-variant-numeric:tabular-nums\}/);
+    }],
+  ]);
+});
+
+test('终端菜单固定字体高度并压住宿主 portal 的整屏高度规则', () => {
+  checkCases([
+    ['字体菜单固定 320px、低高度窗口按视口收敛，且覆盖宿主 height:fit-content', () => {
+      assert.match(adapter, /\.wb-terminal-shell-menu,\.wb-terminal-font-menu,\.wb-terminal-palette-menu\{width:0!important;[^}]*max-height:min\(320px,var\(--dsh-anchored-max-height,320px\),calc\(100dvh - 24px\)\)!important;overflow:hidden\}/);
+      assert.match(adapter, /\.wb-terminal-font-menu\{height:min\(320px,calc\(100dvh - 24px\)\)!important\}/);
+      assert.match(adapter, /\.wb-terminal-shell-menu,\.wb-terminal-palette-menu\{height:auto!important;min-height:0\}/);
+    }],
+    ['三个终端菜单内部列表承担滚动，字体菜单预留滚动条槽', () => {
+      assert.match(adapter, /\.wb-terminal-shell-menu>\[role=presentation\],\.wb-terminal-font-menu>\[role=presentation\],\.wb-terminal-palette-menu>\[role=presentation\]\{flex:1;min-height:0;overflow:auto!important\}/);
+      assert.match(adapter, /\.wb-terminal-font-menu>\[role=presentation\]\{scrollbar-gutter:stable\}/);
     }],
   ]);
 });
