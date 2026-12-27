@@ -20,7 +20,9 @@ import { createDiagnostics } from './diagnostics.js';
 import { createSessionMaintenance } from './session-maintenance.js';
 import { createSessionSearch } from './session-search.js';
 import { relocateSession, relocateSessionDetailed, sessionsInDirectory } from './session-relocate.js';
-import { optionalService, relocateDeps, type DesktopFilesLike, type LegacyDirectoryOpener, type ModelCatalogLike, type ModelControllerLike } from './host-contract.js';
+import { optionalService, relocateDeps, readSessionPage, workspaceAvailable, workspaceDirectory,
+  workspaceEnvironmentDirectories, type DesktopFilesLike, type LegacyDirectoryOpener, type ModelCatalogLike,
+  type ModelControllerLike } from './host-contract.js';
 import { AttachmentId, type AttachmentStore, type ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import { todoImageSchema, todoAttachmentSchema, MAX_TODO_ATTACHMENT_BYTES } from '../shared/todo.js';
 import { defaultProjectInitialization, groupFileOptions, projectInitializationSchema, type ProjectInitializationInput } from '../shared/project-initialization.js';
@@ -227,12 +229,15 @@ export function createHost(ctx: Context, openDirectory = runDirectoryOpener): Ho
       return (await store.readImage(image as ImageAttachmentRef, signal)).data;
     },
     async workspaces() {
-      return Promise.all(ctx.workspaceRegistry.list().map(async w => ({
-        workspaceId: w.id, path: w.path,
-        // 与平台工作区行一致：default-workspace 显示为「默认工作区」。
-        title: w.title === 'default-workspace' ? '默认工作区' : w.title,
-        available: await w.status() === 'ok', sessionIds: [...w.sessionIds],
-      })));
+      return Promise.all(ctx.workspaceRegistry.list().map(async w => {
+        const path = workspaceDirectory(ctx.workspaceRegistry, w) ?? '';
+        return {
+          workspaceId: w.id, path,
+          // 与平台工作区行一致：default-workspace 显示为「默认工作区」。
+          title: w.title === 'default-workspace' ? '默认工作区' : w.title,
+          available: await workspaceAvailable(ctx.workspaceRegistry, w, path), sessionIds: [...w.sessionIds],
+        };
+      }));
     },
     async sessions(signal = new AbortController().signal) {
       const result = await ctx.sessionController.list({}, signal);
@@ -286,13 +291,18 @@ export function createHost(ctx: Context, openDirectory = runDirectoryOpener): Ho
     async attachSession(workspaceId, sessionId) {
       const workspace = ctx.workspaceRegistry.get(WorkspaceId(workspaceId));
       if (!workspace) throw new Error('项目已从宿主移除');
-      // 实体按会话头里的 cwd 校验归属，不属于这个目录的会话会被它自己拒绝。
+      // 0.4.0 起 attachSession 按会话 id 记账，不再比较会话头 cwd；归属校验由调用方按环境目录完成。
       await workspace.attachSession(sessionId as Parameters<typeof workspace.attachSession>[0]);
+    },
+    workspaceDirectories(workspaceId) {
+      const workspace = ctx.workspaceRegistry.get(WorkspaceId(workspaceId));
+      return workspace ? workspaceEnvironmentDirectories(ctx.workspaceRegistry, workspace) : [];
     },
     async register(directory, title) {
       const workspace = await ctx.workspaceRegistry.create(directory, title);
-      return { workspaceId: workspace.id, title: workspace.title, path: workspace.path,
-        available: await workspace.status() === 'ok', sessionIds: [...workspace.sessionIds] };
+      const path = workspaceDirectory(ctx.workspaceRegistry, workspace) ?? directory;
+      return { workspaceId: workspace.id, title: workspace.title, path,
+        available: await workspaceAvailable(ctx.workspaceRegistry, workspace, path), sessionIds: [...workspace.sessionIds] };
     },
     createDirectory: createProjectDirectory,
     completeInitialization: completeProjectDirectory,
@@ -345,9 +355,9 @@ export function createHost(ctx: Context, openDirectory = runDirectoryOpener): Ho
       titleCache.delete(id);
     },
     async readSession(sessionId, signal) {
-      // 平台 SessionController.page 的消息对齐窗口；正文提取与 dsh-archive-manager 同规则。
-      const result = await ctx.sessionController.page(
-        { address: { kind: 'session', sessionId: SessionId(sessionId) }, maxMessages: 40 }, signal);
+      // 0.4.0 起平台 SessionController 用 events()；旧宿主 page() 作为兼容回退。
+      const result = await readSessionPage(ctx.sessionController,
+        { address: { kind: 'session', sessionId: sessionId as never }, maxMessages: 40 }, signal);
       return { hasEarlier: result.hasMore, messages: extractConversation(result.records).messages };
     },
     async reveal(path) {

@@ -187,7 +187,8 @@ export interface McpImportItemView {
   id: string; digest: string; name: string; project?: string; command?: string;
   disabled: boolean; blocked?: McpImportBlock;
 }
-export type McpImportSourceView = { kind: 'codex' | 'claude-code'; path: string } & (
+export type McpImportSourceKind = 'codex' | 'claude-code' | 'kimi-code' | 'zcode' | 'antigravity';
+export type McpImportSourceView = { kind: McpImportSourceKind; path: string } & (
   | { state: 'missing' }
   | { state: 'unreadable'; reason: 'access' | 'syntax' }
   | { state: 'read'; servers: McpImportItemView[] });

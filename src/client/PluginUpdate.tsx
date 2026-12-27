@@ -117,7 +117,7 @@ export function PluginUpdate({ controller, visibility }: { controller: PluginUpd
       scheduled = true;
       queueMicrotask(() => { scheduled = false; sync(); });
     });
-    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled'] });
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'hidden', 'aria-busy'] });
     sync();
     return () => { observer.disconnect(); for (const mount of mounts) mount.node.remove(); setAnchors([]); };
   }, [visible]);

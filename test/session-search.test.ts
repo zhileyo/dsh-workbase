@@ -114,6 +114,44 @@ test('套件卸载后不发布在途结果也不抛出旧服务的错误，仍�
   assert.deepEqual(await pending, { items: [], hasMore: false });
 });
 
+test('0.4.0 优先走宿主 sessionSearch：限制可见会话、只查消息字段并过滤摘要', async () => {
+  const calls: any[] = [];
+  const service = {
+    capabilities: () => ({ enabled: true }),
+    search: async (query: any, options: any) => {
+      calls.push({ query, options });
+      return { items: [
+        { sessionId: 's1', match: { snippet: '新引擎命中' } },
+        { sessionId: 'hidden', match: { snippet: '不可见' } },
+        { sessionId: 's1', match: { snippet: '重复' } },
+      ], hasMore: true };
+    },
+  };
+  const search = createSessionSearch({ get: (name: string) => name === 'sessionSearch' ? service : undefined } as any);
+  assert.deepEqual(search.status(), { enabled: true, showDependency: false });
+  const result = await search('关键词', new AbortController().signal, ['s1', 's2']);
+  assert.deepEqual(result, { items: [{ sessionId: 's1', snippet: '新引擎命中' }], hasMore: true });
+  assert.equal(calls[0].query.query, '关键词');
+  assert.deepEqual(calls[0].query.fields, ['prompt', 'response']);
+  assert.deepEqual(calls[0].query.includeSessionIds, ['s1', 's2']);
+  assert.equal(calls[0].query.limit, 20);
+  assert.equal(calls[0].options.preferContentExcerpt, true);
+});
+
+test('0.4.0 sessionSearch 未启用或缺失时返回空结果，不回落旧隔离组也不提示实验套件依赖', async () => {
+  const disabled = createSessionSearch({ get: (name: string) => name === 'sessionSearch' ? {
+    capabilities: () => ({ enabled: false }), search: async () => { throw new Error('不应调用'); },
+  } : undefined } as any);
+  assert.deepEqual(disabled.status(), { enabled: false, showDependency: false });
+  assert.deepEqual(await disabled('q', new AbortController().signal, ['s1']), { items: [], hasMore: false });
+
+  const architecture = createSessionSearch({ get: (name: string) => name === 'loader'
+    ? { entries: () => [{ options: { id: 'session-search-sqlite', name: '@deepseek-ai/dsh-session-search-sqlite' } }] }
+    : undefined } as any);
+  assert.deepEqual(architecture.status(), { enabled: false, showDependency: false });
+  assert.deepEqual(await architecture('q', new AbortController().signal, ['s1']), { items: [], hasMore: false });
+});
+
 test('未启用时只在套件可安装且默认未隐藏时提示依赖', () => {
   const dormant = wiring({ disabled: true });
   dormant.state.listedByDefault = true;

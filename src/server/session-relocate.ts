@@ -5,7 +5,7 @@ import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths';
 
-import type { RelocateDeps, SessionHeaderLike, SessionRegistryLike, WorkspaceLike } from './host-contract.js';
+import { workspaceDirectory, type RelocateDeps, type SessionHeaderLike, type SessionRegistryLike, type WorkspaceLike } from './host-contract.js';
 import { SESSION_LOG, sessionDirectory, sessionProjectKey } from './session-paths.js';
 export type { RelocateDeps } from './host-contract.js';
 
@@ -120,13 +120,15 @@ function syncLiveHeader(sessions: RelocateDeps['sessions'], id: string, cwd: str
   }
 }
 /**
- * 工作区 attach 会拿会话头里的 cwd 校验目录，而已打开的会话头是深度冻结的内存副本，改不动也换不掉。
- * 把实体持有的记录换成已含该会话的副本，attach 读到「已登记」就跳过校验；域表缓存的仍是旧对象，
- * mutate 落盘时 fn 看不到该会话，才会真正补写并发 domain/changed。不能直接 unshift 实体记录：
- * 实体与域表共享同一记录对象，预埋会先进 fn 的 current，fn 原样返回触发 unchanged 哨兵，
- * 写入与事件全被吞掉，客户端工作区流永远收不到归属变更，会话只能显示在「未分组」。
+ * 旧宿主（0.3.x）的工作区 attach 会拿会话头里的 cwd 校验目录，而已打开的会话头是深度冻结的内存副本，
+ * 改不动也换不掉；把实体持有的记录换成已含该会话的副本可跳过校验。0.4.0 起 attachSession 按会话 id
+ * 记账且会拒绝已被其他工作区记账的会话，因此新宿主必须直接调用，不能预埋记录。
  */
-async function attachUnchecked(target: WorkspaceLike, sessionId: string) {
+async function attachUnchecked(target: WorkspaceLike, sessionId: string, legacy: boolean) {
+  if (!legacy) {
+    await target.attachSession!(sessionId);
+    return;
+  }
   const entity = target as { record?: { sessionIds?: string[] } };
   try {
     const record = entity.record;
@@ -234,13 +236,16 @@ export async function relocateSessionDetailed(deps: RelocateDeps, sessionId: str
   // 实体上的 workspaceId 在真实宿主里可能取不到，按 get 再兜一次；list 里缺登记的工作区就靠它。
   const target = (typeof registry.get === 'function' ? registry.get(targetWorkspaceId) : undefined)
     ?? workspaces.find(w => w.workspaceId === targetWorkspaceId || w.id === targetWorkspaceId);
-  if (!target?.path || typeof target.attachSession !== 'function') return skip('no-target', `want=${targetWorkspaceId}`);
-  const targetPath = target.path;
+  const targetPath = workspaceDirectory(registry, target);
+  if (!target || !targetPath || typeof target.attachSession !== 'function')
+    return skip('no-target', `want=${targetWorkspaceId}`);
+  const environmentHost = target.defaultEnvironmentId !== undefined
+    || (registry as { environments?: unknown }).environments !== undefined;
   const sources = workspaces.filter(w => w !== target && hasSession(w)
     && typeof w.detachSession === 'function');
   let header = await headerOf(deps, sessionId).catch(() => undefined);
   if (!header) {
-    const origin = sources[0]?.path;
+    const origin = sources[0] ? workspaceDirectory(registry, sources[0]) : undefined;
     if (!origin) return skip('no-header');
     header = { id: sessionId, cwd: origin };
   }
@@ -251,12 +256,30 @@ export async function relocateSessionDetailed(deps: RelocateDeps, sessionId: str
     invalid: registry.invalidSessionPaths?.get(sessionId),
     missing: registry.missingSessionPaths?.has(sessionId) ?? false,
   };
+  const moveMembership = async () => {
+    if (!environmentHost) {
+      await attachUnchecked(target, sessionId, true);
+      for (const source of sources) await source.detachSession!(sessionId);
+      return;
+    }
+    // 0.4.0 attachSession 拒绝已被其他工作区记账的会话，必须先释放源登记再挂到目标。
+    const detached: WorkspaceLike[] = [];
+    try {
+      for (const source of sources) {
+        await source.detachSession!(sessionId);
+        detached.push(source);
+      }
+      await attachUnchecked(target, sessionId, false);
+    } catch (error) {
+      for (const source of detached) await source.attachSession?.(sessionId).catch(() => {});
+      throw error;
+    }
+  };
   const detect = async (): Promise<RelocateOutcome> => {
-    // 先改宿主索引里这张会话头，工作区的归属校验读的是索引或内存头。
+    // 先改宿主索引里这张会话头，旧宿主工作区的归属校验读的是索引或内存头。
     syncLiveHeader(deps.sessions, sessionId, targetPath);
     remember(registry, sessionId, targetPath, { ...header, cwd: targetPath }, before);
-    await attachUnchecked(target, sessionId);
-    for (const source of sources) await source.detachSession!(sessionId);
+    await moveMembership();
     return { ok: true, reason: '' };
   };
   if (header.cwd && normalized(header.cwd) === normalized(targetPath)) return detect();
@@ -285,8 +308,7 @@ export async function relocateSessionDetailed(deps: RelocateDeps, sessionId: str
     if ((await readFile(targetLog)).length === 0) throw new Error('写入的会话文件为空');
     syncLiveHeader(deps.sessions, sessionId, targetPath);
     remember(registry, sessionId, targetPath, { ...header, cwd: targetPath }, before);
-    await attachUnchecked(target, sessionId);
-    for (const source of sources) await source.detachSession!(sessionId);
+    await moveMembership();
     // attach/detach 的写入回调会按会话头重算索引；搬完之后把路径再钉一次，免得被旧头覆盖回原目录。
     remember(registry, sessionId, targetPath, { ...header, cwd: targetPath }, before);
   } catch (error) {

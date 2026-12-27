@@ -161,3 +161,43 @@ test('目录创建后注册失败明确保留目录，并可通过已有目录�
   assert.equal(creations, 1);
   assert.equal(state.bindings[0]!.path, '/root/new');
 });
+
+test('0.4.0 工作区无 path/status 时按默认环境解析目录与可用性', async () => {
+  const workspace = { id: 'w', title: '项目', defaultEnvironmentId: 'env', sessionIds: ['s'],
+    attachSession: async () => {}, detachSession: async () => {} };
+  const environments = {
+    get: (id: string) => id === 'env' ? { resources: [{ kind: 'dir', path: '/project' }] } : undefined,
+    mainDirectory: () => '/project',
+    unavailable: async (resources: readonly { path: string }[]) => resources.filter(resource => resource.path !== '/project'),
+  };
+  const registry = { list: () => [workspace], create: async () => workspace, get: () => workspace, environments };
+  const host = hostFeatures.createHost({ workspaceRegistry: registry } as unknown as Context,
+    async () => { throw new Error('不该打开目录'); });
+  assert.deepEqual(await host.workspaces!(), [
+    { workspaceId: 'w', path: '/project', title: '项目', available: true, sessionIds: ['s'] },
+  ]);
+  assert.deepEqual(await host.register!('/project', '项目'), {
+    workspaceId: 'w', title: '项目', path: '/project', available: true, sessionIds: ['s'],
+  });
+  assert.deepEqual(host.workspaceDirectories!('w'), ['/project']);
+});
+
+test('0.4.0 会话历史读取优先使用 sessionController.events', async () => {
+  const calls: any[] = [];
+  const ctx = {
+    sessionController: {
+      events: async (request: any) => {
+        calls.push(request);
+        return { records: [], hasMore: true };
+      },
+    },
+  } as unknown as Context;
+  const host = hostFeatures.createHost(ctx, async () => { throw new Error('不该打开目录'); });
+  const result = await host.readSession!('s1', new AbortController().signal);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].address.kind, 'session');
+  assert.equal(calls[0].address.sessionId, 's1');
+  assert.equal(calls[0].maxMessages, 40);
+  assert.equal(result.hasEarlier, true);
+  assert.deepEqual(result.messages, []);
+});

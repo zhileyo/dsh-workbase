@@ -52,23 +52,39 @@ export function officialProjectSidebarPort(host: {
     return Array.isArray(registry.items)
       ? registry.items.find(row => row.workspaceId === project.workspaceId) : undefined;
   };
+  const directoriesOf = (project: SidebarProject, workspace: { path?: string; defaultEnvironmentId?: string } | undefined) => {
+    const paths = new Set<string>([project.path]);
+    if (workspace?.path) paths.add(workspace.path);
+    const environments = (workspaces as unknown as {
+      environments?: { getSnapshot?: () => readonly { environmentId?: string; resources?: readonly { path?: string }[] }[] };
+    }).environments?.getSnapshot?.();
+    const id = workspace?.defaultEnvironmentId;
+    if (id && Array.isArray(environments)) {
+      const environment = environments.find(row => row.environmentId === id);
+      for (const resource of environment?.resources ?? [])
+        if (typeof resource?.path === 'string' && resource.path.length > 0) paths.add(resource.path);
+    }
+    return paths;
+  };
   const members = (project: SidebarProject): readonly SessionId[] => {
     const catalog = sessions.list.getSnapshot(), registry = workspaces.list.getSnapshot();
     if (!Array.isArray(catalog.ids) || !catalog.byId || !Array.isArray(registry.archivedSessionIds)) return [];
     const workspace = findWorkspace(project);
     if (!project.available || workspace?.path !== project.path) return [];
+    const dirs = directoriesOf(project, workspace);
     const listed = new Set(catalog.ids), archived = new Set(registry.archivedSessionIds);
     return workspace.sessionIds.filter((id: SessionId) => {
       const row = catalog.byId[id];
-      return listed.has(id) && !archived.has(id) && row?.cwd === project.path && row.origin !== 'subagent';
+      return listed.has(id) && !archived.has(id) && row?.cwd !== undefined && dirs.has(row.cwd) && row.origin !== 'subagent';
     });
   };
   const candidates = (project: SidebarProject) => {
     const catalog = sessions.list.getSnapshot();
+    const dirs = directoriesOf(project, findWorkspace(project));
     return members(project).filter(id => {
       const projection = catalog.projectionsBySession?.[id];
       return projection?.state !== 'migration-required' && projection?.state !== 'error'
-        && projection?.values.workingDirectory === project.path;
+        && projection?.values.workingDirectory !== undefined && dirs.has(projection.values.workingDirectory);
     }).sort((a, b) => catalog.byId[b]!.updatedAt - catalog.byId[a]!.updatedAt || a.localeCompare(b));
   };
   const reads = new Map<string, Promise<void>>();
@@ -77,8 +93,10 @@ export function officialProjectSidebarPort(host: {
       const workspace = findWorkspace(project);
       const summary = sessions.list.getSnapshot().byId[reference.sessionId];
       const value = reference.binding.session.projections.faceOf('workingDirectory').getSnapshot();
+      const dirs = directoriesOf(project, workspace);
       return {
-        workspaceId: workspace && members(project).includes(reference.sessionId) && summary?.cwd === project.path
+        workspaceId: workspace && members(project).includes(reference.sessionId)
+          && summary?.cwd !== undefined && dirs.has(summary.cwd)
           ? workspace.workspaceId : '',
         path: workspace?.path ?? '',
         workingDirectory: typeof value === 'string' ? value : undefined,

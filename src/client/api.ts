@@ -59,9 +59,9 @@ export interface ClientPort {
   pickDirectory(): Promise<string | null>;
   /** 在系统文件管理器中显示项目目录；平台接口不可用且本机回退失败时返回 false。 */
   revealDirectory(projectId: string): Promise<boolean>;
-  /** 官方 experimental-forge-bundle 是否已挂载 forgePanel。 */
+  /** 官方 experimental-forge-bundle 是否已挂载 worktreeUi／forgePanel。 */
   forgeAvailable(): boolean;
-  /** 经官方 forgePanel 登记请求，首消息入队后由 Forge 在回合开始前创建。 */
+  /** 经官方 worktreeUi（0.4.0+）或 forgePanel 登记请求，首消息入队后在回合开始前创建。 */
   requestWorktree(sessionId: string, from: string): Promise<boolean>;
   addProject(path: string): Promise<boolean>;
   archiveSession(id: string, archived: boolean): Promise<void>;
@@ -137,18 +137,44 @@ const LIMIT_BY_ENDPOINT: Record<string, number> = {
   [EXTENSIONS_ENDPOINT]: 3 * 1024 * 1024,
 };
 /** 服务端插件没在运行时宿主只剩 404 传输错误，换成能照着做的说明，别让人对着英文报错重启试运气。 */
-export const MISSING_SERVER = '工作台服务端未加载，请重启 DeepSeek Harness 后重试';
+export const MISSING_SERVER = '工作台服务端未加载。请重启 DeepSeek Harness 后重试；若仍失败，请检查工作台插件是否与当前版本兼容并更新插件。';
+/** 宿主插件管理明确报告工作台插件版本不兼容时的说明，避免误导用户反复重启。 */
+export const INCOMPATIBLE_PLUGIN = '工作台插件与当前 DeepSeek Harness 版本不兼容，服务端未加载。请在插件管理页查看版本要求并更新工作台插件，然后重启。';
+export const UNSUPPORTED_PLUGIN = '工作台插件不支持当前平台，服务端未加载。请安装支持当前平台的插件版本后重启。';
+export const PLUGIN_LOAD_FAILED = '工作台服务端加载失败。请在插件管理页查看工作台插件错误详情，修复或更新插件后重启。';
+export const CONNECTION_FAILED = '无法连接 DeepSeek Harness，请检查宿主是否正在运行后重试';
+export const isConnectionError = (error: unknown): boolean => {
+  const message = typeof error === 'string' ? error
+    : error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string'
+      ? (error as { message: string }).message : '';
+  return /failed to fetch|fetch failed|load failed|networkerror|network request failed|econnrefused|econnreset|socket hang up|other side closed|无法连接 DeepSeek Harness/i.test(message);
+};
+export type MissingServerDiagnosis = () => Promise<string | undefined> | string | undefined;
 const missingServer = (message: string) => /^transport failure for \/api\/workbase\/\S+: HTTP 404$/.test(message);
-export function caller(rpc: RpcPort) {
+export function caller(rpc: RpcPort, diagnoseMissingServer?: MissingServerDiagnosis) {
+  const missingMessage = async (original: unknown) => {
+    const text = original && typeof original === 'object'
+      ? (original as { message?: unknown }).message : undefined;
+    if (typeof text !== 'string' || !missingServer(text)) return undefined;
+    try { return await diagnoseMissingServer?.() ?? MISSING_SERVER; } catch { return MISSING_SERVER; }
+  };
   return async (command: Command, signal?: AbortSignal) => {
     const endpoint = ENDPOINT_BY_OP[command.op] ?? RPC_ENDPOINT;
     const limit = LIMIT_BY_ENDPOINT[endpoint] ?? MAX_RPC_REQUEST_BYTES;
     if (!fitsRequestLimit(command, endpoint, limit)) throw new Error('请求内容超过传输上限，请缩短内容后重试');
-    const result = await rpc.call(RPC_CHANNEL, endpoint, command, signal).catch((error: unknown) => {
-      if (error instanceof Error && missingServer(error.message)) throw new Error(MISSING_SERVER, { cause: error });
+    const result = await rpc.call(RPC_CHANNEL, endpoint, command, signal).catch(async (error: unknown) => {
+      const message = await missingMessage(error);
+      if (message) throw new Error(message, { cause: error });
+      if (isConnectionError(error)) throw new Error(CONNECTION_FAILED, { cause: error });
       throw error;
     });
-    if (!result.ok) throw new Error(missingServer(result.error.message) ? MISSING_SERVER : result.error.message);
+    if (!result.ok) {
+      const original = new Error(result.error.message);
+      const message = await missingMessage(original);
+      if (message) throw new Error(message, { cause: original });
+      if (isConnectionError(original)) throw new Error(CONNECTION_FAILED, { cause: original });
+      throw original;
+    }
     return result.value;
   };
 }
@@ -158,7 +184,7 @@ export const extensionCall = async <T = unknown>(api: ClientPort, module: Extens
  * 宿主为工作区与会话标题准备了中文兜底（「默认工作区」「新会话」「未命名会话」）；
  * 界面语言由客户端决定，读入时统一过一遍译文，别让服务端硬编码的中文绕过翻译链。
  */
-const localizedSnapshot = (snapshot: Snapshot): Snapshot => ({
+export const localizedSnapshot = (snapshot: Snapshot): Snapshot => ({
   ...snapshot,
   projects: snapshot.projects.map(project => ({
     ...project,
@@ -167,6 +193,14 @@ const localizedSnapshot = (snapshot: Snapshot): Snapshot => ({
   })),
   conflicts: snapshot.conflicts.map(conflict => ({ ...conflict, title: t(conflict.title) })),
 });
+// 同一连接内跨面板挂载复用最近一份快照：切回工作台先渲染旧数据，再后台刷新，
+// 不再每次卸载重挂都从骨架屏等一轮完整快照。
+const snapshotCache = new WeakMap<ClientPort, Snapshot>();
+export const cachedSnapshot = (api: ClientPort): Snapshot | undefined => snapshotCache.get(api);
+export const rememberSnapshot = (api: ClientPort, snapshot: Snapshot): void => {
+  const cached = snapshotCache.get(api);
+  if (!cached || snapshot.revision >= cached.revision) snapshotCache.set(api, snapshot);
+};
 
 export const readSnapshot = async (api: ClientPort, signal?: AbortSignal): Promise<Snapshot> =>
   localizedSnapshot(await api.call({ op: 'snapshot' }, signal) as Snapshot);

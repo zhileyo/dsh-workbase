@@ -3,6 +3,7 @@ import type { ToolDefinition, ToolRunContext } from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-workspace';
 import { z } from 'zod';
 import type { WorkbaseService } from './service.js';
+import { readSessionPage } from './host-contract.js';
 import { WorkbaseError } from '../shared/model.js';
 import { prioritySchema, todoFilterSchema, todoImageSchema, todoAttachmentSchema, MAX_TODO_ATTACHMENT_BYTES, type TodoImage, type TodoAttachment } from '../shared/todo.js';
 import { SessionId } from '@deepseek-ai/dsh-session';
@@ -59,13 +60,15 @@ export function registerTools(ctx: Context, service: WorkbaseService) {
     let beforeSeq: number | undefined;
     for (let page = 0; page < 100; page++) {
       exec.signal.throwIfAborted();
-      const history = await ctx.sessionController.page({ address: { kind: 'session', sessionId: SessionId(exec.agent!.session.id) },
-        maxMessages: 100, ...(beforeSeq === undefined ? {} : { beforeSeq }) }, exec.signal);
+      const history = await readSessionPage(ctx.sessionController, {
+        address: { kind: 'session', sessionId: exec.agent!.session.id },
+        maxMessages: 100, ...(beforeSeq === undefined ? {} : { beforeSeq }),
+      }, exec.signal);
       const found = lookup(history.records);
       if (found) return found;
       if (!history.hasMore) break;
-      const seqs = history.records.map(r => (r as unknown as { event?: { seq?: number }; seq?: number }).event?.seq
-        ?? (r as unknown as { seq?: number }).seq).filter((seq): seq is number => typeof seq === 'number');
+      const seqs = history.records.map((r: unknown) => (r as { event?: { seq?: number }; seq?: number }).event?.seq
+        ?? (r as { seq?: number }).seq).filter((seq): seq is number => typeof seq === 'number');
       const next = Math.min(...seqs);
       if (!Number.isFinite(next) || beforeSeq !== undefined && next >= beforeSeq) break;
       beforeSeq = next;

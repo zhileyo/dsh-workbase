@@ -48,6 +48,11 @@ const officialNames: Record<string, string> = {
   feishu: '飞书', wecom: '企业微信', dingtalk: '钉钉', 'tencent-meeting': '腾讯会议',
   notion: 'Notion', 'tencent-docs': '腾讯文档', linear: 'Linear',
 };
+const importSourceLabels: Record<McpImportSourceView['kind'], string> = {
+  codex: 'Codex', 'claude-code': 'Claude Code', 'kimi-code': 'Kimi Code', zcode: 'ZCode', antigravity: 'Antigravity',
+};
+const importSourceLabel = (kind: McpImportSourceView['kind'] | string) =>
+  importSourceLabels[kind as McpImportSourceView['kind']] ?? kind;
 function importBlockText(blocked: McpImportBlock): string {
   if (blocked.kind === 'draft') return t('字段格式无效');
   if (blocked.kind === 'name-taken') return t('有同名条目，只能导入其中一个');
@@ -209,7 +214,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
       }).finally(() => { inFlight = false; });
     };
     refresh();
-    const timer = setInterval(refresh, 1500);
+    const timer = setInterval(refresh, 5000);
     return () => { mounted.current = false; controller.abort(); clearInterval(timer); snapshotRevision.current++; };
   }, [api]);
   useEffect(() => {
@@ -809,7 +814,7 @@ export function McpPanel({ api, projects, onClose, memory, navigation, notify, e
           {importBusy && <p role="status" className="integration-help">{t('正在读取配置文件…')}</p>}
           {importError && <p className="integration-form-error" role="alert">{errorText(importError)}</p>}
           {importSources.map(source => <section className="integration-import-items" key={`${source.kind}:${source.path}`}>
-            <h3>{source.kind === 'codex' ? 'Codex' : 'Claude Code'}</h3>
+            <h3>{importSourceLabel(source.kind)}</h3>
             <p className="integration-help">{source.path}</p>
             {source.state === 'missing' && <p className="integration-help">{t('没有找到 {p0}', { p0: source.path })}</p>}
             {source.state === 'unreadable' && <p className="integration-help">

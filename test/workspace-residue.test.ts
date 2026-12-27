@@ -198,6 +198,26 @@ test('清理未关联目录残留拒绝活动组，仅删除 DSH 日志、缓存
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
 
+test('已移除或外部脱离但保留数据的项目目录不作为未关联目录残留清理候选', async () => {
+  const f = await makeFixture();
+  try {
+    let state = initialState();
+    state.bindings.push(
+      { projectId: 'removed-local', workspaceId: 'w-old-1', path: f.cwdLocal, retired: false, removed: true, archived: false, agentCanChangeStatus: true },
+      { projectId: 'detached-solo', workspaceId: 'w-old-2', path: f.cwdSolo, retired: false, removed: false, archived: false, agentCanChangeStatus: true },
+    );
+    const host = {
+      ...createDiagnostics(f.ctx, f.maintenance),
+      workspaces: async () => [{ workspaceId: 'w', path: f.cwdRegistered, title: '注册项目', available: true, sessionIds: ['registered'] }],
+      sessions: async () => [],
+      rename: async () => {},
+    };
+    const service = new WorkbaseService({ get: () => state, set: async next => { state = next; } }, host, () => 'p');
+    const report = await service.diagnose();
+    assert.deepEqual(report.issues.filter(item => item.kind === 'residue').map(item => item.residue?.cwd), [f.cwdGone]);
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
 test('服务释放未关联目录残留并校验见证，清理后移除工作台会话标记', async () => {
   const f = await makeFixture();
   try {
@@ -232,5 +252,18 @@ test('服务释放未关联目录残留并校验见证，清理后移除工作�
     assert.equal(state.sessionMarks.u2, undefined);
     await assert.rejects(access(path.dirname(f.locations.get('u2')!)));
     assert.equal(await readFile(path.join(f.cwdLocal, 'keep.txt'), 'utf8'), '保留');
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
+test('0.4.0 工作区记录只含 defaultEnvironmentId 时仍按环境资源排除已登记目录', async () => {
+  const f = await makeFixture();
+  try {
+    const record = f.table.get('w')!;
+    f.table.set('w', { ...record, path: '', defaultEnvironmentId: 'env' } as typeof record);
+    (f.registry as unknown as { environments: unknown }).environments = {
+      get: (id: string) => id === 'env' ? { resources: [{ kind: 'dir', path: f.cwdRegistered }] } : undefined,
+    };
+    const report = await f.diagnostics.diagnose(new AbortController().signal);
+    assert.deepEqual((report.residues ?? []).map(group => group.cwd), [f.cwdGone, f.cwdSolo, f.cwdLocal]);
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });

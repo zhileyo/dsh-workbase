@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { caller, fitsRequestLimit, MISSING_SERVER } from '../src/client/api.js';
+import { caller, CONNECTION_FAILED, fitsRequestLimit, INCOMPATIBLE_PLUGIN, MISSING_SERVER } from '../src/client/api.js';
 import type { RpcPort } from '../src/client/api.js';
 import { RPC_CHANNEL, RPC_ENDPOINT } from '../src/shared/commands.js';
 import type { Command } from '../src/shared/commands.js';
@@ -59,4 +59,21 @@ test('其他状态码与业务错误原样透出，成功值照常返回', async
   await assert.rejects(ask(async () => { throw new Error(`transport failure for ${RPC_CHANNEL}/${RPC_ENDPOINT}: HTTP 500`); }), /HTTP 500/);
   await assert.rejects(ask(async () => ({ ok: false, error: { message: '参数不合法，请检查输入' } })), /参数不合法/);
   assert.equal(await ask(async () => ({ ok: true, value: 'ok' })), 'ok');
+});
+
+test('404 时优先采用宿主插件管理给出的不兼容诊断，避免误导用户反复重启', async () => {
+  const incompatible = caller(port(async () => { throw new Error(NOT_FOUND); }), async () => INCOMPATIBLE_PLUGIN);
+  await assert.rejects(incompatible(command({ op: 'snapshot' })), /版本不兼容/);
+  const fallback = caller(port(async () => ({ ok: false, error: { message: NOT_FOUND } })), async () => {
+    throw new Error('诊断服务不可用');
+  });
+  await assert.rejects(fallback(command({ op: 'snapshot' })), isMissing);
+});
+
+test('宿主连接失败映射为可读的连接错误，不把 Failed to fetch 直接抛给界面', async () => {
+  const connection = (message: string) => caller(port(async () => { throw new TypeError(message); }));
+  await assert.rejects(connection('Failed to fetch')(command({ op: 'snapshot' })), new RegExp(CONNECTION_FAILED));
+  await assert.rejects(connection('Load failed')(command({ op: 'snapshot' })), new RegExp(CONNECTION_FAILED));
+  await assert.rejects(caller(port(async () => ({ ok: false, error: { message: 'Failed to fetch' } })))(
+    command({ op: 'snapshot' })), new RegExp(CONNECTION_FAILED));
 });

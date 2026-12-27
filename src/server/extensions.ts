@@ -4,6 +4,7 @@ import { resolveAgentsHome } from '@deepseek-ai/dsh-home-paths';
 import type { ExtensionConfig, ExtensionModule, ExtensionsPort } from '../shared/extensions.js';
 import type { Project, State } from '../shared/model.js';
 import { migrationTarget } from './migration-ownership.js';
+import { workspaceDirectory } from './host-contract.js';
 import type { HostPort } from './service.js';
 import { SkillsManager, type SkillsContext } from './skills.js';
 import { McpManager } from './mcp.js';
@@ -49,7 +50,12 @@ export class Extensions implements ExtensionsPort {
   readonly rss: RssManager;
   private stopped = false;
   constructor(ctx: Context, home: string, host: HostPort, state: () => State, config: () => ExtensionConfig) {
-    const projects = (): Project[] => extensionProjects(ctx.workspaceRegistry.list(), state());
+    const projects = (): Project[] => extensionProjects(ctx.workspaceRegistry.list().map(workspace => ({
+      id: workspace.id,
+      path: workspaceDirectory(ctx.workspaceRegistry, workspace) ?? '',
+      title: workspace.title,
+      sessionIds: workspace.sessionIds,
+    })), state());
     this.skills = new SkillsManager({ ctx: ctx as unknown as SkillsContext, home, agentsHome: resolveAgentsHome(),
       projects, config: () => config().skills, reveal: host.reveal });
     this.mcp = new McpManager({ ctx, home });

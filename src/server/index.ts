@@ -1,4 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis';
+import type { HostConnectionHandle } from '@deepseek-ai/dsh-client-connection';
 import { defineDomain } from '@deepseek-ai/dsh-storage-domain';
 import { randomUUID } from 'node:crypto';
 import { stateSchema, initialState } from '../shared/model.js';
@@ -64,6 +65,8 @@ export const modernizeHomeState = <T extends { preferences: { home: { recent: bo
   return state;
 };
 export async function apply(ctx: Context) {
+  // rc.1 的客户端连接声明把 Context.connection 合并成客户端 ConnectionHandle；服务端实际是 HostConnectionHandle。
+  const connection = ctx.connection as unknown as HostConnectionHandle;
   const domain = await ctx.storageDomain.open(workbaseDomain);
   ctx.effect(() => () => domain.close());
   try {
@@ -80,7 +83,10 @@ export async function apply(ctx: Context) {
     return service && typeof service.snapshot === 'function' && typeof service.resolve === 'function'
       && typeof service.synthesize === 'function' ? service : undefined;
   });
-  const personal = new Personalization(resolveDshHome(), () => ctx.get('fs'), () => ctx.emit('system-prompt/change'));
+  const personal = new Personalization(resolveDshHome(), () => ctx.get('fs'), () => {
+    try { ctx.emit('system-prompt/change'); }
+    catch (error) { ctx.logger?.warn?.(`workbase: 系统提示词变更通知失败：${String(error)}`); }
+  });
   // 可选官方服务热插拔；不占用宿主persona自身的section名称。
   ctx.inject(['systemPrompt'], scope => {
     const dispose = scope.systemPrompt.section({ name: 'dsh-workbase:personalization',
@@ -121,15 +127,15 @@ export async function apply(ctx: Context) {
   // 搬迁把会话目录改名后崩溃时，目录会留在备份名下：启动时按目录名还原，会话才不会从列表里消失。
   for (const failure of await recoverRelocateBackups(relocateDeps(ctx))) ctx.logger?.warn(`workbase: 会话目录未还原 ${failure}`);
   ctx.effect(() => () => speech.dispose());
-  ctx.effect(() => ctx.connection.fetch.register({
+  ctx.effect(() => connection.fetch.register({
     path: `${RPC_CHANNEL}/workbase/speech-stream`, methods: ['POST'], requestBody: 'streaming',
     fetch: request => speechFetch(speech, request),
   }));
-  ctx.effect(() => ctx.connection.fetch.register({
+  ctx.effect(() => connection.fetch.register({
     path: SPEECH_CLONE_PATH, methods: ['POST'], requestBody: 'streaming',
     fetch: request => speechCloneFetch(speech, request),
   }));
-  ctx.effect(() => ctx.connection.fetch.register({
+  ctx.effect(() => connection.fetch.register({
     path: `${RPC_CHANNEL}/${RPC_ENDPOINT}`, methods: ['POST'], requestBody: 'streaming',
     // 精确Fetch路由由Connection强制只允许owner；沿用官方RPC线上封装。
     fetch: request => handleRequest(service, request, extensions),
@@ -139,11 +145,11 @@ export async function apply(ctx: Context) {
     [EXTENSIONS_ENDPOINT, 'extensions'], [RULES_ENDPOINT, 'rules'],
     [MESSAGE_ENDPOINT, 'message'], [ASSISTANT_ENDPOINT, 'assistant'],
   ] as const)
-    ctx.effect(() => ctx.connection.fetch.register({
+    ctx.effect(() => connection.fetch.register({
       path: `${RPC_CHANNEL}/${endpoint}`, methods: ['POST'], requestBody: 'streaming',
       fetch: request => handleRequest(service, request, extensions, route),
     }));
   registerTools(ctx, service);
   registerExtensionTools(ctx, extensions.rss);
-  for (const route of todoFetchRoutes(service)) ctx.effect(() => ctx.connection.fetch.register(route));
+  for (const route of todoFetchRoutes(service)) ctx.effect(() => connection.fetch.register(route));
 }

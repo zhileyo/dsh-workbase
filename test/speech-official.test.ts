@@ -36,6 +36,13 @@ test('官方语音朗读状态按 provider 映射，纯文本过滤与按上限�
     resolve: () => { throw new Error('unused'); }, synthesize: () => { throw new Error('unused'); },
   };
   assert.deepEqual(readOfficial(service)?.status, { state: 'sign-in-required', voice: 'tide', voices: ['stella', 'tide'] });
+  const failed = readOfficial({
+    snapshot: () => ({ providers: [{
+      ...provider('ready'), availability: { phase: 'failed' as const, message: 'provider boot failed' },
+    }], selected: 'deepseek-tts' }),
+    resolve: () => { throw new Error('unused'); }, synthesize: () => { throw new Error('unused'); },
+  });
+  assert.deepEqual(failed?.status, { state: 'unavailable', voice: 'tide', voices: ['stella', 'tide'] });
   assert.equal(speechPlainText('**你好** [链接](https://a.b) `x`\n```js\ncode\n```'), '你好 链接');
   assert.deepEqual(splitForOfficial('一二。三四。五', 4), ['一二。', '三四。', '五']);
   assert.deepEqual(splitForOfficial('abcdefgh', 3), ['abc', 'def', 'gh']);

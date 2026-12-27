@@ -85,43 +85,7 @@ test('搬不动时带回可判断的原因', async () => {
   assert.equal(result.reason, 'no-target');
 });
 
-test('跨目录搬迁必须正式落盘：目标实体与域表共享记录时不能靠内存预埋蒙混', async t => {
-  // 用真实 WorkspaceEntity 复现宿主契约：域表 put 存的是调用方同一对象引用，mutate 的 fn 收到的
-  // 就是这份缓存。预埋若直接 unshift 共享对象，fn 看到会话已登记会原样返回 current，
-  // unchanged 哨兵吞掉写入与 domain/changed——官方工作区流收不到归属变更，会话只能显示在「未分组」。
-  const specifier = '@deepseek-ai/dsh-workspace/src/entity.ts';
-  type EntityCtor = new (
-    host: Record<string, unknown>, id: string,
-    record: { path: string; title: string; sessionIds: string[]; createdAt: string; updatedAt: string },
-  ) => {
-    id: string; path: string; sessionIds: readonly string[];
-    attachSession(sessionId: string): Promise<void>;
-    detachSession(sessionId: string): Promise<void>;
-  };
-  const { WorkspaceEntity } = await import(specifier) as { WorkspaceEntity: EntityCtor };
-  const durable = new Map<string, { path: string; title: string; sessionIds: string[]; createdAt: string; updatedAt: string }>();
-  const writes: string[] = [];
-  const sessionPaths = new Map<string, string>();
-  const table = {
-    // 与 KvTableImpl.update 同语义：fn 拿到缓存的同一对象，写入即发出 domain/changed。
-    update: async (id: string, fn: (current: {
-      path: string; title: string; sessionIds: string[]; createdAt: string; updatedAt: string;
-    }) => unknown) => {
-      const current = durable.get(id);
-      if (!current) throw new Error('missing-key');
-      const next = fn(current) as typeof current;
-      durable.set(id, next);
-      writes.push(id);
-      return next;
-    },
-  };
-  const host = {
-    table: () => table,
-    candidateMatches: (id: string, path: string) => sessionPaths.get(id) === path,
-    // 预埋生效时 attach 跳过校验；走到这里说明预埋失败，直接让用例炸掉。
-    readSessionHeader: async () => { throw new Error('attach 不应再读会话头校验'); },
-    rememberSessionPath: (id: string, path: string) => sessionPaths.set(id, path),
-  };
+test('跨目录搬迁按 0.4.0 归属语义先释放源工作区再挂到目标环境', async t => {
   const root = await mkdtemp(join(tmpdir(), 'dsh-relocate-entity-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const source = join(root, 'src'), target = join(root, 'dst');
@@ -129,20 +93,29 @@ test('跨目录搬迁必须正式落盘：目标实体与域表共享记录时�
   const id = 'session-e1';
   await writeFile(join(source, 'session.v4.jsonl.zstd'),
     Buffer.concat([frame(`{"id":${JSON.stringify(id)},"cwd":${JSON.stringify(source)}}\n`), frame('{"ev":"a"}\n')]));
-  const sourceWorkspace = { workspaceId: 'w1', path: source, sessionIds: [id],
-    detachSession: async () => { sourceWorkspace.sessionIds = sourceWorkspace.sessionIds.filter(x => x !== id); } };
-  const record = { path: target, title: 'dst', sessionIds: [] as string[], createdAt: 't0', updatedAt: 't0' };
-  durable.set('w2', record);
-  const targetEntity = new WorkspaceEntity(host, 'w2', record);
+  const sourceWorkspace = {
+    workspaceId: 'w1', path: source, sessionIds: [id],
+    detachSession: async () => { sourceWorkspace.sessionIds = sourceWorkspace.sessionIds.filter(x => x !== id); },
+  };
+  const targetWorkspace = {
+    workspaceId: 'w2', defaultEnvironmentId: 'env2', sessionIds: [] as string[],
+    attachSession: async (sessionId: string) => {
+      if (sourceWorkspace.sessionIds.includes(sessionId)) throw new Error('WORKSPACE_SESSION_OWNED');
+      targetWorkspace.sessionIds = [sessionId];
+    },
+    detachSession: async () => { targetWorkspace.sessionIds = []; },
+  };
+  const environments = {
+    get: (id: string) => id === 'env2' ? { resources: [{ kind: 'dir', path: target }] } : undefined,
+    mainDirectory: (id: string) => id === 'env2' ? target : '',
+  };
   const deps = {
-    registry: { list: () => [sourceWorkspace, targetEntity], sessionPaths },
+    registry: { list: () => [sourceWorkspace, targetWorkspace], environments },
     persistence: { locate: ({ cwd }: { cwd: string }) => ({ path: join(cwd, 'session.v4.jsonl.zstd') }) },
   } as unknown as RelocateDeps;
   assert.equal(await relocateSession(deps, id, 'w2'), true);
-  assert.ok(writes.includes('w2'), '目标工作区必须正式落盘一次，否则官方工作区流收不到归属变更');
-  assert.deepEqual(durable.get('w2')!.sessionIds, [id]);
-  assert.notEqual(durable.get('w2')!.updatedAt, 't0', '正式落盘必须刷新 updatedAt');
   assert.deepEqual(sourceWorkspace.sessionIds, []);
+  assert.deepEqual(targetWorkspace.sessionIds, [id]);
 });
 test('会话目录名与宿主编码一致：空格/中文转义、去前导短横、超长截断', () => {
   assert.equal(sessionProjectKey('C:\\Users\\a b'), '--C-Users-a~0020b--');

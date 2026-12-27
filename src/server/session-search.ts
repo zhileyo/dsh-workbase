@@ -4,6 +4,7 @@ import type { PluginPackages } from '@deepseek-ai/dsh-app-boot';
 import type { SessionQueryEngine, SessionSearchRequest } from '@deepseek-ai/dsh-session-query';
 import type { SessionId } from '@deepseek-ai/dsh-session';
 import type { SessionSearch, SessionSearchStatus } from '../shared/model.js';
+import { optionalService } from './host-contract.js';
 
 // Cordis 公开 const enum 的 ACTIVE 值；该枚举没有 JavaScript 导出。
 const ACTIVE = 2;
@@ -11,12 +12,45 @@ const bundleName = '@deepseek-ai/dsh-experimental-session-search';
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
 
+interface HostSessionSearchResult {
+  items?: readonly { sessionId?: unknown; match?: { snippet?: unknown } }[];
+  hasMore?: unknown;
+}
+interface HostSessionSearchService {
+  capabilities?(): { enabled?: unknown } | undefined;
+  search?(query: {
+    query: string;
+    fields?: readonly string[];
+    includeSessionIds?: readonly SessionId[];
+    limit?: number;
+  }, options?: { signal?: AbortSignal; preferContentExcerpt?: boolean }): Promise<HostSessionSearchResult>;
+}
+
 /**
- * 只借用官方 optional-session-search 隔离组的服务，不使用宿主主索引。
- * Entry.disabled、fiber.state 和 Context.get 来自 Cordis 公开生命周期合同。
+ * 0.4.0 起正文搜索由宿主公开 `ctx.sessionSearch` 提供（session-search-sqlite）；
+ * 旧宿主仍回退到 experimental-session-search 隔离组中的 sessionQuery 索引。
  */
 export function createSessionSearch(ctx: Context) {
-  const resolve = () => {
+  const hostSearch = () => {
+    const service = optionalService<HostSessionSearchService>(ctx, 'sessionSearch');
+    if (!service || typeof service.search !== 'function') return undefined;
+    return service;
+  };
+  const hostEnabled = (service: HostSessionSearchService | undefined) => {
+    if (!service) return false;
+    try { return service.capabilities?.()?.enabled === true; } catch { return false; }
+  };
+  const hasHostSearchArchitecture = () => {
+    if (hostSearch() !== undefined) return true;
+    try {
+      const loader = ctx.get('loader') as Context['loader'] | undefined;
+      if (!loader || typeof loader.entries !== 'function') return false;
+      return [...loader.entries()].some(entry => entry.options.name === '@deepseek-ai/dsh-session-search-sqlite'
+        || entry.options.id === 'session-search-sqlite');
+    } catch { return false; }
+  };
+
+  const legacyResolve = () => {
     const loader = ctx.get('loader') as Context['loader'] | undefined;
     if (!loader || typeof loader.entries !== 'function') return;
     const entries = [...loader.entries()];
@@ -35,8 +69,12 @@ export function createSessionSearch(ctx: Context) {
     if (!provision || !provider || typeof provider.searchSessions !== 'function') return;
     return { provider, provision };
   };
+
   const status = (): SessionSearchStatus => {
-    if (resolve()) return { enabled: true, showDependency: false };
+    const service = hostSearch();
+    if (service !== undefined) return { enabled: hostEnabled(service), showDependency: false };
+    if (hasHostSearchArchitecture()) return { enabled: false, showDependency: false };
+    if (legacyResolve()) return { enabled: true, showDependency: false };
     try {
       const loader = ctx.get('loader') as Context['loader'] | undefined;
       const packages = ctx.get('pluginPackages') as PluginPackages | undefined;
@@ -57,12 +95,41 @@ export function createSessionSearch(ctx: Context) {
       return { enabled: false, showDependency: false };
     }
   };
+
   const search = async (query: string, signal: AbortSignal, sessionIds: readonly string[]): Promise<SessionSearch> => {
     signal.throwIfAborted();
-    const resolved = resolve();
+    if (!sessionIds.length) return { items: [], hasMore: false };
+    const service = hostSearch();
+    if (service !== undefined) {
+      if (!hostEnabled(service)) return { items: [], hasMore: false };
+      const visible = new Set(sessionIds);
+      const result = await service.search!({
+        query,
+        fields: ['prompt', 'response'],
+        includeSessionIds: sessionIds as readonly SessionId[],
+        limit: 20,
+      }, { signal, preferContentExcerpt: true }).catch(error => {
+        signal.throwIfAborted();
+        if (hostSearch() !== service) return undefined;
+        throw error;
+      });
+      signal.throwIfAborted();
+      // 服务卸载或重载后，不发布旧服务的在途结果。
+      if (!result || hostSearch() !== service) return { items: [], hasMore: false };
+      const seen = new Set<string>();
+      const items = (result.items ?? []).flatMap(hit => {
+        const id = typeof hit?.sessionId === 'string' ? hit.sessionId : '';
+        const snippet = typeof hit?.match?.snippet === 'string' ? hit.match.snippet : '';
+        if (!visible.has(id) || seen.has(id)) return [];
+        seen.add(id);
+        return [{ sessionId: id, snippet: Array.from(snippet).slice(0, 240).join('') }];
+      });
+      return { items, hasMore: result.hasMore === true };
+    }
+    if (hasHostSearchArchitecture()) return { items: [], hasMore: false };
+    const resolved = legacyResolve();
     if (!resolved) return { items: [], hasMore: false };
     const { provider, provision } = resolved;
-    if (!sessionIds.length) return { items: [], hasMore: false };
     const visible = new Set(sessionIds);
     const request: SessionSearchRequest = {
       query, limit: 20,
@@ -74,12 +141,12 @@ export function createSessionSearch(ctx: Context) {
     };
     const page = await provider.searchSessions(request, { signal }).catch(error => {
       signal.throwIfAborted();
-      if (resolve()?.provision !== provision) return { items: [], nextCursor: undefined };
+      if (legacyResolve()?.provision !== provision) return { items: [], nextCursor: undefined };
       throw error;
     });
     signal.throwIfAborted();
     // 套件卸载或重载后，不发布旧服务的在途结果。
-    if (resolve()?.provision !== provision) return { items: [], hasMore: false };
+    if (legacyResolve()?.provision !== provision) return { items: [], hasMore: false };
     const seen = new Set<string>();
     const items = page.items.flatMap(hit => {
       const id = hit.header.id, match = hit.bestMatch;

@@ -32,7 +32,7 @@ declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionReferenceSourceMap { workbaseTodo: unknown; workbaseSidebar: unknown; workbaseSpeech: unknown; }
 }
 import { Icon } from './ui.js';
-import { caller, UiMemory, readSnapshot, type ClientPort, type ReadAloudControl } from './api.js';
+import { caller, INCOMPATIBLE_PLUGIN, PLUGIN_LOAD_FAILED, UNSUPPORTED_PLUGIN, UiMemory, readSnapshot, localizedSnapshot, rememberSnapshot, type ClientPort, type ReadAloudControl } from './api.js';
 import { SessionTodoDock } from './SessionTodoDock.js';
 import type { SessionTodoClient } from './SessionTodos.js';
 import { defaultNavigation, type Snapshot, type LaunchCatalog } from '../shared/model.js';
@@ -44,6 +44,7 @@ import type { Command } from '../shared/commands.js';
 import css from './styles.css';
 import prototypeCss from './prototype.css';
 import { connectLocale, setLanguage, t, onWorkbaseLocaleChange, type HostLocale } from './i18n.js';
+import { installSidebarFilesCleanup, installSidebarFilesTools, workspaceFileReference, type WorkspaceFileDragItem } from './sidebar-files.js';
 
 // 按 rc.2 公开契约补充旧 SDK 未声明的扩展；运行时仍等官方插槽就绪。
 declare module '@deepseek-ai/dsh-client-ui-slots' {
@@ -59,7 +60,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }
 /** 官方语音朗读插件的包名；工作台开关直接读写官方组合包状态。 */
 const SPEECH_READ_ALOUD_BUNDLE = '@deepseek-ai/dsh-read-aloud-bundle';
-export const inject = ['slots', 'layout', 'uiWorkspace', 'workspaces', 'connection', 'remote', 'remote.pluginManager', 'sessions', 'conversation'];
+export const inject = ['slots', 'layout', 'uiWorkspace', 'workspaces', 'connection', 'remote', 'remote:pluginManager', 'sessions', 'conversation'];
 export function apply(ctx: Context) {
   // 语言服务按能力探测，兼容不提供 locale 的宿主；缺失时中文兜底。
   ctx.inject(['locale'], scope => {
@@ -86,7 +87,31 @@ export function apply(ctx: Context) {
   const todoPending = new Map<string, TodoSessionHandoff>();
   ctx.effect(() => () => { for (const release of todoHandoffs) release(); todoHandoffs.clear(); });
   const connection = ctx.connection as unknown as ConnectionHandle;
-  const rawCall = caller(connection.rpc);
+  // 服务端 RPC 404 时向宿主插件管理查询本插件状态，区分「未加载需重启」与「版本不兼容/加载失败」。
+  let missingServerDiagnosis: Promise<string | undefined> | undefined;
+  const diagnoseMissingServer = () => {
+    missingServerDiagnosis ??= (async () => {
+      try {
+        const manager = (ctx.remote as unknown as {
+          pluginManager?: { listBundles?(options: unknown): Promise<{ ok?: boolean; value?: unknown }> };
+        }).pluginManager;
+        if (typeof manager?.listBundles !== 'function') return undefined;
+        const result = await manager.listBundles({ names: ['dsh-workbase'] });
+        if (result?.ok !== true || !Array.isArray(result.value)) return undefined;
+        const entry = result.value.find((item: unknown) => {
+          const value = item as { name?: unknown } | undefined;
+          return value?.name === 'dsh-workbase' || value?.name === 'workbase';
+        }) as { error?: { code?: unknown } } | undefined;
+        const code = entry?.error?.code;
+        if (code === 'incompatible-version') return INCOMPATIBLE_PLUGIN;
+        if (code === 'unsupported-platform') return UNSUPPORTED_PLUGIN;
+        if (typeof code === 'string' && code !== '') return PLUGIN_LOAD_FAILED;
+        return undefined;
+      } catch { return undefined; }
+    })();
+    return missingServerDiagnosis;
+  };
+  const rawCall = caller(connection.rpc, diagnoseMissingServer);
   const nativeAccess: NativeComposerAccess = {
     async create(workspaceId, preset, previous, signal, requestId) {
       const target = await rawCall({ op: 'native-session-check', workspaceId,
@@ -123,6 +148,33 @@ export function apply(ctx: Context) {
       inject: (sessionId: SessionId) => ({ speechSessionId: sessionId }),
     }, props => <SpeechControl sessionId={props.speechSessionId} sessions={ctx.sessions} playback={speechPlayback} component={speechComponent}/>);
   });
+  const insertWorkspaceFiles = async (sessionId: string, items: readonly WorkspaceFileDragItem[]) => {
+    const scope = ctx.sessions.scope?.(sessionId as SessionId);
+    if (!scope) return;
+    const references = items.flatMap(item => {
+      const reference = workspaceFileReference(item);
+      return reference ? [reference] : [];
+    });
+    if (!references.length) return;
+    const shell = (ctx.conversation as ConversationController).input.for(scope);
+    if (!shell.canInsertReferences()) {
+      shell.notify('error', t('当前会话正在提交，暂时无法插入文件'));
+      return;
+    }
+    if (!shell.addReferences(references)) shell.notify('error', t('输入框未接受文件引用，请重试'));
+  };
+  let workspaceFilesApplied: boolean | undefined;
+  let disposeSidebarFiles: (() => void) | undefined;
+  const applyWorkspaceFilesEnhanced = (enabled: boolean) => {
+    if (workspaceFilesApplied === enabled) return;
+    workspaceFilesApplied = enabled;
+    disposeSidebarFiles?.();
+    disposeSidebarFiles = undefined;
+    if (typeof document === 'undefined') return;
+    disposeSidebarFiles = enabled
+      ? installSidebarFilesTools(document, { insert: insertWorkspaceFiles })
+      : installSidebarFilesCleanup(document);
+  };
   let navigation = defaultNavigation(), revision = -1, stopped = false;
   type ReadAloudState = { enabled: boolean; busy: boolean; error?: string };
   let lastSpeechPreference = false, readAloudOfficialKnown = false;
@@ -380,6 +432,7 @@ export function apply(ctx: Context) {
       || next.sidebarPosition !== navigation.sidebarPosition;
     const headerChanged = next.headerButtonVisible !== navigation.headerButtonVisible;
     navigation = { ...next };
+    applyWorkspaceFilesEnhanced(snapshot.preferences.workspaceFilesEnhanced === true);
     const nextUpdateVisible = snapshot.preferences.pluginUpdateVisible ?? true;
     const nextTerminalVisible = snapshot.preferences.terminalSettingsVisible ?? false;
     if (nextTerminalVisible !== terminalSettingsVisible) {
@@ -391,6 +444,7 @@ export function apply(ctx: Context) {
     }
     if (sidebarChanged) updateSidebar?.();
     if (headerChanged) updateHeader?.();
+    if (Array.isArray(snapshot.projects)) rememberSnapshot(api, localizedSnapshot(snapshot));
     return true;
   };
   const refreshNavigation = async () => {
@@ -404,12 +458,27 @@ export function apply(ctx: Context) {
     }
     catch { /* 配置读取失败保留当前入口；工作台自身显示同步错误。 */ }
   };
-  // 只认官方面板的准确接点，不把其他含 forge 的服务当成套件已启用。
-  const findForgePanel = () => {
-    type Panel = { requestWorktree(sessionId: string, from: string): Promise<{ ok: boolean }> };
+  // 只认官方工作树／面板的准确接点，不把其他含 forge 的服务当成套件已启用。
+  // 0.4.0 起工作树界面拆到 worktreeUi.requestWorktree(sessionId, from, name)；
+  // forgePanel.requestWorktree 只接受 session（从 HEAD 创建），旧宿主才使用旧签名。
+  type WorktreeUi = { requestWorktree(sessionId: string, from: string, name?: string | null): Promise<{ ok: boolean }> };
+  type ForgePanel = { requestWorktree(sessionId: string, from?: string): Promise<{ ok: boolean }> };
+  const findWorktreeUi = () => {
     for (const read of [
-      () => (ctx.remote as unknown as { forgePanel?: Panel }).forgePanel,
-      () => (ctx as unknown as { get(name: string): Panel | undefined }).get('remote.forgePanel'),
+      () => (ctx.remote as unknown as { worktreeUi?: WorktreeUi }).worktreeUi,
+      () => (ctx as unknown as { get(name: string): WorktreeUi | undefined }).get('remote:worktreeUi'),
+    ]) {
+      try {
+        const panel = read();
+        if (typeof panel?.requestWorktree === 'function') return panel;
+      } catch { /* 官方工作树界面尚未挂载或已卸载。 */ }
+    }
+    return null;
+  };
+  const findForgePanel = () => {
+    for (const read of [
+      () => (ctx.remote as unknown as { forgePanel?: ForgePanel }).forgePanel,
+      () => (ctx as unknown as { get(name: string): ForgePanel | undefined }).get('remote:forgePanel'),
     ]) {
       try {
         const panel = read();
@@ -594,6 +663,8 @@ export function apply(ctx: Context) {
           return { ...catalog, presets: catalog.presets.filter(p => !p.requiresCodingTools) };
         }
       }
+      // preferences／settings 可能改变入口导航；这里刷新一次并把快照写入缓存，
+      // 工作台随后的 load() 会直接复用同一份快照，不再重复发请求。
       else if (command.op === 'settings' || command.op === 'preferences') await refreshNavigation();
       return value;
     },
@@ -606,8 +677,10 @@ export function apply(ctx: Context) {
       ctx.layout.selectPanel(null);
     },
     pickDirectory: () => ctx.uiWorkspace.pickDirectory(),
-    forgeAvailable: () => findForgePanel() !== null,
+    forgeAvailable: () => findWorktreeUi() !== null || findForgePanel() !== null,
     async requestWorktree(sessionId, from) {
+      const worktree = findWorktreeUi();
+      if (worktree) return (await worktree.requestWorktree(sessionId, from, null)).ok;
       const panel = findForgePanel();
       if (!panel) return false;
       return (await panel.requestWorktree(sessionId, from)).ok;
@@ -657,6 +730,19 @@ export function apply(ctx: Context) {
       name: 'conversation.session.header.utilities', id: 'workbase.session-todos', order: 20,
       inject: (sessionId: SessionId) => ({ sessionId }),
     }, props => <SessionTodoDock sessionId={props.sessionId} client={sessionTodoClient} openProject={openProjectPanel}/>);
+  });
+  ctx.effect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined'
+      || typeof window.addEventListener !== 'function' || typeof document.addEventListener !== 'function') return () => {};
+    const flushMemory = () => memory.flush();
+    const onVisibility = () => { if (document.visibilityState === 'hidden') flushMemory(); };
+    window.addEventListener('pagehide', flushMemory);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flushMemory);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flushMemory();
+    };
   });
   ctx.effect(() => {
     const style = document.createElement('style');
@@ -877,7 +963,12 @@ export function apply(ctx: Context) {
     }
     void refreshNavigation();
     const reset = ctx.on('connection/reset', () => { revision = -1; void refreshNavigation(); });
-    return () => { stopped = true; if (backupStartupTimer) clearTimeout(backupStartupTimer); reset(); };
+    return () => {
+      stopped = true;
+      disposeSidebarFiles?.(); disposeSidebarFiles = undefined;
+      if (backupStartupTimer) clearTimeout(backupStartupTimer);
+      reset();
+    };
   });
 }
 export default { inject, apply };

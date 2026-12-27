@@ -556,8 +556,8 @@ test('更新入口声明远程子服务注入，检查可穿过宿主权限边�
   const remote = {
     get pluginManager() {
       // remote 的注入不能授权子服务，与 Cordis 的命名空间权限边界一致。
-      if (!module.exports.inject.includes('remote.pluginManager'))
-        throw new Error('cannot get property "remote.pluginManager" without inject');
+      if (!module.exports.inject.includes('remote:pluginManager'))
+        throw new Error('cannot get property "remote:pluginManager" without inject');
       return { async listBundles() {
         calls++;
         return { ok: true, value: [{ name: 'local', updatable: false, installed: true, availability: 'profile', official: false }] };
@@ -981,4 +981,73 @@ test('桌面启动偏好只导航一次，等待主插槽且尊重后续导航�
   disposed.dispose(); disposed.resolve(); await settle();
   assert.equal(disposed.selections.length, 0, '卸载后不导航');
   assert.equal(disposed.backupRequests.length, 0, '卸载后不通知启动备份');
+});
+
+test('0.4.0 工作树请求优先 worktreeUi 并保留基准分支，旧宿主回退 forgePanel', async () => {
+  const result = await build({
+    entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
+    jsx: 'automatic', write: false, external: entryExternal, loader: { '.css': 'text' },
+  });
+  const module = { exports: {} as { apply(context: unknown): void } };
+  runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
+  const entries = new Map<string, any>();
+  const calls: unknown[][] = [];
+  const remote = {
+    worktreeUi: { async requestWorktree(...args: unknown[]) { calls.push(['ui', ...args]); return { ok: true }; } },
+    forgePanel: { async requestWorktree(...args: unknown[]) { calls.push(['panel', ...args]); return { ok: true }; } },
+    $on() { return () => {}; },
+  };
+  module.exports.apply({
+    ...optionalServices, effect() {}, on() {}, layout: {}, uiWorkspace: {}, connection: { rpc: {} }, remote,
+    slots: {
+      inject(_name: string, register: () => () => void) { register(); },
+      register(options: any, component: any) { entries.set(options.name, { ...options, component }); return () => entries.delete(options.name); },
+    },
+  });
+  const api = entries.get('main').component().props.api as ClientPort;
+  assert.equal(api.forgeAvailable(), true);
+  assert.equal(await api.requestWorktree('s1', 'dev'), true);
+  assert.deepEqual(calls, [['ui', 's1', 'dev', null]]);
+
+  const fallbackEntries = new Map<string, any>(), fallbackCalls: unknown[][] = [];
+  module.exports.apply({
+    ...optionalServices, effect() {}, on() {}, layout: {}, uiWorkspace: {}, connection: { rpc: {} },
+    remote: { forgePanel: { async requestWorktree(...args: unknown[]) { fallbackCalls.push(args); return { ok: true }; } }, $on() { return () => {}; } },
+    slots: {
+      inject(_name: string, register: () => () => void) { register(); },
+      register(options: any, component: any) { fallbackEntries.set(options.name, { ...options, component }); return () => fallbackEntries.delete(options.name); },
+    },
+  });
+  const fallback = fallbackEntries.get('main').component().props.api as ClientPort;
+  assert.equal(await fallback.requestWorktree('s2', 'main'), true);
+  assert.deepEqual(fallbackCalls, [['s2', 'main']]);
+});
+
+test('服务端 404 时查询宿主插件管理，版本不兼容提示不再要求反复重启', async () => {
+  const result = await build({
+    entryPoints: ['src/client/entry.tsx'], bundle: true, platform: 'node', format: 'cjs',
+    jsx: 'automatic', write: false, external: entryExternal, loader: { '.css': 'text' },
+  });
+  const module = { exports: {} as { apply(context: unknown): void } };
+  runInNewContext(result.outputFiles[0]!.text, { module, exports: module.exports, require: hostRequire });
+  const entries = new Map<string, any>();
+  const queries: unknown[] = [];
+  module.exports.apply({
+    ...optionalServices, effect() {}, on() {}, layout: {}, uiWorkspace: {},
+    connection: { rpc: { async call() { throw new Error('transport failure for /api/workbase/dispatch: HTTP 404'); } } },
+    remote: {
+      pluginManager: { async listBundles(options: unknown) {
+        queries.push(options);
+        return { ok: true, value: [{ name: 'dsh-workbase', error: { code: 'incompatible-version' } }] };
+      } },
+      $on() { return () => {}; },
+    },
+    slots: {
+      inject(_name: string, register: () => () => void) { register(); },
+      register(options: any, component: any) { entries.set(options.name, { ...options, component }); return () => entries.delete(options.name); },
+    },
+  });
+  const api = entries.get('main').component().props.api as ClientPort;
+  await assert.rejects(api.call({ op: 'snapshot' }), /版本不兼容/);
+  assert.deepEqual(JSON.parse(JSON.stringify(queries)), [{ names: ['dsh-workbase'] }]);
 });

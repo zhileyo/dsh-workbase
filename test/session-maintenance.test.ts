@@ -364,3 +364,90 @@ test('级联中段失败不能谎称整体跳过，必须报出已删除的部�
     await access(f.locations.get('parent')!);
   } finally { await rm(f.root, { recursive: true, force: true }); }
 });
+
+test('0.4.0 官方 deleteSession 路径不依赖 sessionPaths 等旧内部字段，并先授权后删除', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'wb-maintenance-official-'));
+  try {
+    const header = (id: string, extra = {}) => ({ id, version: 4, createdAt: 42, isSeeded: false, cwd: '/project', ...extra });
+    const headers = new Map<string, ReturnType<typeof header>>([
+      ['parent', header('parent')],
+      ['child', header('child', { origin: 'subagent', parentSession: 'parent' })],
+      ['fork', header('fork', { parentSession: 'parent', isSeeded: true })],
+    ]);
+    const rows = new Map([...headers].map(([id, h]) => [id, { header: h, revision: '1' }]));
+    const deleted: string[] = [], removed: string[] = [];
+    const persistence = {
+      list: async () => [...rows.values()],
+      stat: async (id: string) => rows.get(id),
+    };
+    const sessions = { get: () => undefined, list: () => [] };
+    const registry = {
+      headers,
+      deleteSession: async (id: string) => { deleted.push(id); return ['child', 'parent']; },
+    };
+    const ctx = {
+      workspaceRegistry: registry,
+      get: (name: string) => name === 'sessionPersistence' ? persistence : name === 'sessions' ? sessions : undefined,
+      waterfall: async () => [],
+      emit: (_name: string, id: string) => { removed.push(id); },
+    } as unknown as Context;
+    const maintenance = createSessionMaintenance(ctx);
+    assert.deepEqual(maintenance.capabilities(), { cache: false, orphan: true, empty: true, residue: true });
+    const checked: string[] = [];
+    await assert.rejects(maintenance.deleteSession('parent', {
+      authorize: async (info: { sessionId: string }) => {
+        checked.push(info.sessionId);
+        if (info.sessionId === 'parent') throw new Error('归档项目只读');
+      },
+    }), /归档项目只读/);
+    assert.deepEqual(checked, ['child', 'parent']);
+    assert.deepEqual(deleted, []);
+    await assert.rejects(maintenance.deleteSession('parent', { expectedIdentity: 'old-generation' }), /生命周期/);
+    assert.deepEqual(deleted, []);
+    assert.equal(await maintenance.deleteSession('parent'), true);
+    assert.deepEqual(deleted, ['parent']);
+    assert.deepEqual(removed, ['child', 'parent']);
+    await assert.rejects(maintenance.deleteSession('missing'), /已不存在/);
+    const disabled = createSessionMaintenance({
+      workspaceRegistry: registry,
+      get: (name: string) => name === 'sessionPersistence' ? { ...persistence, capabilities: () => ({ delete: false }) }
+        : name === 'sessions' ? sessions : undefined,
+      waterfall: async () => [], emit: () => {},
+    } as unknown as Context);
+    assert.deepEqual(disabled.capabilities(), { cache: false, orphan: false, empty: false, residue: false });
+    await assert.rejects(disabled.deleteSession('parent'), /底层能力/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('驱逐已加载会话后等待持久层写入句柄关闭，避免官方删除误报 active write handle', async () => {
+  const f = await fixture();
+  try {
+    f.live.set('parent', { id: 'parent', header: f.headers.get('parent')! });
+    const opened: string[] = [], closed: string[] = [];
+    Object.assign(f.persistence, { open: async (id: string) => {
+      opened.push(id);
+      return { close: async () => { closed.push(id); } };
+    } });
+    assert.equal(await f.maintenance.deleteSession('parent'), true);
+    assert.deepEqual(opened, ['parent']);
+    assert.deepEqual(closed, ['parent']);
+    assert.deepEqual(f.removed, ['child', 'parent']);
+  } finally { await rm(f.root, { recursive: true, force: true }); }
+});
+
+test('官方删除遇到其他窗口或进程占用时给出可操作的中文提示', async () => {
+  const ctx = {
+    workspaceRegistry: {
+      headers: new Map(),
+      deleteSession: async () => { throw new Error('session "s1" is already owned by an active write handle'); },
+    },
+    get: (name: string) => name === 'sessionPersistence'
+      ? { list: async () => [{ header: { id: 's1', version: 4, createdAt: 1, isSeeded: false, cwd: '/p' }, revision: '1' }],
+        stat: async () => ({ header: { id: 's1', version: 4, createdAt: 1, isSeeded: false, cwd: '/p' }, revision: '1' }) }
+      : name === 'sessions' ? { get: () => undefined, list: () => [] } : undefined,
+    waterfall: async () => [],
+    emit: () => {},
+  } as unknown as Context;
+  const maintenance = createSessionMaintenance(ctx);
+  await assert.rejects(maintenance.deleteSession('s1'), /其他窗口或进程占用/);
+});

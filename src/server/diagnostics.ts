@@ -155,6 +155,17 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
       const projections = get<SessionProjectionsLike>('sessionProjections');
       const sessions = get<Sessions>('sessions');
       const report: HostDiagnosis = { checks: [], issues: [], repair, residues: [] };
+      // 一次诊断内同一会话的活动检测结果复用：缓存检查与残留扫描会查同一批冷会话。
+      const activities = new Map<string, Promise<readonly unknown[]>>();
+      const activityOf = (id: string): Promise<readonly unknown[]> => {
+        const existing = activities.get(id);
+        if (existing) return existing;
+        const pending: Promise<readonly unknown[]> = typeof ctx.waterfall === 'function'
+          ? ctx.waterfall('workspace/session-activity', { sessionId: id as never }, () => Promise.resolve([]))
+          : Promise.resolve([]);
+        activities.set(id, pending);
+        return pending;
+      };
       let index: Map<string, BlankState> | undefined;
       let indexError = '';
       try { index = await blankIndex(signal); }
@@ -186,7 +197,7 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
           try {
             if (h.origin !== undefined && h.origin !== 'rewind' || h.id.startsWith('im:')) continue;
             if (sessions!.get(h.id) !== undefined) continue;
-            const activity = await ctx.waterfall('workspace/session-activity', { sessionId: h.id as never }, () => Promise.resolve([]));
+            const activity = await activityOf(h.id);
             signal.throwIfAborted();
             if (activity.length || sessions!.get(h.id) !== undefined) continue;
             const snapshot = readCachedProjections(h, ['title']);
@@ -216,7 +227,7 @@ export function createDiagnostics(ctx: Context, maintenance = createSessionMaint
 
       if (repair.residue) {
         try {
-          const scan = await collectResidueGroups(ctx, { signal });
+          const scan = await collectResidueGroups(ctx, { signal, storedHeaders: stored.map(row => row.header), activity: activityOf });
           report.residues = scan.groups.map(({ headers: _headers, lexicalKey: _lexicalKey, ...summary }): ResidueGroupSummary => summary);
           report.checks.push({ kind: 'residue', status: 'ok' });
         } catch (error) {

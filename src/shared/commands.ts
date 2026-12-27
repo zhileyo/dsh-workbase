@@ -38,6 +38,7 @@ const preferenceFields = {
   sessionTodoVisible: preferencesSchema.shape.sessionTodoVisible.removeDefault(),
   sessionTodoPersistent: preferencesSchema.shape.sessionTodoPersistent.removeDefault(),
   hostSettingsShell: preferencesSchema.shape.hostSettingsShell.removeDefault(),
+  workspaceFilesEnhanced: preferencesSchema.shape.workspaceFilesEnhanced.removeDefault(),
   terminalPalette: preferencesSchema.shape.terminalPalette.removeDefault(),
   navigation: preferencesSchema.shape.navigation.removeDefault(),
 } satisfies Record<DerivedPreferenceKey, z.ZodType>;

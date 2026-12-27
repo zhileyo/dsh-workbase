@@ -64,3 +64,9 @@ test('连接器市场按钮和来源详情复用技能市场控件，刷新取�
   for (const marker of ['data-i-action="mcp-market-sources"', 'data-i-action="refresh-mcp-market"'])
     assert.ok(prototype.includes(marker), marker);
 });
+
+test('0.4.0 MCP 导入来源标签覆盖新增的 Kimi Code、ZCode 与 Antigravity', () => {
+  for (const [kind, label] of [['kimi-code', 'Kimi Code'], ['zcode', 'ZCode'], ['antigravity', 'Antigravity']])
+    assert.match(panel, new RegExp(`(?:'${kind}'|\\b${kind}): '${label}'`), `缺少来源标签: ${kind}`);
+  assert.doesNotMatch(panel, /source\.kind === 'codex' \? 'Codex' : 'Claude Code'/);
+});

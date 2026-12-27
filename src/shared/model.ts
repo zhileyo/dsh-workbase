@@ -104,6 +104,7 @@ export const preferencesSchema = z.object({
   sessionTodoVisible: z.boolean().default(true),
   sessionTodoPersistent: z.boolean().default(false),
   hostSettingsShell: z.boolean().default(false),
+  workspaceFilesEnhanced: z.boolean().default(false),
   terminalPalette: terminalPaletteSchema.default(defaultTerminalPalette),
   backup: backupPreferencesSchema,
   navigation: navigationInput.default(defaultNavigation),
@@ -151,7 +152,7 @@ export const initialState = (): State => ({
   revision: 0, bindings: [], todos: [], migrations: [], sessionOwnership: [], sessionCreations: [], pendingSessionDeletions: [],
   detachedMigrationRules: [], worktreeSessions: [], pendingImports: [], projectMarks: {}, sessionMarks: {},
   preferences: { theme: 'violet', view: 'grid', layout: 'list', selectedProject: null, projectFilter: 'active', detail: {},
-    language: 'follow', home: defaultHome(), fields: { grid: defaultFields('grid'), list: defaultFields('list') }, root: '', projectInitialization: defaultProjectInitialization(), rules: defaultProjectRules(), extensionConfig: defaultExtensionConfig(), openOnStartup: false, agentManageTodos: true, pluginUpdateVisible: true, pluginAutoUpdate: false, terminalSettingsVisible: false, speechComponentEnabled: false, sessionTodoVisible: true, sessionTodoPersistent: false, hostSettingsShell: false, terminalPalette: defaultTerminalPalette(), backup: { directory: '', autoOnStartup: false, retentionDays: 0 }, navigation: defaultNavigation() },
+    language: 'follow', home: defaultHome(), fields: { grid: defaultFields('grid'), list: defaultFields('list') }, root: '', projectInitialization: defaultProjectInitialization(), rules: defaultProjectRules(), extensionConfig: defaultExtensionConfig(), openOnStartup: false, agentManageTodos: true, pluginUpdateVisible: true, pluginAutoUpdate: false, terminalSettingsVisible: false, speechComponentEnabled: false, sessionTodoVisible: true, sessionTodoPersistent: false, hostSettingsShell: false, workspaceFilesEnhanced: false, terminalPalette: defaultTerminalPalette(), backup: { directory: '', autoOnStartup: false, retentionDays: 0 }, navigation: defaultNavigation() },
 });
 export interface HostWorkspace {
   workspaceId: string; path: string; title: string; available: boolean; sessionIds: readonly string[];
@@ -191,7 +192,11 @@ export interface Project extends HostWorkspace {
   projectId: string; sessions: HostSession[]; todos: Todo[]; mark: Mark;
   agentCanChangeStatus: boolean; updatedAt: number; archived: boolean;
 }
-export interface BindingConflict { projectId: string; workspaceId: string; path: string; title: string }
+export interface BindingConflict {
+  projectId: string; workspaceId: string; path: string; title: string;
+  /** 恢复原项目时可保留的待办数与同目录历史会话数，用于冲突提示。 */
+  todos: number; sessions: number;
+}
 export interface Snapshot {
   revision: number; projects: Project[]; conflicts: BindingConflict[];
   preferences: Preferences; sessionMarks: Record<string, Mark>; syncedAt: number;

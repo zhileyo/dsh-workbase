@@ -133,6 +133,56 @@ test('单条会话换项目：会话搬到目标工作区并改写归属，运�
   await assert.rejects(f.service.moveSession('p2', 's1', 'p2'), /目标项目与原项目相同/);
 });
 
+test('外部重新注册同目录后恢复原项目，保留待办标记并重新关联历史会话', async t => {
+  const f = await fixture(t);
+  await f.service.createTodo({ projectId: 'p1', title: '保留的待办' });
+  await f.service.setMark({ projectId: 'p1', field: 'favorite', value: true });
+  f.state().sessionCreations.push({ requestId: '00000000-0000-4000-8000-000000000099',
+    projectId: 'p1', workspaceId: 'w1', path: f.old, preset: 'standard' });
+  f.state().pendingSessionDeletions.push({ projectId: 'p1', workspaceId: 'w1', path: f.old, sessionId: 's1', identity: 'id',
+    witness: { sessionId: 's1', title: '旧会话', updatedAt: 1, archived: false, running: false } });
+  f.workspaces.splice(0, 1);
+  assert.equal((await f.service.snapshot()).projects.length, 0);
+  f.workspaces.push({ workspaceId: 'w9', title: '项目', path: f.old, available: true, sessionIds: [] });
+  const conflict = (await f.service.snapshot()).conflicts[0]!;
+  assert.equal(conflict.projectId, 'p1');
+  assert.equal(conflict.todos, 1);
+  assert.equal(conflict.sessions, 1);
+  await f.service.resolveBinding({ projectId: 'p1', workspaceId: 'w9', choice: 'restore' });
+  const restored = await f.service.snapshot();
+  assert.equal(restored.conflicts.length, 0);
+  const project = restored.projects.find(item => item.projectId === 'p1')!;
+  assert.equal(project.workspaceId, 'w9');
+  assert.equal(project.todos.length, 1);
+  assert.deepEqual(project.sessions.map(session => session.sessionId), ['s1']);
+  assert.equal(project.mark.favorite, true);
+  assert.deepEqual(f.workspaces.find(item => item.workspaceId === 'w9')!.sessionIds, ['s1']);
+  assert.equal(f.state().sessionCreations[0]!.workspaceId, 'w9');
+  assert.equal(f.state().pendingSessionDeletions[0]!.workspaceId, 'w9');
+});
+
+test('工作台移除项目后宿主重新注册，恢复原项目保留身份、待办与历史会话', async t => {
+  const f = await fixture(t);
+  await f.service.createTodo({ projectId: 'p1', title: '保留的待办' });
+  await f.service.removeProject('p1');
+  assert.equal(f.workspaces.length, 0);
+  assert.equal(f.state().bindings[0]!.removed, true);
+  f.workspaces.push({ workspaceId: 'w9', title: '项目', path: f.old, available: true, sessionIds: [] });
+  const conflict = (await f.service.snapshot()).conflicts[0]!;
+  assert.equal(conflict.projectId, 'p1');
+  assert.equal(conflict.todos, 1);
+  assert.equal(conflict.sessions, 1);
+  const revision = f.state().revision;
+  assert.equal((await f.service.snapshot()).revision, revision, '冲突状态下重复快照不递增 revision');
+  assert.equal(f.state().revision, revision);
+  await f.service.resolveBinding({ projectId: 'p1', workspaceId: 'w9', choice: 'restore' });
+  const restored = await f.service.snapshot();
+  const project = restored.projects.find(item => item.projectId === 'p1')!;
+  assert.equal(project.todos.length, 1);
+  assert.deepEqual(project.sessions.map(session => session.sessionId), ['s1']);
+  assert.equal(f.state().bindings.find(item => item.projectId === 'p1')!.removed, false);
+});
+
 test('移除后重新添加同一目录，按会话 cwd 认领回历史会话', async t => {
   const f = await fixture(t);
   await f.service.removeProject('p1');

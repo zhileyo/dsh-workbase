@@ -381,6 +381,59 @@ test('修复RPC仅所有者可用，拒绝非诊断候选和过期生命周期�
   assert.equal(called.length, 1);
 });
 
+test('快照按 TTL 复用诊断结果，显式诊断会刷新缓存且普通写入不清缓存', async () => {
+  const f = fixture();
+  f.host.sessions = async () => [];
+  let calls = 0;
+  const original = f.host.diagnose!;
+  f.host.diagnose = async signal => { calls += 1; return original(signal); };
+  let state = initialState();
+  let now = 10_000;
+  const service = new WorkbaseService({ get: () => state, set: async next => { state = next; } }, f.host, () => 'p', () => now);
+  const first = await service.snapshot();
+  assert.equal(calls, 1);
+  assert.ok(first.diagnostics?.issues.length);
+  now += 29_000;
+  await service.snapshot();
+  assert.equal(calls, 1, 'TTL 内重复快照不再重跑诊断');
+  now += 2_000;
+  await service.snapshot();
+  assert.equal(calls, 2, 'TTL 过期后重新检测');
+  const fresh = await service.diagnose();
+  assert.ok(fresh.issues.length);
+  assert.equal(calls, 3, '显式诊断立即检测并写回缓存');
+  await service.snapshot();
+  assert.equal(calls, 3, '显式诊断结果可被快照复用');
+});
+
+test('重命名项目、删除会话与绑定对齐会失效诊断缓存', async () => {
+  const f = fixture();
+  let state = initialState();
+  state.bindings.push({ projectId: 'p1', workspaceId: 'w', path: '/project', retired: false, removed: false, archived: false, agentCanChangeStatus: true });
+  const workspaces = [{ workspaceId: 'w', path: '/project', title: '项目', available: true, sessionIds: ['workspace'] }];
+  const sessions = [{ sessionId: 'workspace', title: '会话', updatedAt: 1, archived: false, running: false, cwd: '/project' }];
+  f.host.workspaces = async () => structuredClone(workspaces);
+  f.host.sessions = async () => structuredClone(sessions);
+  f.host.rename = async () => {};
+  f.host.deleteSession = async () => {};
+  let calls = 0;
+  const original = f.host.diagnose!;
+  f.host.diagnose = async signal => { calls += 1; return original(signal); };
+  let now = 10_000;
+  const service = new WorkbaseService({ get: () => state, set: async next => { state = next; } }, f.host, () => 'p', () => now);
+  await service.snapshot();
+  assert.equal(calls, 1);
+  await service.renameProject('p1', '新名称');
+  await service.snapshot();
+  assert.equal(calls, 2, '重命名后诊断缓存失效');
+  await service.deleteSession('p1', 'workspace');
+  await service.snapshot();
+  assert.equal(calls, 3, '删除会话后诊断缓存失效');
+  workspaces.push({ workspaceId: 'w2', path: '/other', title: '另一个', available: true, sessionIds: [] });
+  await service.snapshot();
+  assert.equal(calls, 4, '绑定对齐写入后诊断缓存失效');
+});
+
 test('内部维护失败保留错误，修复请求数量与字段严格校验', async () => {
   const f = fixture();
   f.maintenance.deleteWithinQueue = async () => { throw new Error('日志删除未确认'); };

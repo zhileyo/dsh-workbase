@@ -10,9 +10,14 @@ export const isLiveBinding = (binding: Binding, triple: BindingTriple, allowArch
 
 /** 项目换到新目录后，把会话归属与迁移回执里的旧工作区／旧路径一起换成新的。 */
 export function rebindMigrationState(state: State, binding: Binding, workspaceId: string) {
+  const previousWorkspaceId = binding.workspaceId;
   binding.workspaceId = workspaceId;
   for (const owner of state.sessionOwnership) if (owner.projectId === binding.projectId && owner.path === binding.path)
     owner.workspaceId = workspaceId;
+  for (const receipt of state.sessionCreations) if (receipt.projectId === binding.projectId && receipt.workspaceId === previousWorkspaceId)
+    receipt.workspaceId = workspaceId;
+  for (const receipt of state.pendingSessionDeletions) if (receipt.projectId === binding.projectId && receipt.workspaceId === previousWorkspaceId)
+    receipt.workspaceId = workspaceId;
   for (const record of state.migrations) {
     for (const endpoint of [record.source, record.target]) if (endpoint.projectId === binding.projectId && endpoint.path === binding.path)
       endpoint.workspaceId = workspaceId;

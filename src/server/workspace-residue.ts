@@ -5,9 +5,9 @@ import path from 'node:path';
 import type { ResidueGroupSummary } from '../shared/diagnostics.js';
 import { WorkbaseError } from '../shared/model.js';
 import {
-  optionalService, type MaintenancePersistence as Persistence, type MaintenanceRegistry as Registry,
-  type SessionHeader as Header, type SessionProjectionCacheLike, type SessionProjectionsLike,
-  type SessionsStore as Sessions,
+  optionalService, workspaceEnvironmentDirectories, type MaintenancePersistence as Persistence,
+  type MaintenanceRegistry as Registry, type SessionHeader as Header, type SessionProjectionCacheLike,
+  type SessionProjectionsLike, type SessionsStore as Sessions,
 } from './host-contract.js';
 import { sessionStorageDirectory } from './session-paths.js';
 
@@ -80,7 +80,13 @@ async function estimatePathSize(target: string) {
 }
 
 /** 扫描官方工作区登记之外仍有会话日志/缓存的目录分组；只读头部与缓存，不修改数据。 */
-export async function collectResidueGroups(ctx: Context, options: { signal?: AbortSignal } = {}): Promise<ResidueScan> {
+export async function collectResidueGroups(ctx: Context, options: {
+  signal?: AbortSignal;
+  /** 诊断已解析的头部：传入后不再重复读取持久层列表。 */
+  storedHeaders?: readonly Header[];
+  /** 同批诊断共享的活动检测：同一会话只查一次。 */
+  activity?: (sessionId: string) => Promise<readonly unknown[]>;
+} = {}): Promise<ResidueScan> {
   const check = () => options.signal?.throwIfAborted();
   const registry = ctx.workspaceRegistry as unknown as Registry | undefined;
   const persistence = optionalService<Persistence>(ctx, 'sessionPersistence');
@@ -120,19 +126,22 @@ export async function collectResidueGroups(ctx: Context, options: { signal?: Abo
     const ws = table.get(workspaceId);
     if (!ws) continue;
     for (const sessionId of ws.sessionIds ?? []) accountedSessionIds.add(sessionId);
-    if (typeof ws.path !== 'string' || ws.path.length === 0) continue;
-    const lexKey = lexicalNormalize(ws.path);
-    const resolved = await resolvePath(ws.path);
-    const meta = {
-      workspaceId, path: resolved.displayPath,
-      title: (typeof ws.title === 'string' && ws.title.length > 0 ? ws.title : path.basename(resolved.displayPath))
-        || resolved.displayPath,
-    };
-    registeredByKey.set(lexKey, meta);
-    registeredByKey.set(resolved.canonicalKey, meta);
+    for (const rawPath of workspaceEnvironmentDirectories(registry, ws)) {
+      const lexKey = lexicalNormalize(rawPath);
+      const resolved = await resolvePath(rawPath);
+      const meta = {
+        workspaceId, path: resolved.displayPath,
+        title: (typeof ws.title === 'string' && ws.title.length > 0 ? ws.title : path.basename(resolved.displayPath))
+          || resolved.displayPath,
+      };
+      registeredByKey.set(lexKey, meta);
+      registeredByKey.set(resolved.canonicalKey, meta);
+    }
   }
-  const storedHeaders = (await persistence.list())
-    .map(row => row?.header).filter((header): header is Header => typeof header?.id === 'string' && header.id.length > 0);
+  const storedHeaders = options.storedHeaders
+    ? [...options.storedHeaders]
+    : (await persistence.list())
+      .map(row => row?.header).filter((header): header is Header => typeof header?.id === 'string' && header.id.length > 0);
   check();
   const headersById = new Map<string, Header>();
   for (const header of storedHeaders) headersById.set(header.id, header);
@@ -195,9 +204,10 @@ export async function collectResidueGroups(ctx: Context, options: { signal?: Abo
     else if (archived) group.archivedCount += 1;
     else group.unarchivedCount += 1;
     let active = false;
-    if (typeof ctx.waterfall === 'function') {
-      const activity = await ctx.waterfall('workspace/session-activity',
-        { sessionId: header.id as never }, () => Promise.resolve([]));
+    if (options.activity || typeof ctx.waterfall === 'function') {
+      const activity = await (options.activity
+        ? options.activity(header.id)
+        : ctx.waterfall!('workspace/session-activity', { sessionId: header.id as never }, () => Promise.resolve([])));
       check();
       if (Array.isArray(activity) && activity.length > 0) {
         group.activeCount += 1;

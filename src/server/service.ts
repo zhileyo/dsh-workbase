@@ -2,7 +2,7 @@ import {
   type State, type HostWorkspace, type HostSession, type Snapshot, type Binding, type Actor,
   type Preferences, stateSchema, todoSchema, emptyMark, userActor, WorkbaseError,
   type LaunchCatalog, type SessionSearch, type SessionSearchStatus, type SessionPreview, type SessionPreviewMessage, type GitBranches, type Todo,
-  type CloneTask,
+  type CloneTask, type BindingConflict,
 } from '../shared/model.js';
 import type { Diagnosis, DiagnosticCandidate, DiagnosticRepairItem, DiagnosticRepairKind, DiagnosticRepairResult,
   HostDiagnosis, ResidueCandidate } from '../shared/diagnostics.js';
@@ -41,8 +41,10 @@ export interface HostPort {
   rename(workspaceId: string, title: string): Promise<void>;
   remove?(workspaceId: string): Promise<void>;
   register?(path: string, title?: string): Promise<HostWorkspace>;
-  /** 把 cwd 与工作区目录一致的会话挂回工作区；宿主自己会校验会话头。 */
+  /** 把 cwd 与工作区目录一致的会话挂回工作区；0.4.0 起由调用方按环境目录校验。 */
   attachSession?(workspaceId: string, sessionId: string): Promise<void>;
+  /** 工作区默认环境的全部目录；旧宿主缺失时只使用 HostWorkspace.path。 */
+  workspaceDirectories?(workspaceId: string): readonly string[];
   /** 迁移时把会话连文件一起搬到目标工作区；搬不了返回 false，会话留在「未分组」。 */
   relocateSession?(sessionId: string, workspaceId: string): Promise<boolean>;
   /** 同 relocateSession，但带回失败原因，供迁移/移动给出可读提示。 */
@@ -128,6 +130,10 @@ export class WorkbaseService {
   private readonly rebindPreviews = new Map<string, RebindPreview & { expiresAt: number }>();
   private readonly migrationWitnesses = new Map<string, string>();
   private migrationStorageUnknown = false;
+  /** 诊断结果按短 TTL 复用：快照路径不再每次全量扫描会话与残留目录，显式诊断和修复会刷新它。 */
+  private diagnosisCache?: { at: number; value: Diagnosis };
+  private static readonly DIAGNOSIS_TTL_MS = 30_000;
+  private invalidateDiagnosis() { this.diagnosisCache = undefined; }
   constructor(
     private readonly persistence: Persistence, private readonly host: HostPort,
     private readonly uuid: () => string, private readonly now: () => number = Date.now,
@@ -206,18 +212,25 @@ export class WorkbaseService {
   }
   /**
    * 移除项目只删宿主登记，会话日志仍在磁盘；重新添加同一目录时按会话头里的 cwd 认领回来。
-   * 只在登记后还没有任何会话时尝试，避免把已有项目的会话列表翻新一遍。
+   * 普通添加只在登记后还没有任何会话时尝试，避免把已有项目的会话列表翻新一遍；
+   * 显式恢复原项目时 force 允许在已有新会话的情况下补齐旧会话。
    */
-  private async adoptSessions(workspace: HostWorkspace) {
-    if (!this.host.attachSession || workspace.sessionIds.length > 0) return;
-    let target: string;
-    try { target = await realpath(workspace.path); } catch { return; }
+  private async adoptSessions(workspace: HostWorkspace, force = false) {
+    if (!this.host.attachSession || (!force && workspace.sessionIds.length > 0)) return;
+    const targets = new Set<string>();
+    const directories = this.host.workspaceDirectories?.(workspace.workspaceId) ?? [workspace.path];
+    for (const directory of directories) {
+      if (!directory) continue;
+      try { targets.add(await realpath(directory)); } catch { targets.add(directory); }
+    }
+    if (!targets.size) return;
+    const existing = new Set(workspace.sessionIds);
     const sessions = await this.host.sessions();
     for (const session of sessions) {
-      if (!session.cwd || session.running) continue;
+      if (!session.cwd || session.running || existing.has(session.sessionId)) continue;
       let cwd: string;
       try { cwd = await realpath(session.cwd); } catch { continue; }
-      if (cwd !== target) continue;
+      if (!targets.has(cwd)) continue;
       // 已属于其他工作区、或会话头不可读时宿主会拒绝；认领失败不影响添加项目。
       try { await this.host.attachSession(workspace.workspaceId, session.sessionId); } catch { /* 跳过 */ }
     }
@@ -305,6 +318,7 @@ export class WorkbaseService {
         throw error;
       }
       this.rebindPreviews.delete(token);
+      this.invalidateDiagnosis();
       return { projectId: binding.projectId, path: binding.path, workspaceId: binding.workspaceId };
     });
   }
@@ -482,6 +496,7 @@ export class WorkbaseService {
     const after = await this.host.workspaces();
     if (after.some(w => w.workspaceId === source.workspaceId))
       throw new WorkbaseError('unavailable', `迁移已完成，但源工作区登记移除失败：${failure instanceof Error ? failure.message : '请刷新重试'}`);
+    this.invalidateDiagnosis();
   }
   /** 统一走带原因的搬移；宿主没提供详情接口时退回布尔值。 */
   private async relocateOne(sessionId: string, workspaceId: string): Promise<{ ok: boolean; reason: string }> {
@@ -602,6 +617,7 @@ export class WorkbaseService {
     try {
       await this.persistence.set(parsed);
       assertPersisted(this.persistence.get(), parsed, '迁移持久化校验失败');
+      this.invalidateDiagnosis();
     } catch (error) {
       // 同一个存储域内提交归属、待办和回执；写入失败同时恢复内存与持久状态。
       try { await this.persistence.set(before); }
@@ -736,6 +752,7 @@ export class WorkbaseService {
         }
         throw error;
       }
+      this.invalidateDiagnosis();
       return structuredClone(reverted);
     });
   }
@@ -823,6 +840,7 @@ export class WorkbaseService {
         throw error;
       }
       this.deletedTodo = null;
+      this.invalidateDiagnosis();
       return { revision: next.revision };
     });
   }
@@ -845,11 +863,14 @@ export class WorkbaseService {
   }
   /** 绑定对齐只在实际漂移时补一次落盘；正常读路径不写盘。 */
   private async ensureBindings(workspaces: HostWorkspace[]): Promise<void> {
-    if (!this.needsReconcile(this.persistence.get(), workspaces)) return;
-    const next = structuredClone(this.persistence.get());
+    const current = this.persistence.get();
+    if (!this.needsReconcile(current, workspaces)) return;
+    const next = structuredClone(current);
     this.reconcile(next, workspaces);
-    next.revision = next.revision + 1;
+    if (isDeepStrictEqual(next, current)) return;
+    next.revision = current.revision + 1;
     await this.persistence.set(stateSchema.parse(next));
+    this.invalidateDiagnosis();
   }  /** 宿主工作区与绑定发生漂移（新增、路径变化、待导入占位）时读路径才需要对齐。 */
   private needsReconcile(state: State, workspaces: HostWorkspace[]): boolean {
     if (this.pendingImports.size > 0) return true;
@@ -958,11 +979,12 @@ export class WorkbaseService {
     // 会话读取失败时不提交半份同步，也不把前端已有结果替换为空列表。
     const sessions = await this.host.sessions(signal);
     await this.syncMigratedWorkspaces();
-    await this.change(() => undefined, signal);
     return this.serial(async () => {
+      this.assertMigrationStorage();
       signal?.throwIfAborted();
-      const state = this.persistence.get();
       const workspaces = await this.workspaces();
+      await this.ensureBindings(workspaces);
+      const state = this.persistence.get();
       const projects = workspaces.flatMap(w => {
         const binding = state.bindings.find(b => b.workspaceId === w.workspaceId && !b.retired && !b.removed && b.path === w.path);
         if (!binding || migrationTarget(state, binding.projectId)) return [];
@@ -976,17 +998,40 @@ export class WorkbaseService {
         updatedAt: Math.max(0, ...owned.map(s => s.updatedAt), ...todos.map(t => t.updatedAt)),
       }];
       });
-      const conflicts = workspaces.flatMap(w => {
-        if (state.bindings.some(b => b.workspaceId === w.workspaceId && !b.retired)) return [];
+      const conflicts: BindingConflict[] = [];
+      for (const w of workspaces) {
+        if (state.bindings.some(b => b.workspaceId === w.workspaceId && !b.retired)) continue;
         const old = state.bindings.find(b => !b.retired && b.path === w.path);
-        return old ? [{ projectId: old.projectId, workspaceId: w.workspaceId, path: w.path, title: w.title }] : [];
-      });
-      const diagnostics = await this.collectDiagnostics(workspaces, state, signal ?? new AbortController().signal, sessions);
+        if (old) conflicts.push({ projectId: old.projectId, workspaceId: w.workspaceId, path: w.path, title: w.title,
+          todos: state.todos.filter(todo => todo.projectId === old.projectId).length, sessions: 0 });
+      }
+      if (conflicts.length) {
+        const cwdCounts = new Map<string, number>();
+        for (const session of sessions) {
+          if (!session.cwd || session.running) continue;
+          let cwd: string;
+          try { cwd = await realpath(session.cwd); } catch { continue; }
+          cwdCounts.set(cwd, (cwdCounts.get(cwd) ?? 0) + 1);
+        }
+        for (const conflict of conflicts) {
+          let target: string;
+          try { target = await realpath(conflict.path); } catch { target = conflict.path; }
+          conflict.sessions = cwdCounts.get(target) ?? 0;
+        }
+      }
+      const diagnostics = await this.cachedDiagnostics(workspaces, state, signal ?? new AbortController().signal, sessions);
       return structuredClone({ revision: state.revision, projects, conflicts, diagnostics,
         sessionSearch: this.host.searchStatus?.() ?? { enabled: false, showDependency: false },
         preferences: state.preferences, sessionMarks: state.sessionMarks, syncedAt: this.now(),
         ...(this.clones.size ? { cloning: [...this.clones.values()] } : {}) });
     });
+  }
+  private async cachedDiagnostics(workspaces: HostWorkspace[], state: State, signal: AbortSignal, sessions: HostSession[]) {
+    const cached = this.diagnosisCache;
+    if (cached && this.now() - cached.at < WorkbaseService.DIAGNOSIS_TTL_MS) return cached.value;
+    const value = await this.collectDiagnostics(workspaces, state, signal, sessions);
+    this.diagnosisCache = { at: this.now(), value };
+    return value;
   }
   private async collectDiagnostics(workspaces: HostWorkspace[], state: State, signal: AbortSignal, sessions: HostSession[] = []): Promise<Diagnosis> {
     signal.throwIfAborted();
@@ -1013,7 +1058,20 @@ export class WorkbaseService {
       id: `directory:${w.projectId}`, kind: 'directory', title: '目录不可用', detail: w.path,
       projectId: w.projectId, projectTitle: w.title, path: w.path,
     }));
+    // 已移除或外部脱离但仍保留数据的项目：目录与会话留给恢复原项目，不作为未关联目录残留清理候选。
+    const retainedBindings = state.bindings.filter(b => !b.retired && !bound.some(w => w.projectId === b.projectId));
+    const retainedPaths = new Set<string>();
+    for (const binding of retainedBindings) {
+      retainedPaths.add(binding.path);
+      try { retainedPaths.add(await realpath(binding.path)); } catch { /* 目录不可用时保留原路径 */ }
+    }
+    const retainedPath = async (raw: string) => {
+      if (!raw || !retainedPaths.size) return false;
+      if (retainedPaths.has(raw)) return true;
+      try { return retainedPaths.has(await realpath(raw)); } catch { return false; }
+    };
     for (const residue of host.residues ?? []) {
+      if (await retainedPath(residue.cwd)) continue;
       const binding = state.bindings.find(b => !b.retired && !b.removed && b.path === residue.cwd);
       issues.push({
         id: `residue:${residue.key}`, kind: 'residue', title: '未关联目录残留',
@@ -1044,8 +1102,15 @@ export class WorkbaseService {
   }
   /** 显式重新检测不折叠标题，不为检查而读取会话正文。 */
   async diagnose(signal: AbortSignal = new AbortController().signal): Promise<Diagnosis> {
-    await this.change(() => undefined, signal);
-    return this.serial(async () => this.collectDiagnostics(await this.workspaces(), this.persistence.get(), signal));
+    return this.serial(async () => {
+      this.assertMigrationStorage();
+      signal.throwIfAborted();
+      const workspaces = await this.workspaces();
+      await this.ensureBindings(workspaces);
+      const value = await this.collectDiagnostics(workspaces, this.persistence.get(), signal);
+      this.diagnosisCache = { at: this.now(), value };
+      return value;
+    });
   }
   async repairDiagnostics(input: { kind: DiagnosticRepairKind; items: DiagnosticRepairItem[] }, signal: AbortSignal): Promise<DiagnosticRepairResult> {
     return this.serial(async () => {
@@ -1099,6 +1164,7 @@ export class WorkbaseService {
           await this.persistence.set(stateSchema.parse(next));
         }
         delete result.removedSessionIds;
+        this.invalidateDiagnosis();
         return result;
       }
       const candidates: DiagnosticCandidate[] = input.items.map(raw => {
@@ -1135,6 +1201,7 @@ export class WorkbaseService {
         next.revision++;
         await this.persistence.set(stateSchema.parse(next));
       }
+      this.invalidateDiagnosis();
       return result;
     });
   }
@@ -1362,22 +1429,27 @@ export class WorkbaseService {
       const b = this.writable(state, workspaces, projectId);
       assertWritable(b);
       await this.host.rename(b.workspaceId, normalized);
+      this.invalidateDiagnosis();
       return { saved: true };
     });
   }
   async resolveBinding(input: { projectId: string; workspaceId: string; choice: 'restore' | 'new' }) {
-    return this.change((state, workspaces) => {
+    return this.change(async (state, workspaces) => {
       const b = state.bindings.find(b => b.projectId === input.projectId && !b.retired);
       const w = workspaces.find(w => w.workspaceId === input.workspaceId);
       if (!b || !w || b.path !== w.path || state.bindings.some(b => b.workspaceId === w.workspaceId))
         throw new WorkbaseError('conflict', '绑定关系已经变化，请刷新');
       if (workspaces.some(w => w.workspaceId === b.workspaceId))
         throw new WorkbaseError('conflict', '原项目仍注册在宿主中，不能覆盖绑定');
-      if (input.choice === 'restore') rebindMigrationState(state, b, w.workspaceId);
-      else {
+      if (input.choice === 'restore') {
+        b.removed = false;
+        rebindMigrationState(state, b, w.workspaceId);
+        await this.adoptSessions(w, true);
+      } else {
         b.retired = true;
         state.bindings.push({ ...b, retired: false, removed: false, projectId: this.uuid(), workspaceId: w.workspaceId, agentCanChangeStatus: true });
       }
+      this.invalidateDiagnosis();
       return { saved: true };
     });
   }
@@ -1410,7 +1482,7 @@ export class WorkbaseService {
       return { saved: true };
     });
   }
-  async saveSettings(theme: Preferences['theme'], permissions: Record<string, boolean>, options?: Pick<Preferences, 'home' | 'root'> & Partial<Pick<Preferences, 'language' | 'navigation' | 'projectInitialization' | 'openOnStartup' | 'agentManageTodos' | 'pluginUpdateVisible' | 'pluginAutoUpdate' | 'terminalSettingsVisible' | 'speechComponentEnabled' | 'sessionTodoVisible' | 'sessionTodoPersistent' | 'hostSettingsShell' | 'rules' | 'extensionConfig'>> & { backup?: Partial<Preferences['backup']>; expectedRules?: ProjectRules }, expectedRevision?: number) {
+  async saveSettings(theme: Preferences['theme'], permissions: Record<string, boolean>, options?: Pick<Preferences, 'home' | 'root'> & Partial<Pick<Preferences, 'language' | 'navigation' | 'projectInitialization' | 'openOnStartup' | 'agentManageTodos' | 'pluginUpdateVisible' | 'pluginAutoUpdate' | 'terminalSettingsVisible' | 'speechComponentEnabled' | 'sessionTodoVisible' | 'sessionTodoPersistent' | 'hostSettingsShell' | 'workspaceFilesEnhanced' | 'rules' | 'extensionConfig'>> & { backup?: Partial<Preferences['backup']>; expectedRules?: ProjectRules }, expectedRevision?: number) {
     let receipt: RuleReceipt | undefined;
     return this.change(async (state, workspaces) => {
       this.assertRevision(state, expectedRevision);
@@ -1438,6 +1510,7 @@ export class WorkbaseService {
         if (options.sessionTodoVisible !== undefined) state.preferences.sessionTodoVisible = options.sessionTodoVisible;
         if (options.sessionTodoPersistent !== undefined) state.preferences.sessionTodoPersistent = options.sessionTodoPersistent;
         if (options.hostSettingsShell !== undefined) state.preferences.hostSettingsShell = options.hostSettingsShell;
+        if (options.workspaceFilesEnhanced !== undefined) state.preferences.workspaceFilesEnhanced = options.workspaceFilesEnhanced;
         if (options.backup !== undefined) state.preferences.backup = { ...state.preferences.backup, ...options.backup };
         if (options.agentManageTodos !== undefined) {
           state.preferences.agentManageTodos = options.agentManageTodos;
@@ -1523,7 +1596,7 @@ export class WorkbaseService {
       if (pending) {
         const native = await this.host.workspaces();
         const found = native.find(w => w.workspaceId === pending.workspaceId);
-        if (!found) return { removed: true };
+        if (!found) { this.invalidateDiagnosis(); return { removed: true }; }
         if (found.path !== pending.path) throw new WorkbaseError('binding-conflict', '待确认移除项目的归属已变化');
         pending.removed = false; state.revision++;
         await this.persistence.set(stateSchema.parse(state));
@@ -1556,6 +1629,7 @@ export class WorkbaseService {
         await this.persistence.set(stateSchema.parse({ ...state, revision: prepared.revision + 1 }));
         throw failure ?? new WorkbaseError('remove-unconfirmed', '宿主未确认项目移除');
       }
+      this.invalidateDiagnosis();
       return { removed: true };
     });
   }
@@ -1631,6 +1705,7 @@ export class WorkbaseService {
         }
       }
       this.pendingImports.delete(workspace.workspaceId);
+      this.invalidateDiagnosis();
       return { projectId: binding.projectId, duplicate, ...(completed ? { initialization: completed } : {}) };
     });
   }
@@ -1818,6 +1893,7 @@ export class WorkbaseService {
       assertWritable(binding);
       this.assertSessionInProject(state, this.boundWorkspace(workspaces, binding), projectId, sessionId);
       await this.host.renameSession!(sessionId, title);
+      this.invalidateDiagnosis();
       return { saved: true };
     });
   }
@@ -1852,6 +1928,7 @@ export class WorkbaseService {
         await this.host.relocateSession(sessionId, source.workspaceId).catch(() => false);
         throw error;
       }
+      this.invalidateDiagnosis();
       return { projectId: target.projectId, path: target.path, workspaceId: target.workspaceId };
     });
   }
@@ -1906,6 +1983,7 @@ export class WorkbaseService {
         }
         throw error;
       }
+      this.invalidateDiagnosis();
       return { deleted: true };
     });
   }
@@ -1949,6 +2027,7 @@ export class WorkbaseService {
       if (input.archived && [...this.nativeSubmissionGuards.values()].some(guard => guard.projectId === binding.projectId))
         throw new WorkbaseError('busy', '原生输入仍在提交或结果未确认，请等待完成后再归档');
       binding.archived = input.archived;
+      this.invalidateDiagnosis();
       return { saved: true };
     });
   }

@@ -10,7 +10,12 @@ export interface OfficialProviderView {
   readonly maxCharacters: number;
   readonly voices: readonly string[];
   readonly voice: string;
-  readonly availability: { readonly phase: 'ready' | 'unavailable' | 'failed'; readonly reason?: 'sign-in-required' };
+  readonly availability: {
+    readonly phase: 'ready' | 'unavailable' | 'failed';
+    readonly reason?: 'sign-in-required';
+    /** 0.4.0 起 failed 可携带具体错误说明；不参与状态分级。 */
+    readonly message?: string;
+  };
 }
 export interface OfficialSynthesisSpec {
   readonly text: string;

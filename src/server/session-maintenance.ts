@@ -38,13 +38,24 @@ async function safeDirectory(directory: string, levels = 2) {
   }
 }
 
-/** 官方 SDK 尚无公开维护接口；私有适配集中于此，能力不足时拒绝，不调用外部插件。 */
+/** 0.4.0 优先走官方 workspaceRegistry.deleteSession；旧宿主保留私有维护适配。 */
 export function createSessionMaintenance(ctx: Context) {
   const get = <T>(name: string) => optionalService<T>(ctx, name);
   const registry = () => ctx.workspaceRegistry as unknown as Registry;
   const unsupported = () => new WorkbaseError('unsupported', '宿主缺少会话维护所需的底层能力，请更新宿主');
   const supportsQueue = () => typeof registry()?.enqueueOperation === 'function';
-  const supportsDelete = () => {
+  const officialDeleteAvailable = () => {
+    const p = get<Persistence>('sessionPersistence'), s = get<Sessions>('sessions');
+    if (typeof registry()?.deleteSession !== 'function'
+      || typeof p?.list !== 'function' || typeof p?.stat !== 'function'
+      || typeof s?.list !== 'function' || typeof s?.get !== 'function'
+      || typeof ctx.waterfall !== 'function') return false;
+    if (typeof p.capabilities === 'function') {
+      try { if (p.capabilities().delete === false) return false; } catch { return false; }
+    }
+    return true;
+  };
+  const supportsLegacyDelete = () => {
     const r = registry(), p = get<Persistence>('sessionPersistence'), s = get<Sessions>('sessions');
     const root = p?.root ?? p?.config?.root;
     const available = supportsQueue() && !!r?.headers && !!r.entities && !!r.sessionPaths
@@ -62,11 +73,12 @@ export function createSessionMaintenance(ctx: Context) {
       return typeof table.get === 'function' && typeof table.update === 'function';
     } catch { return false; }
   };
+  const supportsDelete = () => officialDeleteAvailable() || supportsLegacyDelete();
   const supportsCache = () => {
     const p = get<Persistence>('sessionPersistence'), s = get<Sessions>('sessions');
     const cache = get<ProjectionCache>('sessionProjectionCache'), data = get<SessionDataLike>('sessionData');
     const projections = get<Projections>('sessionProjections');
-    return supportsQueue() && !!p && typeof p.stat === 'function'
+    return (officialDeleteAvailable() || supportsQueue()) && !!p && typeof p.stat === 'function'
       && typeof cache?.write === 'function' && typeof cache?.checkpointRowsForHeader === 'function'
       && typeof data?.open === 'function' && typeof projections?.getProjectionsFromCache === 'function'
       && typeof s?.get === 'function' && typeof ctx.waterfall === 'function';
@@ -80,9 +92,18 @@ export function createSessionMaintenance(ctx: Context) {
     cache: supportsCache(),
     orphan: supportsDelete(), empty: supportsDelete(), residue: supportsResidue(),
   });
+  let localTail: Promise<unknown> = Promise.resolve();
+  const serialized = <T>(operation: () => Promise<T>): Promise<T> => {
+    const run = localTail.then(operation, operation);
+    localTail = run.then(() => undefined, () => undefined);
+    return run;
+  };
   const exclusive = <T>(operation: () => Promise<T>): Promise<T> => {
-    if (!supportsQueue()) throw unsupported();
-    return registry().enqueueOperation(operation);
+    // 官方 deleteSession 内部会进入注册表写队列，不能再被 enqueueOperation 包住，否则死锁。
+    if (officialDeleteAvailable() && !supportsLegacyDelete()) return serialized(operation);
+    if (supportsQueue()) return registry().enqueueOperation(operation);
+    if (officialDeleteAvailable()) return serialized(operation);
+    return Promise.reject(unsupported());
   };
   const readRow = async (id: string) => {
     const p = get<Persistence>('sessionPersistence');
@@ -115,10 +136,21 @@ export function createSessionMaintenance(ctx: Context) {
     if (!await inactive(id, false) || s.get(id) !== live) return 'changed';
     s.detachEntered(s.liveEntryFor(live));
     await p.flush();
+    // 0.4.0 的 session/disposed 监听器异步 writer.close()，flushAll 不会等待 closeCompletion；
+    // 紧接着 reserveDeletion.claimWrite 会看到仍在关闭中的 writer 并报 active write handle。
+    // 只读 open 会先等待 closeCompletion，再打开并关闭一个只读句柄，确认写入句柄已释放。
+    if (typeof p.open === 'function') {
+      try {
+        const reader = await p.open(id, 'read');
+        await reader.close?.();
+      } catch { /* 日志缺失或旧宿主无 open 时交由后续删除判定。 */ }
+    }
     return s.get(id) === undefined ? null : 'unreleased';
   };
   const sameRow = (a: Row, b: Row) => sessionIdentity(a.header) === sessionIdentity(b.header)
     && a.revision === b.revision && a.header.origin === b.header.origin && a.header.parentSession === b.header.parentSession;
+  const sameHeader = (a: Row, b: Row) => sessionIdentity(a.header) === sessionIdentity(b.header)
+    && a.header.origin === b.header.origin && a.header.parentSession === b.header.parentSession;
   const removeProjectionCache = async (id: string) => {
     const cache = get<ProjectionCache>('sessionProjectionCache');
     if (!cache) return;
@@ -143,12 +175,83 @@ export function createSessionMaintenance(ctx: Context) {
     await r.setState({ ...state, archivedSessionIds: state.archivedSessionIds.filter(value => value !== id),
       ...(state.pinnedSessionIds ? { pinnedSessionIds: state.pinnedSessionIds.filter(value => value !== id) } : {}) });
     await removeProjectionCache(id);
-    r.headers.delete(id); r.sessionPaths.delete(id);
+    r.headers.delete(id); r.sessionPaths?.delete(id);
     r.invalidSessionPaths?.delete(id); r.missingSessionPaths?.delete(id);
     try { ctx.emit('api-session/removed', id as never); }
     catch (error) { ctx.logger?.warn(`workbase: 会话删除通知失败：${String(error)}`); }
   };
+  /** 0.4.0 官方删除：先完成工作台自己的全集合授权、冷态与身份复核，再交给 workspaceRegistry.deleteSession。 */
+  const deleteOfficial = async (id: string, options: DeleteOptions): Promise<boolean> => {
+    const p = get<Persistence>('sessionPersistence')!, s = get<Sessions>('sessions')!, r = registry();
+    const byId = new Map((await p.list()).map(row => [row.header.id, structuredClone(row)]));
+    for (const live of s.list()) if (!byId.has(live.id)) byId.set(live.id, { header: live.header });
+    if (!byId.has(id)) {
+      const stored = await p.stat(id);
+      if (stored) byId.set(id, structuredClone(stored));
+    }
+    const root = byId.get(id);
+    if (!root) throw new WorkbaseError('not-found', '会话已不存在，请刷新列表');
+    if (options.expectedIdentity !== undefined && sessionIdentity(root.header) !== options.expectedIdentity)
+      throw new WorkbaseError('conflict', '删除回执的会话生命周期已变化，请核对后重试');
+    const ordered: Row[] = [], seen = new Set<string>();
+    const collect = (row: Row) => {
+      if (seen.has(row.header.id)) throw new WorkbaseError('invalid-lineage', '会话父子关系存在循环，已停止删除');
+      seen.add(row.header.id);
+      for (const child of byId.values())
+        if ((child.header.origin === 'subagent' || child.header.origin === 'side')
+          && child.header.parentSession === row.header.id) collect(child);
+      ordered.push(row);
+    };
+    collect(root);
+    // 全集合授权先于驱逐和物理删除，不能删了一部分才发现归档后代。
+    for (const row of ordered) await options.authorize?.({
+      sessionId: row.header.id, path: row.header.cwd, identity: sessionIdentity(row.header),
+    });
+    for (const row of ordered) {
+      if (!await inactive(row.header.id, !!options.coldOnly, !!options.evict)) {
+        if (options.coldOnly) return false;
+        throw new WorkbaseError('running', '会话或子 Agent 正在使用，请先停止再永久删除');
+      }
+    }
+    if (options.validate && !await options.validate({ evicted: false })) return false;
+    let evicted = false;
+    for (const row of ordered) {
+      const live = s.get(row.header.id);
+      if (!live) continue;
+      const failure = await evictLoadedSession(row.header.id, live, { precheck: false });
+      if (failure === 'changed') throw new WorkbaseError('running', '会话状态已变化，已停止删除');
+      if (failure === 'unreleased') throw new WorkbaseError('running', '会话未能释放，已停止删除');
+      evicted = true;
+    }
+    if (options.validate && !await options.validate({ evicted })) return false;
+    for (const row of ordered) {
+      const current = await readRow(row.header.id);
+      if (current && !sameHeader(row, current)) return false;
+      if (!await inactive(row.header.id, true)) return false;
+    }
+    let deleted: readonly string[];
+    try {
+      deleted = await r.deleteSession!(id as never);
+    } catch (error) {
+      const text = error && typeof error === 'object' && typeof (error as { message?: unknown }).message === 'string'
+        ? (error as { message: string }).message : String(error);
+      if (/already owned by an active write handle|SESSION_ALREADY_OWNED/i.test(text))
+        throw new WorkbaseError('running', '会话正被其他窗口或进程占用，请关闭该会话后重试');
+      throw error;
+    }
+    const removed = deleted.length ? deleted : ordered.map(row => row.header.id);
+    for (const sessionId of removed) {
+      await removeProjectionCache(sessionId);
+      try { ctx.emit('api-session/removed', sessionId as never); }
+      catch (error) { ctx.logger?.warn?.(`workbase: 会话删除通知失败：${String(error)}`); }
+    }
+    return true;
+  };
   const deleteCore = async (id: string, options: DeleteOptions): Promise<boolean> => {
+    if (officialDeleteAvailable()) return deleteOfficial(id, options);
+    return deleteLegacy(id, options);
+  };
+  const deleteLegacy = async (id: string, options: DeleteOptions): Promise<boolean> => {
     const p = get<Persistence>('sessionPersistence')!, s = get<Sessions>('sessions')!;
     const byId = new Map((await p.list()).map(row => [row.header.id, structuredClone(row)]));
     for (const live of s.list()) if (!byId.has(live.id)) byId.set(live.id, { header: live.header });
@@ -262,7 +365,7 @@ export function createSessionMaintenance(ctx: Context) {
       const unique = [...new Map(candidates.map(item => [item.cwd, item])).values()];
       const sessionExists = async (id: string) => {
         const row = await readRow(id);
-        return row !== undefined || registry().headers.has(id) || !!get<Sessions>('sessions')?.get(id);
+        return row !== undefined || registry().headers?.has(id) === true || !!get<Sessions>('sessions')?.get(id);
       };
       for (const candidate of unique) {
         let group = scan.groups.find(item => item.cwd === candidate.cwd);
