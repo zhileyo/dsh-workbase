@@ -6,174 +6,292 @@
 
 ### 版本、构建与安装
 
-当前源码与本地包为 `1.7.1`。最新源码构建是2026-11-22的整改版，覆盖原报告全部22项严重问题，保留迁移与72小时撤销，并加入市场／RSS 地址策略、待办详情两列对齐、失效会话恢复、诊断清理绑定核验与冷会话删除放行，以及诊断判据修正（普通冷会话列表缓存按 title 可用性检查并经官方写入链重建、空会话按官方冷读折叠复核）、快捷会话失效身份自动换新与延迟创建（首次输入才建空会话），并补迁移记录源状态快照与实体清单视图、语音播报服务标签改名。2026-11-23在其上叠加两轮未提交改动：迁移撤销期阻断详情移至抽屉固定页脚（m00102），及提示通道路由整改——操作回执走Toast、弹窗打开期间失败回归内联告警（m00377）。**本机 `npm run typecheck` 通过，受影响组件定向测试88项全过，`npm run build` 通过且双构建幂等；全量 `npm test` 本轮未重跑，最近一次全量为11-22整改版（755项中730通过、7跳过，18项失败全部为环境限制：符号链接权限、Git初始化、子进程ENOENT，另有backup／market两条在HEAD基线同样失败的断言）；7文件安装包扫描0命中，已装到 profile `desktop`，宿主重启后生效——11-23两轮改动未打包安装，需重新打包才能进宿主。**
-
-2026-11-25又在未提交状态下叠加六处修复：首页技能数字未确认时按短退避重试（m00001）、订阅列表与统计时间范围解耦（m00306／m00346）、web壳下镜像子插槽不再重复声明（m00572）、技能市场失败提示只保留当前一轮读取（m00792）、统计卡用上次确认的数字填满首帧（m00931）、编辑订阅保存后回到订阅列表（m01073）。本机`tsc --noEmit`通过；`npm test`762项中737通过／18失败／7跳过（18项失败仍全为环境限制：符号链接`EPERM`、Git初始化、`spawn sqlite3 ENOENT`）；`node build.mjs`连跑两次`lib/client.js`均为1768841字节、SHA-256 `61B55C7983435433F355475D777C1A16329FCBF431DEACFE80F6870A82FD6730`（幂等）；最新预览包`dsh-workbase-1.1.1-pre.20261125.5-cb65f19c.tgz`（1011138字节，SHA-256 `CB65F19C6D88A4460B33B19C6DB4A7CA60FBF623C26EF3BE56F8A6E99CDE91B8`；`package.json`临时改为`1.1.1-pre.20261125.5`，打包后即还原`1.1.0`），装在独立profile`workbase-pre`（`bundles`为`@deepseek-ai/dsh-base`、`@deepseek-ai/dsh-web-app`、`dsh-workbase`，依赖指向`file:D:/Projects/dsh-workbase/<该tgz>`），`desktop`profile仍是registry的`1.1.0`不受影响。本批六处修复已提交，尚未发版。2026-11-28又在未提交状态下叠加审查报告eview-2026-11-26.md认定的13条正确性High修复（逐条先红后绿，详见日志同日条目），	sc --noEmit通过、
-pm test779项中754通过／18失败（仍为环境限制与既有Windows语义断言）／7跳过、
-ode build.mjs通过；浏览器视觉与真实宿主行为未验证。之所以要另起profile：`cordis.patch.yml`的插件id固定为`dsh-workbase`、存储域固定为`dsh_workbase`，同一profile装两份必然撞id。
-
-2026-11-29叠加两批未提交改动：提示通道按「失败后要留在原地改输入→内联；只需知晓→Toast；读取失败→原区域」三问分流并写进 `docs/UI-DESIGN.md`（详见同日日志）；添加项目弹窗新增「克隆远程仓库」页签——`clone-project`／`cancel-clone` 两条 RPC，服务端 `service.cloneProject` 先做同步校验（协议、位置、目录名、同名目录）再后台执行 `host.cloneRepository`（`git clone --progress`，30秒无输出判挂起，`GIT_TERMINAL_PROMPT=0` 不弹凭据），成功后复用 `addProject(path)` 走「添加已有项目」的登记与 completeOnImport 补齐；克隆期间首页项目区先显示「克隆中」卡片（进度＋取消），快照新增 `cloning` 字段，前端有任务时 2 秒轮询。本机 `tsc --noEmit` 0 错误；`npm test` 846 项中 826 通过／20 失败／1 跳过（20 条失败全部是符号链接 EPERM、Git 初始化失败与 `spawn … ENOENT` 环境限制，克隆相关 30 项全过）；`npm run build` 连跑两次 `lib/client.js` 均 1782791 字节、SHA-256 `D919FEE44E307622AE6CA3B7C1FFC99E1BEF80C095D7DB335783C6C1594FCEAB`（幂等）。浏览器视觉与真实宿主里的 git 克隆未验证；这两批尚未打包安装。2026-11-29 随后按用户反馈简化克隆页签：只留仓库地址，克隆位置跟随默认项目根目录、目录名取仓库名；再把克隆进度改到全局 Toast（百分比＋已用秒数＋git 原文＋取消，换页也可见，首页不再占位；结束后就在同一张 Toast 里换状态，不另起提示），并让 `PROGRESS_LINE` 接受 `remote: ` 前缀；设置保存改为保留抽屉、RSS 编辑取消回订阅列表；再修「连点两个设置保存报 connection 错误」——设置保存回执接续 revision，服务端失败信封补 `details`；技能市场「20 张后停止填充」实测结案为按需续页的设计行为；会话右上角工作台按钮直达所属项目详情页（`api.pendingProject` 暂存 + `native-session-check` 解析），并修复 web 壳下按钮被标题行盖住不可点击的问题（`.wb-return` 抬一层定位）；统计卡确认值落盘 sessionStorage，整页刷新后首帧不再等整轮扫描（服务端 summary 网关被 skills-registry 契约否决已回滚）；再修按钮直达「先跳首页再跳详情页」——先解析归属再开面板，暂存消费等快照回执；面板与视图补共用入场动效（根节点淡入＋内容区上移，见同日十条日志）；三处 UI 打磨——设置导航 7 个分类图标去重（新增 puzzle 拼图块）、统计弹窗与迁移弹窗空态补兜底图标、迁移预览加载改骨架（顺修 wb-wb-pulse 二次改名 bug，见同日十一条日志）；再清扫全客户端空态——待办空态三态标题、顶层错误、插件更新、项目规则、连接器来源、迁移预览六处补兜底图（顺修待办空态丢失的「暂无待办」分支，见同日十二条日志）；随后按用户复核补齐三处遗漏——设置「私人订制」改 bot 图标（上轮漏改）、McpPanel「我的连接」空态分级（无连接 integration-empty＋plug、筛选无匹配保持一行提示）、迁移记录条目三态着色＋完成时间右对齐（data-migration-state 与 .stats-item-when，见同日十三条日志）。本轮全量 876 项／849 通过／20 失败／7 跳过（20 项既有环境基线），`lib/client.js` 1789819 字符（双跑幂等）；预览包 `dsh-workbase-1.3.0-pre.20261129.19-78541816.tgz`（1029240 字节）装在 `workbase-pre`。
+当前源码与本地包为 `1.7.1`；宿主兼容声明为 `0.4.0-rc.1`（Cordis `~4.3.0`），devDeps 已对齐 rc.1。当前工作区基于 HEAD `00d08e2`，包含未提交的 0.4.0-rc.1 适配、诊断/删除/搜索改造、文件树增强与界面修复；最近一次 `npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、989 项测试 976 通过／13 跳过／0 失败、构建通过），最新构建 `lib/client.js` 1963788 字符。最新包 `dsh-workbase-1.7.1-0147c4e6.tgz` 已安装到 preview 并重启（端口 3210），安装后 `dist/index.js`、`lib/client.js` 摘要与工作区构建一致。
 
 | 项目 | 最近一次已记录状态 |
 | --- | --- |
-| 本机构建 | 2026-11-23迁移页脚与提示通道两轮：`npm run typecheck` 通过；定向测试（diagnostic-panel／diagnostics-feedback／ui-interaction／migration-render）88项全过，migration.test 12项中10过（2项 Windows symlink EPERM 与 HEAD 基线一致）；`npm run build` 通过且双构建幂等。全量 `npm test` 本轮未重跑，最近全量为11-22整改版（755项中730通过／18失败／7跳过，失败均为环境限制）。依赖已就位，本轮未重跑 `npm ci`。 |
-| 客户端 | 1768841字节，SHA-256 `61B55C7983435433F355475D777C1A16329FCBF431DEACFE80F6870A82FD6730`；2026-11-25未提交的六处修复：技能数字未确认时短退避重试、订阅列表不再按统计时间范围裁剪、镜像宿主子插槽前先剔除已声明的 key、统计卡首帧用上次确认的数字（模块级 `WeakMap` 按连接缓存）、编辑订阅保存后回订阅列表；11-23两轮叠加：迁移抽屉固定页脚左侧新增 `.wb-migration-footer-note` 呈现撤销期阻断详情（源／目标标题与本地化截止时间，可换行、窄屏不隐藏）；`run()` 回执（含写入已落盘后的刷新失败场景）拆分走根节点Toast，横幅前缀改「刷新失败：」；DiagnosticsPanel 修复回执走Toast「操作结果已保留」、重新检查失败持续内联；MigrationPanel 移除 notify prop，确认／撤销失败回归弹窗内联告警。 |
-| 服务端 | 2715935字节，SHA-256 `84BB38CBD6F6D1178ABF7CD98295EB04053889D71539A859EDCC12FEAC6AAA46`；11-23叠加：`src/server/migration.ts` 撤销期阻断由布尔改为结构化 `undoBlockers`（id、源／目标标题、undoUntil），阻断判定条件不变。其余为11-22整改版内容：纯接口健康检查、空会话冷列表折叠复核、迁移记录源状态快照与实体清单、project-rules 可读错误、fake-ip 198.18.0.0/15 放行。 |
-| 最新安装包 | 仓库根`dsh-workbase-1.0.4-2238b2cd.tgz`，1009431字节，SHA-256 `2238b2cd5a7aaeda4d2342fdb510081047cb0f1a075785f81b49c5683de896c0`；文件名后8位即包摘要前8位，用于绕开profile pnpm `hoisted`的同版本同路径缓存。7文件白名单（LICENSE、README.md、THIRD_PARTY_NOTICES.md、cordis.patch.yml、dist/index.js、lib/client.js、package.json），两端产物为该包构建时的摘要，此后的迁移记录、语音标签等改动未再打包（当前源码构建摘要见客户端／服务端行）。此前几轮的`0cfafbf8`（1009187字节）、`de585100`（1008930字节）、`6b1a3218`（1008992字节）、`93eece16`（1008834字节）、`3165f3f0`（1008306字节）、`6b7d4146`（1008321字节）与`7fff3360`（1008130字节）已从仓库根删除，只留本轮这一个。 |
-| 原型与生成物 | 11-23轮改原型迁移页脚（`.wb-migration-footer-note` 换行布局、无目标清空并禁用确认、正文移除 plan.error），生成 `src/client/prototype.css` 含对应规则；原型CSS不变量测试全过，双构建幂等。组件模拟验证迁移确认／撤销失败内联、诊断回执拆分及保存故障；未重跑浏览器视觉或真实宿主双窗口。 |
-| 最近安装尝试 | 本轮以`file:D:\Projects\dsh-workbase\dsh-workbase-1.0.4-2238b2cd.tgz`重装到profile `desktop`（resolved 110／reused 4／downloaded 0／added 1，Done in 729ms，退出码1来自本机`osuply-loadtime.cmd`包装器、pnpm已成功），`dsh plugin list` 仍报 `dsh-workbase@1.0.4`，安装目录 `dist/index.js`（`6625f40a…fc0f`）与 `lib/client.js`（`8748f4c6…d292`）摘要与本机构建一致；宿主重启后才加载新代码。 |
-| 当前宿主 | profile `desktop`的`dsh-workbase`依赖现为`file:D:\Projects\dsh-workbase\dsh-workbase-1.0.4-2238b2cd.tgz`；宿主进程未重启时仍运行安装前代码。registry的1.0.4是较早提交构建（devDeps `0.2.2-rc.1`、无`THIRD_PARTY_NOTICES.md`），与本地产物内容不同，不能按版本号判断是否已装新代码。 |
-| 安装恢复证据 | 日志`/tmp/dsh-migration-native-install.log`，安装前备份`/tmp/dsh-icon-install.g7w0of/before-install.tgz`；权限600保存原插件与profile manifest。此前备份和失败日志保留。 |
-| 宿主与发布 | DSH SDK与包兼容声明为`0.3.0-rc.3`，Cordis `~4.2.0`（实测 4.2.1）；devDeps 已从 rc.2 对齐到 rc.3（2026-12-16，npm 包与 rc.2 零源码差异，`node_modules` 干净重装）；本仓库构建与测试仍按 Node 22（`engines.node >=22.15`），`0.3.0-rc.2` 宿主自身要求 `^24.22.3 \|\| >=26.13.1`。2026-12-16完成 rc.2 适配（模型目录→`modelController.catalog()`、目录打开→`desktopFiles`、诊断/维护改用 `sessionProjections` 只读与 `sessionData.open` 折叠、普通冷会话缓存检查与官方 `sessionProjectionCache.write` 冷重建、MCP 工具注册与连接状态、React 19 类型与 `MessageId` 导入），未提交；真实宿主、`host:check` 与 `npm run matrix` 未重跑，宿主基线未接受。仓库Git元数据完整（分支`main`，此前HEAD `50b6cb4`）；此前37个文件的改动已按主题拆为7个提交（fake-ip放行、诊断判据、概览页头、快捷会话、待办对齐、迁移记录、语音标签与状态刷新），未推送或发布；2026-11-23两轮共13文件改动（迁移页脚＋提示通道）尚未提交。 |
-
-以上是功能修改和安装尝试的既有证据。后续维护不得把旧包、旧安装或历史测试数继续追加为“当前状态”；构建标识和安装标识分别更新，过程细节只保留在下半日志。
+| 本机构建 | 2026-12-27：`npm run check` 通过；类型检查、全量测试与构建全过；未执行真实宿主与浏览器视觉验收。 |
+| 客户端 | 最新构建 `lib/client.js` 1963788 字符；已适配 0.4.0 工作区多目录、官方模型菜单/输入框与宿主设置外壳，并包含偏好乐观更新、连接错误提示、侧栏文件树增强、会话待办联动与诊断一键清理。 |
+| 服务端 | 最新构建 `dist/index.js`；已适配 0.4.0 工作区环境、`events()` 会话历史、`ctx.sessionSearch`、官方 `deleteSession`、`workspace/session-stop` 与 `worktreeUi`，保留旧宿主回退。 |
+| 最新安装包 | `dsh-workbase-1.7.1-0147c4e6.tgz`（2026-12-27 `npm run pack` 产出，已安装到 preview 并重启）；`dist/index.js`、`lib/client.js` 与工作区构建摘要一致。重新出包用 `npm run pack`，不要手改版本号。 |
+| 当前宿主 | 本机 `dsh --version` 为 `0.4.0-rc.1`，Node 24.22.3，Cordis 4.3.0；preview 服务端口 3210。 |
+| 宿主与发布 | 兼容声明 `0.4.0-rc.1`；适配审查报告见 `docs/HOST-COMPATIBILITY-REVIEW-0.4.0-rc.1.md`；版本由 semantic-release 从提交 type 推断，详见 AGENTS 发版规则。 |
 
 ### 当前实现
 
-**迁移执行验收**：归属、待办与回执在官方存储域global一次提交，随后通过官方WorkspaceRegistry移除原生源登记。此前隔离实际桌面模块验证了移除后重启不重建、撤销生成新ID并恢复工作台会话归属、日志不变；正式profile此前只补齐既有完成批次的源登记移除。本轮严重问题整改未重新迁移或撤销正式业务数据。历史会话头和执行目录保持原状，不能宣称跨目录会话执行迁移。
-
 | 模块 | 已接入行为与维护入口 |
 | --- | --- |
-| 原生迁移登记生命周期 | `service.ts`完成后调用官方remove，`index.ts`启动及snapshot同步补齐旧批次。只移除回执原ID，登记失败保留已完成回执，重复确认只补移除；撤销register复用／恢复并同步新ID，保存失败清理确定新建登记。迁移备份允许已移出源登记缺失。维护契约与验收见HOST-COMPATIBILITY及migration-execution／migration-host测试。 |
-| 项目迁移与撤销 | 首页／详情项目菜单按名称选择已有目标，同页自动预览、直接确认。四行对照、同排控件、共享抽屉与错误分层保持；真实路径及身份核对后，单次global写入sessionOwnership、待办归属、实体来源、源设置与完成回执。完成回执派生源项目移出状态，列表、搜索及诊断排除源项目，拒绝重新导入及普通业务写入；内部绑定保留供撤销，在目标项目菜单查看记录，撤销后恢复源项目，旧完成批次同样适用且到期不复现。全部工作台会话操作、搜索、诊断及Agent待办工具按新归属读取，不把源归属继续授权给迁出会话。明确ENOENT且源绑定有效可执行，权限、未知、冲突及运行状态阻断。批次ID等于令牌，重复确认及重启后重试读取原回执；失败恢复原状态，回滚失败隔离写入至重启。记录详情直接执行72小时内按批次撤销，保留编辑、目标原有／新增和删除状态；旧记录缺undo只读。恢复归档和显式恢复项目绑定同步映射迁移身份。撤销期阻断详情（相关迁移源／目标标题与截止时间）固定在页脚左侧并可换行，提示先撤销或等待到期；确认与撤销失败在弹窗打开期间保留内联告警与重试入口，不转投Toast。维护入口`src/server/{service,migration,migration-ownership,tools}.ts`、`src/shared/{model,migration}.ts`、`src/client/MigrationPanel.tsx`。 |
-| 私人订制与备份文案 | 四个档案菜单不显示目录及重复正常生效说明，范围合并至介绍，服务未就绪仍提示；备份保留密钥路径，精炼加密／独立保管与未覆盖提示，避免「观察副本」术语。 |
-| 设置说明 | 通用、项目、扩展、私人订制、语音、备份恢复及终端约20处辅助说明精简，保留权限只读、已有文件保护、默认值范围与密钥保管；正式组件、英文词典及适用原型同步。短说明、字段上限、实际异常和恢复警告保留。 |
-| 通用组件说明 | 四项说明采用简短句子，保留插件页更新用途、自动更新下次启动生效、终端停用保留设置及语音关闭停止播放／保留配置密钥；Settings、原型及英文词典同步。 |
-| 插件更新文案 | 通用组件的入口开关标题与读屏名称统一为「插件更新」，英文Plugin updates；正式组件、原型、词典及已有禁用状态检查同步。 |
-| 主题选择卡片 | 五个主题统一仅显示单选控件与名称，移除经典湛蓝及跟随平台的说明小字；Settings、主原型及内嵌设置演示同步，主题预览与保存行为沿用既有实现。 |
-| 其他组件 | Settings复用SettingsSubtabs呈现「通用组件／语音朗读」；通用组件保留插件更新及终端扩展开关，新增默认关闭的hostSettingsShell与speechComponentEnabled；「统一设置弹窗样式」说明开启后宿主设置弹窗改用与工作台一致的底部抽屉，设置项与保存方式不变。保存后由SpeechComponent控制会话喇叭入口、正文监听与状态轮询，停用停止音频并保留服务配置，条件页签与草稿显隐见UI规范第0.1节。 |
-| 项目与个人整理 | 宿主工作区汇总、已有目录注册、新目录创建、重复检测、重命名、移除与身份恢复；宫格／列表、字段显隐、置顶／收藏及持久化偏好。宫格卡片底部与列表操作列均提供「新会话」入口，复用官方`uiWorkspace.connectWorkspace`（`api.newSession`）在对应项目创建并打开会话，受当前视图的「新会话」字段显隐控制（旧偏好默认显示）；宫格动作行在两字段均无内容时整体收起，列表操作列在更多按钮左侧显示紧凑图标按钮，创建中禁用，目录异常或归档禁用。归档是工作台绑定状态，归档后业务只读、个人标记可改、可恢复。 |
-| 项目初始化 | `shared/project-initialization`及服务端初始化流程；「新建项目」「添加已有项目」两组配置各自带开关，只写基础文件、Agent 规范与 Git，不再生成提交规则文件，旧版提交规则字段读取时丢弃，克隆不补齐。已有关闭时整组不写盘，已有条目不覆盖；失败保存待重试记录，复用已登记工作区并支持原路径重试。 |
-| 全局与项目规则 | `server/project-rules`、`rules-save`及`ProjectRulesSettings/ProjectRuleDetail/RulesEditor`；官方AGENTS发现、全局及多项目命名规则、开关、多选范围、Markdown编辑与预览。规则详情共用设置外层，650ms防抖串行自动保存；其他设置统一点击保存。 |
-| 私人订制 | `server/personalization`、`personal-save`及设置四个子菜单；实际DSH主目录下的IDENTITY／USER／SOUL／MEMORY文件，官方fs优先、版本写入及限定目录授权，缺失时本机普通文件实现。官方systemPrompt独立section禁止插值，作用于后续提示词组装；部分成功逐文件推进，关闭不提交未保存档案。 |
-| 语音播报 | `server/speech-stream/speech-fetch/speech/speech-official`、`client/speech-stream-turns/speech-stream/speech-pcm/speech-playback/speech-session/SpeechControl/SpeechReply/SpeechSettings`；默认关闭，兼容完整回合后MP3。DeepSeek 官方播报优先走宿主官方 `textToSpeech` 服务（账号／API Key 鉴权与音色跟随官方语音朗读，自动播报与过滤 Markdown 开关仍由工作台控制）；宿主服务缺席时退回工作台密钥直连的逐句 WebSocket／PCM。顶部喇叭通过版本事务切换全局自动开关，关闭／启用使用不同图形；回复下方官方assistant-actions插槽按会话与messageId重播，当前会话播放时顶部与正在重播的回复声波动画，点击回复图标停止。关闭自动仍可显式manual播放，配置与owner校验不变。历史只更新正文索引，离会话释放索引、取消音频与该会话待播队列；手动期间遇到的实时attempt保持静音，防止抢占或从后缀续读。设置中的服务项为「朗读服务」，选项为「DeepSeek 云端服务」与「自定义云端服务」；DeepSeek 音色前试听使用官方 TTS 服务合成官方示例句，自定义云端服务通过同源 `/audio/voices` 与可选 `/audio/voice_consents` 上传语音文件／授权录音创建音色并试听。 |
-| 会话与快捷输入 | 导航、新建、改名、归档／恢复、永久删除；独立SessionProvider复用官方输入、项目／模式、模型／推理强度、附件及语音入口。模型控件镜像官方 `conversation.input.model` 及选项／设置子槽，子槽通过工作台别名转发，官方入口缺失时退回本地目录 Picker。跨项目／模式保留正文和引用，上传失败可重试，提交失败保留草稿。 |
-| 项目详情右栏 | `entry.tsx`、`ProjectSidebarController/ProjectSidebarHeader`；有可用会话才显示入口，只复用上次成功目标或最近候选，点击后才持有引用及展开。失效目标撤下，其他候选等待再次点击；服务契约不匹配不注册入口。 |
-| 待办与Agent | CRUD、快速／完整创建、添加与搜索共用输入、优先级筛选排序、描述Markdown、文件／旧图片兼容、会话草稿交接及5秒删除撤销。Agent工具保留当前会话／项目身份、归档及全局管理权限限制；RSS工具只读且不扩大待办授权。 |
-| 会话页项目待办 | `SessionTodoDock` 注册会话顶栏 `conversation.session.header.utilities`（order 20），`SessionTodoPanel` portal 到主会话 `[data-conversation-content]` 右侧，设置 `--dsh-chat-end-reserve:320px`；最大预留不足时按实际计算切换覆盖宽抽屉。顶栏入口不复用数量角标（数量保留悬停提示与面板副标题），与自动朗读按钮共用 `wb-header-icon-btn` 28px 方形、15px 二级色图标和 ghost 悬停色 `--dsw-alias-interactive-bg-hover`（与宿主更多按钮一致）。面板 `z-index:0` 低于宿主弹窗、菜单与输入区浮层，不遮挡其他弹窗。通用配置偏好 `sessionTodoVisible`（默认true）与 `sessionTodoPersistent`（默认false）控制入口显示与默认常驻展开，手动切换仅作用于当前会话。面板支持快速添加、完成／重开、删除、5秒状态／删除撤销、标题直达项目详情待办弹窗（`api.pendingTodo`）、底部打开项目；分组与项目详情共用 `preferences.detail[group]` 及互斥展开/隐藏组inert，无面板内收起按钮。数据复用快照RPC，15秒与焦点轮询，写入后本地更新并按 mutation 代次丢弃过期读取。 |
-| 搜索与诊断 | 搜索项目名称／目录、会话标题、待办标题／描述；正文仅接官方实验套件。诊断目录、未关联目录残留、列表缓存、孤儿子代理和空会话，进入面板自动重查；未关联目录残留按规范化 cwd 分组，列出原目录是否存在、未归档／已归档／隐藏会话数、占用大小与活动会话，清理只删除 DSH 日志、缓存行与工作区记账，绝不删除本地目录，活动组拒绝且见证变化后跳过；列表缓存按普通冷会话（含 rewind，排除子代理、IM、已加载及活动中会话）缺少可用 title 键上报，可经官方 `sessionProjectionCache.write` 重建并回读确认；确认后分批修复／删除，记录成功、跳过及失败。修复完成的成功／跳过／失败摘要走 Toast，存在可重试失败项时在 Toast 尾部提供文字按钮，失败详情保留在原区域；重新检查失败持续内联显示。 |
-| 首页与概览 | 默认运行中／待办／近期会话／技能／订阅五卡，诊断及连接器保留在完整七项排序中，最多显示六卡；拖拽及Alt＋方向键排序。概览顺序为运行中／近期会话／待办／诊断／技能／订阅／连接器。运行中、近期会话与待办共用「标题＋用途说明＋分隔线」页头，右侧列表不再重复标题；RSS标题下补充共用用途说明。 |
-| 概览与弹窗生命周期 | `WorkbaseOverview`持有共享外层；技能／连接器／RSS及规则二级页以`ModalFlow`替换内容，保留列表、滚动、焦点与busy状态。面板操作统一根节点Toast，持久化成功但刷新失败明确区分——回执走Toast，刷新失败走顶部横幅并带陈旧数据后缀；弹窗打开期间的执行失败保留弹窗内联告警，不转投Toast。 |
-| 扩展配置入口 | 七分类顺序为通用／外观／项目／私人／扩展／其他组件／备份；技能／连接器／订阅默认值统一保存。管理页设置图标直达对应子页，Settings持有扩展子页状态，跨一级分类保留草稿；概览外层保留管理内容并恢复滚动与焦点。历史停用目录仅在快照legacyStagedCount大于0时显示于技能来源。 |
-| 技能 | `server/skills*`及`SkillsPanel`；来源发现、名称校验、创建／编辑、Markdown／JSON／目录／公开GitHub多文件导入、市场详情及分页安装、作用域策略、官方registry生效检查。受限同宿主安装由`skills-sandbox`通过官方confine执行目录事务，保留二进制、回滚与恢复；状态写后异常读回确认。关闭来源隐藏其技能，项目分组只显示实际`.agents/skills`记录。 |
-| 技能市场 | 固定SkillHub／ClawHub，默认前者开、后者关，保留已有来源身份及开关。首批每源一页，按来源契约滚动续页；查询、来源或连接变化隔离迟到结果。安装状态依回执与已有记录匹配，不新增持久化市场身份。 |
-| 连接器 | `server/mcp.ts`、`server/mcp-form.ts`及`McpPanel`；界面沿用「我的连接／连接器市场」与扩展配置连接器页，添加弹窗用官方字段（名称、连接方式、URL／本地命令、认证、令牌、Client ID、Scope、请求头行、启动命令、参数、环境变量、工作目录），导入弹窗用官方 `scanImports`/`importServers`（Codex、Claude Code 配置来源）。我的连接列出官方 7 个连接器 bundle（`pluginManager.installBundle/setBundleEnabled`，宿主目录缺条目时按当前宿主版本拼 `name@version` 安装；构建脚本先返回 `pendingBuilds`，面板「确认安装」弹窗列出后带 `approvedBuilds` 重试）；官方连接器启用后插件向 `mcpManager` 注册的同名服务器不再重复列入只读外来连接；官方连接器名称可点击，在工作台自己的连接详情弹窗中显示官方 bundle 的本地化标题、说明与官方详情文档（已安装走 `readBundleDetail`，相对图片经 `detail-file` 路由；未安装时宿主不列该 bundle，按官方 plugin-detail 规则用当前宿主版本从 npm 文件 CDN 读取 `locale meta.detail`／README 并把相对图片内联为 data URL，图片经 `renderMarkdown` 的 pathImages 解析），详情摘要、说明、文档、账号与组件沿用技能详情的左对齐全宽内容列，不居中限宽；官方账号的完整状态、详情、提示、失败与 start／cancel／open 按钮（start 返回 `operationId`，客户端跟踪该操作并在授权地址晚到时自动打开一次），以及官方组件行及运行状态，不跳转官方插件页。列表还包含官方 `connectors` 的自定义行（`saveServer/removeServer/setServerEnabled`，带 revision），运行状态来自 `mcpManager` 并桥接 `restart/startAuthorization/cancelAuthorization/signOut`，凭据清理走 `credentials.unset`；明文请求头／环境变量／敏感参数经官方草稿保存到官方凭据库，不再读写 `workbase/mcp.json` 与自有 `WbMCP` 引用，`mcp-host.ts`、`mcp-oauth.ts` 已删除。连接器市场与来源管理保留原实现（读取来源、`mcp-market.json` 缓存）；工具级开关、按项目作用域、按会话注入不支持（保存时拒绝或返回说明）；官方服务缺失时 `capabilities.connection=false` 并说明，不回落到自实现。连接器卡片不显示版本号，只显示异常状态与账号连接状态：官方连接器由宿主 bundle 的 `error.code`／`availability`／`readOnlyReason` 映射版本不兼容、平台不支持、文件缺失、未运行、加载失败、无法管理，无异常时显示账号检查中／连接中／已连接／未连接／授权失败／账号不可用；自定义连接器显示连接中／已连接／需授权／连接失败／官方客户端不可用／状态未知（停用不显示）。 |
-| 连接器旧实现（已移除部分） | 2026-12-16：`mcp-host.ts`、`mcp-oauth.ts` 已删除，`workbase/mcp.json` 与 `WbMCP` 凭据引用不再读写；市场来源与目录缓存（`mcp-market.ts`、`mcp-market-cache.ts`、`mcp-market.json`）因用户要求恢复市场仍然保留。官方范围不含「按项目作用域」「按会话授权」与工具开关。 |
-| RSS | `server/rss*`、`RssNavigation/RssPanel`；RSS／Atom抓取、缓存、分组及来源排序／折叠、文章搜索阅读、静态原文提取、OPML、暂停及取消后30秒撤销。17条原生推荐来源保留双语元数据及MIT归因，浏览推荐不抓取。 |
-| 设置、主题与语言 | 七分类设置、入口／启动／布局偏好；柔和紫晶、清新森林、暖纸阅读、经典湛蓝、跟随平台，新用户默认violet，旧选择保留。独立语言偏好默认follow，构建期静态翻译及官方locale订阅，不改变用户内容或宿主语言。 |
-| 终端 | `TerminalSettings/ColoredTerminal`在官方终端页扩展字体、字号、Shell及独立配色；复用TerminalView身份和动作，四款Catppuccin下载只改草稿。色板下载按固定revision走三个硬编码源（GitHub raw→jsDelivr两入口），单次8s、总预算25s、同源退避重试一次；下载成功后色板入库可离线用。字体列表取实际枚举，保存失败保留草稿。 |
-| 插件更新 | 官方工具栏的独立overlay／portal入口，仅管理用户安装的非官方插件。三组动态卡片、互斥展开、后台批次与进度；关闭弹窗批次继续，自身最后更新，重启清批次。启动自动检查默认关闭。 |
-| 更新说明与发版文案 | `src/shared/release-notes.json` 是更新弹窗的唯一文案源：发版时 `release-sync-docs.mjs` 从本次提交生成表头条目（只取新增文件／问题修复／代码重构，去掉标题里的版本前缀，最多 5 条，无可感提交写兜底句），同版本重跑替换不重复插；semantic-release 传入的是只有 `message` 的原始提交，插件按 `release.config.mjs` 的 `headerPattern` 解析 type／subject 后才落表；「查看全部版本」指向 GitHub Releases。首页 `/api/workbase/dispatch` 的 `HTTP 404` 在客户端翻成「工作台服务端未加载，请重启 DeepSeek Harness 后重试」，其他状态码与业务错误原样透出。 |
-| 备份恢复 | `server/backup*`及设置三个二级页；39类策略、加密回读、启动备份默认关闭、后台互斥任务、恢复预览及工作台替换回滚。全量文件发布至独立目录，扩展数据纳入来源。 |
-| 审查整改 | 2026-11-22的`audit.json`中22项严重问题（P0×1／P1×21）已落实源码修复与回归，逐项位置和边界见根目录`audit-fixes.md`；原报告保留审查时点记录。6项警告与1项提示仍另行处理；第三方许可与现行检查门禁保留。 |
-| 凭据与语音生命周期 | `speech.ts`及`speech-save.ts`绑定凭据供应商与HTTPS origin，旧格式无归属证据须重新填写，变更服务不复用旧密钥。非流式合成随配置代次及卸载取消；流式替换等待旧取消回执和清理，新正文持续更新至最后有效版本。 |
-| 创建与原生提交保护 | 原生输入、待办交接和首消息创建先保存固定请求身份，`service.ts`在官方创建前持久化意图、成功后保存回执。已知结果复用，未知结果拒绝重复，重启及恢复旧备份保留当前回执；交接失败和取消不丢会话身份。原生发送领取与归档共队列的内存保护，活动及未知结果不超时释放，宿主终态才结束。 |
-| 事务与删除恢复 | 设置使用编辑代次、同步锁、卸载检查和自身确认的revision；恢复双失败封锁后续写入。技能未知提交封锁所有来源写入；迁移规则区块随执行和撤销事务维护，待办撤销按项目及ID查重。会话删除先保存日志生命周期见证，物理成功后重试补齐清理；诊断级联预授权完整后代，归档后代存在时不删除。项目移除先保存方向，宿主读回决定撤销，未知不重复。 |
-| 备份与扩展整改 | 四个私人档案按文件白名单备份；导出回读与恢复共用路径、冲突和容量准入。OAuth畸形回调400，MCP认证头改名迁移引用且导入显式transport优先；RSS排队取消传signal、共享读取按消费者取消。扩展摘要按模块代次丢弃迟到结果，技能客户端默认来源读取已保存配置，读取失败不自动选址。 |
-| 帮助与反馈 | `HelpMenu`／`ReleaseNotes`（`src/client/HelpMenu.tsx`）挂在顶栏设置之后、项目侧栏之前；顶栏按材质分组：`添加项目` 走主按钮实心底（`.app button.primary`），设置与帮助是 36px 描边图标按钮（`IconButton outlined`／`wb-icon`，`1px solid var(--line)`、7px 圆角，与设置页「取消」同款），复用共享`usePopup`（右缘对齐、点外部／Esc收起并回焦）；菜单两项：`更新内容`行尾显示最新版本号并打开`Modal`，`问题反馈`行尾外部链接图标并`window.open`飞书表单。版本读`__WB_VERSION__`（`build.mjs`注入`package.json`版本），tsx直跑时为空串，此时菜单脚注与「当前」标记一并隐藏。 |
+| 项目与会话 | 绑定宿主工作区，支持多环境目录、添加/创建/重命名/归档/移除/恢复原项目、会话列表与详情、新会话入口、克隆仓库与项目初始化；恢复原项目保留待办、标记、规则引用与历史会话，并同步归属、迁移、创建与删除回执。 |
+| 待办与Agent | CRUD、快速／完整创建、优先级筛选排序、描述 Markdown、附件与图片兼容、会话草稿交接及 5 秒删除撤销；Agent 工具保留当前会话／项目身份、归档及全局管理权限限制。 |
+| 会话页项目待办 | `SessionTodoDock` 注册会话顶栏工具槽，面板 portal 到主会话内容右侧并设置 `--dsh-chat-end-reserve`；右侧边栏展开时收起，关闭时恢复并刷新，支持关闭动画与减少动态效果。 |
+| 搜索与诊断 | 项目／会话标题／待办搜索；0.4.0 正文搜索优先 `ctx.sessionSearch`，缺失或停用只搜标题，旧宿主回退实验套件；诊断覆盖目录、未关联目录残留、列表缓存、孤儿子代理与空会话，支持分类／一键清理、30 秒缓存与失败重试 Toast；已移除或外部脱离但保留数据的项目目录不进入残留候选。 |
+| 扩展管理 | 技能、连接器、RSS、技能市场与连接器市场；技能支持来源发现、导入、启停策略与官方生效检查；连接器以官方服务持有配置与凭据，导入来源覆盖 Codex／Claude Code／Kimi Code／ZCode／Antigravity；RSS 支持抓取、缓存、分组、OPML 与原文提取。 |
+| 语音朗读 | 与官方 `@deepseek-ai/dsh-read-aloud-bundle` 共用启用状态；优先使用宿主官方 `textToSpeech`，官方服务缺席时回落工作台密钥直连；支持试听、音色预设、自定义云端语音克隆与会话顶栏朗读控制。 |
+| 设置与界面 | 七分类设置、五种主题与跟随平台、构建期中英文词典；支持统一设置弹窗外壳、宿主辅助模型行、诊断／会话待办／连接器卡片与终端设置等 0.4.0 界面适配。 |
+| 文件树增强 | 默认关闭；开启时经官方眼睛按钮显示隐藏项并支持把官方文件树行拖入官方会话输入框插入 `@file` 引用；只回退本插件实际开启过的隐藏项根，缺少所有权标记时不接管用户手动偏好。 |
+| 备份恢复与规则 | 备份按 39 类策略发布到独立目录，密钥独立保存；恢复先预览确认再替换工作台并保留回滚；项目规则与初始化按事务写入，冲突、未知结果和失败按既有边界处理。 |
+| 宿主接入与维护 | 服务端注册存储域、RPC、HTTP、工具与扩展管理；会话删除优先官方 `deleteSession`，旧宿主保留维护回退；诊断缓存只在相关写路径实际变更后失效，`ensureBindings` 仅在 reconcile 实际改动时递增 revision 并写盘。 |
 
 ### 仍在约束当前实现的结论
 
 | 场景 | 当前结论及理由 |
 | --- | --- |
-| 迁移源项目移出 | 用户进一步明确宿主原生工作区也移除。保留内部源绑定与设置供撤销，completed回执落盘后调用官方delete，只删原workspaceId登记与显示顺序，目录和日志保留。启动及同步补齐旧批次，后来同路径新登记不自动删除；运行会话或源新增会话阻止清理。撤销先核验再官方create复用／恢复登记，更新新ID；存储未知时不删恢复登记。 |
-| 提示通道路由 | 操作回执（成功及写入已落盘后的刷新失败回执）与未落盘的操作失败走顶部Toast；只有写入已有结果后的刷新失败与读取失败持续显示在对应区域或顶部横幅，不与回执混排；需要就地修改输入的表单／字段校验仍内联，弹窗内的确认执行失败（如删除会话）由根节点Toast告知。TerminalSettings在Workbase根之外暂无notify通道，保存回执仍内联，为已知例外。 |
-| 两处小字精简 | 私人订制的路径对日常编辑无必要，正常生效说明不在每个菜单重复；必要范围保留在介绍，服务未就绪不隐藏。备份密钥路径及不随备份保存的后果直接关系恢复，保留；生成与自动选择细节归需求文档，界面只留关键结果，覆盖范围未扩大。 |
-| 设置说明可理解性 | 按用户要求精炼其余设置说明，缩短重复标题及操作枚举；权限、已有文件保护、会话隔离缺失、密钥不在备份内及恢复范围仍明确。订阅频率适用于已启用来源，扩展介绍不再把它误写成仅新增默认值；业务行为与保存方式未变。 |
-| 通用组件文案密度 | 用户要求长说明精炼，删除重复的按钮相对位置和二级菜单显隐描述；保留影响用户操作判断的生效时间与停用结果。只修改说明，不改变设置保存或功能行为。 |
-| 更新入口命名 | 按用户截图移除开关标题的「显示」，入口位置继续由原说明表达；持久化字段pluginUpdateVisible与检查期间禁用逻辑沿用既有实现。 |
-| 主题卡片精简 | 用户认为卡片小字冗余，名称足以表达用途；只移除卡片内说明，页面级明暗提示及即时预览说明按原规则呈现。原型同步清理指向已移除说明的aria-describedby，避免失效引用；无新增控件或尺寸变体。 |
-| 扩展配置归属 | 默认值集中在全局设置，管理页只提供快捷入口；返回调用原项目规则关闭保护并清理主题预览，保留已提交结果。旧版目录按未删除登记技能的历史中转安装计数，不扫描整个磁盘或增加目录维护开关；没有登记历史安装时隐藏。正式设置切换使用普通设置滚动区域，避免继承概览overflow:hidden。普通概览列表复用resultHeader时不继承诊断专用固定高度；RSS用途说明在两个标签页一致。 |
-| 语音设置精简与凭据边界 | 按用户截图保留精简配置项与既有布局。2026-11-22整改收紧凭据复用：仅供应商与origin相同且已有可信credentialScope时留空保留；旧格式及服务变化须重新填写，不发送旧密钥。此前若已跨服务发送，应撤销换新；源码不能撤回历史请求。本轮未安装或验收真实音频。 |
-| 更新说明与台账三层分工 | `src/shared/release-notes.json` 是手写的用户文案（每版3–5条，只讲用户能感知的变化），`CHANGELOG.md` 是逐提交的完整台账（由 semantic-release 生成，含重构、依赖、测试），决策与边界仍在本日志。不合并：release-notes 会省略重构与依赖，拿它当台账会让「行为变了但文案没提」的升级无从追查。CHANGELOG 必须真有 bullet——默认 angular writer 丢弃中文 type，改用 `release-notes-writer.mjs` 的 transform；新增或改名 type 时同步那里的 `SECTIONS`／`ALIASES`。 |
-| 创建未知结果 | 官方创建未提供可复用的请求token契约，工作台持久化意图及结果，不尝试替宿主指定会话ID。只有意图且无结果时保守阻断；本进程已知结果可补齐持久化，重启后需核对宿主实际会话。不删除部分成功会话，不按超时清理回执，10000条上限拒绝新创建。 |
-| 原生保护与验证层次 | 创建和发送按工作台最新归档状态检查，提交保护与归档串行；未知状态保留，终态监听独立持有引用。保护当前仅在服务内存中，跨宿主重启不保证持久保护。本轮验证源码、模拟组件及隔离故障，不等于真实宿主双窗口和语音服务验收。 |
-| 官方能力与降级 | 官方宿主及官方可选插件优先，契约与降级判据按AGENTS和HOST-COMPATIBILITY维护；权限拒绝、取消、超时、未知状态及部分成功不能无条件降级。Forge只走官方requestWorktree流程，无自建降级；历史自建目录不物理清理。 |
-| 迁移与撤销 | attachSession按不可变header.cwd拒绝跨目录；工作台持久归属为业务权威，归属／待办／回执在官方global原子写入。原生登记移除是随后独立步骤，不声称跨域原子：失败保留completed，读回已不存在可复用，仅重试登记操作。撤销登记恢复后保存失败清理本次确定新建的登记，未知存储结果不补偿删；原目录缺失要求先恢复。迁移备份允许completed源登记缺失，保留身份供撤销。需要在目标目录执行新任务时创建目标会话。 |
-| 私人订制持久化与注入 | 文件是真源，提示词使用最近已校验的快照；外部编辑须重新读取或重新启用插件，已有请求不重组装。官方服务按每次操作探测，同一文件事务固定后端；权限拒绝不自实现降级。文件与设置不构成跨域原子事务，自实现不保证断电／外部竞争的全局一致性，不自动创建示例、解析头像路径或提炼记忆。 |
-| 播报服务与队列 | 宿主无公开TTS输出服务；官方模式固定WebSocket接口及tts／bearer子协议，密钥不进URL、客户端、快照或导出。累计最多10000计费字符（汉字2）、64KiB、正文12000字符；全宿主仅一个合成，输出排队8MiB、总30分钟，浏览器提前量约4秒／首段80ms。连接15秒、输入空闲55秒，finish_text后改为音频空闲45秒；官方服务端ping由原生WebSocket自动pong，不发JSON心跳。工具、改写、失败或取消停止当前attempt，已读内容不能撤回；正文结束后取消仍停止音频，正常message＋step/end的空退休结算不停止。重连只建立静音基线，失败不续传、不重发、不切第三方。兼容HTTP保留45秒与8MiB、完整回复后三条队列及不跟随重定向；真实TTS与实际模型读取尚未验收。设置试听不写配置，DeepSeek 官方路径失败不回退工作台密钥；语音克隆仅支持自定义云端且要求服务地址以 `/speech` 结尾，语音样本与授权录音不落库、只回写音色 ID，单文件上限 10MiB、请求超时 120 秒，服务错误不回传供应方正文或密钥；真实服务音色克隆与浏览器试听音频尚未验收。 |
-| 播报图标与手动重播 | 已从实际宿主源码核对官方`conversation.chat.assistant-actions`的list／session／messageId契约；按声明生命周期注册，不覆盖宿主消息或复制／反馈动作，旧宿主缺插槽时不注册。顶部仅一个自动开关、通过speech-save版本事务同步，保存不传密钥；手动以owner请求的manual标记使用关闭自动的已存配置，缺配置／密钥仍拒绝。图标沿用官方尺寸与颜色令牌，错误和缺配置原因在Tooltip；当前验收仅官方原子组件与会话／TTS模拟，真实宿主消息行仍待安装后验收。 |
-| 播报状态与动画 | 顶部关闭／启用分别读取视觉真源speaker-off／speaker；播放状态限定当前session，手动播放不改变全局自动开关。声波以错相透明度循环变化，停止恢复静态，prefers-reduced-motion禁用动画；宿主插槽在工作台作用域外，动画在styles.css适配。四组浏览器验证图形差异、真实动画透明度变化、空闲静态、其他回复静态、减少动态效果及停止恢复，证据在speech-actions-checks.json。 |
-| 语音组件总开关 | 与官方`@deepseek-ai/dsh-read-aloud-bundle`共用同一启用状态：经`pluginManager.listBundles`读取、`setBundleEnabled`写入并监听`plugin-manager/changed`，任一侧切换立即双向同步；旧宿主或接口缺失时回落`preferences.speechComponentEnabled`镜像。SpeechComponent随该状态读取及轮询播报状态；关闭停止音频、释放会话索引，SpeechControl共享其可读状态。设置中的条件语音页签复用SettingsSubtabs，停用不提交隐藏语音草稿。 |
-| 本地同版本安装 | 宿主pnpm11.28.5／hoisted会保留同路径同版本tarball的旧安装文件，锁文件的新integrity不能证明node_modules更新。隔离复现普通add和add --force均返回旧内容，更换tarball路径后才更新。未发布构建用内容摘要后缀区分路径，安装后逐文件核对；不为绕缓存手改semantic-release版本号。 |
-| 正文搜索 | 仅官方实验套件启用且隔离组就绪时搜索正文；缺失、停用或未就绪只搜标题。套件确认可用且未默认隐藏才提示依赖，不接主索引、不修改其配置。最多20条，暂无消息精确定位及命中次数。 |
-| 技能保存与生效 | 创建／编辑走文件事务，启停只保存工作台策略，外部正文只读。官方snapshot确认路径、调用权限及完整性；shadowed／unavailable／pending分别反馈，pending不计错误。已保存不等于已生效，已加载上下文不能保证撤回；遗留journal阻断后续写入。 |
-| 技能受限宿主事务 | 官方fs无目录事务API，同宿主路径精确映射且官方sandbox提供full约束时执行固定Node程序，每次只授权变更父目录；创建缺失目录逐级临时授权最近现有父目录。缺沙箱、partial、read-only、映射失败或拒绝不转无约束写入。状态抛错后完整新旧内容三态确认，未知结果保留新文件与日志，初始化按提交标记清理或回滚。macOS官方Node与实际Electron隔离测试通过；Linux绑定根存在契约有断言，未做Linux沙箱实机或用户页面安装验收。 |
-| 技能名称、发现与导入 | 保留安全Unicode显示名，中文等名称生成稳定调用名；调用限制及frontmatter不能在编辑／导入丢失。发现最多2000条目／20层，缓存复核授权、链接和文件身份，普通快照不进入变更队列。导入最多500文件／20 MiB，固定Git提交并确认摘要，拒绝链接、越界、重叠、子模块、私网及不完整索引；不支持私有仓库或任意压缩包。 |
-| 扩展作用域与所有权 | 全局与项目范围双向互斥，项目可多选；管理仅owner可调用，不接管社区插件配置。技能来源开关与单技能策略独立；来源删除不删除已安装技能。Agent RSS增量游标按真实会话隔离，读取缓存不推进游标。 |
-| 连接器凭据与运行状态（2026-12-16 起） | 自定义连接器的配置、凭据与运行状态由宿主官方服务持有；工作台不保存自有连接配置或密钥，不实现自有 OAuth／连接生命周期（市场来源与目录缓存仍属工作台）。面板保存经官方 `connectors` 草稿与官方校验，冲突时刷新列表并提示；状态映射自 `mcpManager`（connected/connecting/reconnecting→连接中、waiting-authorization→需授权并给授权链接、waiting-credentials／failed／closed→失败、disabled→已停用）。旧面板的「重新授权／重新连接／清除凭据」按钮桥接官方 `mcpManager.startAuthorization`／`restart`／`credentials.unset`；工具开关、项目作用域与按会话注入不提供。 |
-| RSS传输与正文 | 官方HTTP服务不满足逐跳地址校验及完整响应限制，故独立传输／存储；原文内网许可仅限订阅同源。最多500源／100组，缓存8 MiB／2000篇／每源200篇，单响应2 MiB、并发4、超时15秒、最多5跳。失败保留缓存，暂停／变更后的旧结果不提交；静态提取不执行脚本或加载资源，短于100字视为不可提取。 |
-| RSS阅读与统计 | 原生及原文共用安全结构，优先官方MarkdownText，缺失安全降级，不注入HTML或加载外部图片；首帧骨架，失败才显示摘要／旧正文。结构补齐不改sequence。首页及列表均按`home.statDays`内有效发布时间计启用来源缓存文章，不用fetchedAt，不提供局部时间例外；未刷新／失败的覆盖限制保留在说明中。 |
-| RSS导航与默认分组 | 默认分组不可改名／删除，以ungroupedPosition参与排序，全部订阅固定置顶；新建默认系统分组，OPML自身分组优先。分组整行立即筛选并切换折叠，独立控件不冒泡重复执行；分组与订阅无双击改名，F2／菜单编辑。折叠本地立即显示、后台按组串行保存，失败恢复最后成功值。删除分组保留成员，取消订阅撤销恢复同一身份及缓存。 |
-| 首页偏好与摘要 | 仅升级旧标准组合，保留自定义排序／显隐；相同标准值无法区分手动选回，按标准组合升级。完整排序保留隐藏卡；最近会话样式只在统计开启时渲染为按钮，不改保存偏好。技能按已确认全局可用调用名去重，连接器计已连接服务，诊断计五类异常总数。 |
-| 规则、初始化与恢复身份 | 规则默认关闭，最多50条／正文20000字符，启用须非空及有效项目；全局仅写DSH home、项目仅改标记区块，外改或旧草稿拒绝覆盖。未变化项目不阻断全局保存。补齐保留已有文件及Git，已有AGENTS不追加引用，两组共用自定义提交规则原样保留（10000字符）；仅精确匹配旧内置模板才归一化，旧扁平与模板配置按入口迁移为两组，克隆一律不补齐，Makefile保留Tab。恢复按唯一目录保留当前项目身份，无法映射阻断；文件事务不保证断电或外部进程竞争的跨域原子性。 |
-| 诊断与永久删除 | 空会话以官方blank、lastPromptAt、冷会话及完整投影水位判断，缺投影／落后不凭标题删除。保存首次日志见证并逐项复核活动、revision、水位及后代；批次最多20条／30 KiB，关闭只停止后续请求。搜索不缩小批量删除范围；失败保留未完成目标，成功才清关联，级联可能部分完成。归档项目只读，磁盘枚举失败不能回退正常。日志目录归属同时接受 Cordis 实例服务名 `sessionPersistence` 与旧后端名 `session-persistence-jsonl`，仍以 root、kind、路径编码等值校验为准。 |
-| 未关联目录残留 | 仅以官方工作区登记表／状态与记账判断：已登记会话、已登记祖先的依赖会话及 IM 不列入；隐藏计数含子代理、旁路与缓存 `sessionListMetadata.blank` 占位；按规范化 cwd 分组并生成会话集合／归档／隐藏／活动见证，检测后变化则清理跳过。清理复用共享队列与删除核心，仅删 DSH 日志、投影缓存行和记账，永不删本地目录；活动组拒绝，原目录仍在时允许显式确认清理；归档项目绑定沿用只读。 |
-| 快捷输入、附件与右栏 | 文件导入共用官方bar.addFiles、限制和上传状态，上传中／失败阻止发送。跨项目／模式按官方addAttachments→rebindDraftFiles→正文交接→removeAttachment顺序转移，失败保留旧引用；全部附件读取完成并等待界面接管后释放，无固定延时。右栏只读核项目、归档、header.cwd及有效目录，点击才连接，不创建会话或改变Agent目录。语音仅镜像官方活动组件，未挂载隐藏，不自动启用。 |
-| 待办权限与附件 | 待办删除5秒撤销保留原ID、引用及状态并增加版本；Agent不能使用用户撤销接口。附件合计10个／单个10 MiB，旧图片兼容、不删共享对象；Agent引用须来自当前会话。普通RPC32 KiB，owner规则／设置40 MiB、消息128 KiB；正文附件走owner二进制路由，原文件POST streaming、GET使用/content buffered。会话交接只准备草稿，由用户发送。 |
-| 宿主入口与更新生命周期 | 保留官方Root注册项、children与授权，只可逆适配已核契约；自定义终端只替换显示，不新建终端／目录或伪造输出。启动打开工作台默认关闭，仅桌面启动选择一次，不因重连抢页面。更新热重载只保留窗口批次，不持有旧代理；在途响应丢失为unknown，卸载停止未开始步骤，重启清批次。 |
-| 会话页项目待办停靠 | 按用户确认的方案A实现；顶栏官方 toolbar 入口负责开合，面板内不设收起按钮，顶栏不显示数量角标。右侧320px由宿主 `--dsh-chat-end-reserve` 让位，不能预留时改覆盖抽屉，不强行挤压会话。分组交互与项目详情共用偏好和互斥展开，行内操作仍走既有待办命令与5秒撤销；不新增独立待办存储或服务端端点。工作树会话按工作区归属回退解析项目；面板关闭与切换会话时释放预留和portal节点。通用配置主开关控制入口与面板整体隐藏，常驻子设置只改默认开合，不覆盖用户的会话内临时手动切换。 |
-| UI维护与文案 | 共用规格只维护UI-DESIGN第0节，样式真源及生成链见AGENTS；不在日志复述所有字号／颜色／间距。设置分区介绍保留，只有用户指定两处说明强制单行并保留全文title；错误、禁用原因、范围及覆盖／截断边界保留。弹层边界取dialog／面板／视口交集，断点按面板，能力查询留media；五卡900px以上单行，899px及以下三列、719px两列、419px单列，六卡960px及以上单行、720–959px三列。 |
-| 迁移交互与执行边界 | 按名称选择目标后直接执行；源明确缺失且绑定一致可迁入，撤销要求目录恢复。确认／撤销核验回执、实体归属、身份及运行状态，缺少官方登记生命周期能力阻止新迁移。原生源登记经官方delete移除，历史执行目录及日志不改；不暗示宿主具备跨目录会话事务。 |
-| 语言与主题 | 构建只翻译静态源码及模板，动态标签延迟查词典；用户内容、标识键及Agent草稿不自动改写；官方复用组件默认保持宿主语言，英文模式下镜像的模型与智能体团队菜单插槽由 `official-i18n.ts` 覆盖工作台英文译文，未知键回落宿主翻译。跟随平台按语义继承令牌，缺失逐项回退；新增客户端文案补英文词典。终端ANSI预览仅为设置页局部配色例外。 |
-| 备份与激活边界 | 恢复先预览确认再复核摘要／版本，替换工作台前留加密回滚；会话、附件、SQLite及Profile只发布到新目录，尚不原位激活。密钥`backup/identity.txt`须独立保存；客户端草稿、自定义附件根及跨源关联未完整覆盖，观察副本不是全局一致恢复点，外部授权需重新验证。 |
-| 审查与公开边界 | C21／C22／C23未关闭：当前文件脱敏不能清除历史个人邮箱／用户路径及未确认内部示例；原索引已删除，镜像不能证明其状态。历史改写未经授权未执行，不据此完整放行公开；扫描结论只对当次文件及方法有效。 |
+| 迁移与撤销 | 工作台持久归属为业务权威，归属／待办／回执在官方 global 一次提交；原生源登记经官方 delete 移除，失败保留 completed 回执并读回核对；撤销先核验再官方 create 复用或恢复登记，未知存储结果不补偿删除。 |
+| 提示通道路由 | 操作回执与未落盘失败走顶部 Toast；只有写入已有结果后的刷新失败与读取失败持续显示在对应区域或顶部横幅；需要就地修改输入的表单校验仍内联。 |
+| 官方能力与降级 | 官方宿主及官方可选插件优先，权限拒绝、取消、超时、未知状态及部分成功不能无条件降级；Forge 只走官方 `worktreeUi`／`forgePanel` 流程，无自建降级。 |
+| 正文搜索 | 0.4.0 使用官方 `ctx.sessionSearch`（session-search-sqlite），缺失或停用只搜标题；旧宿主回退实验套件；不接宿主主索引、不修改主索引配置。 |
+| 文件树增强 | 官方侧栏文件树没有公开隐藏项写入口与拖拽接口；工作台按官方存储键和眼睛按钮持久化，只记录本插件开启的根，关闭时仅回退这些根；官方锚点缺失时静默不生效。 |
+| 诊断与永久删除 | 空会话按官方 blank、lastPromptAt、冷态与投影水位判断；删除前保存首次日志见证并逐项复核，批次最多 20 条／30 KiB；失败保留未完成目标，成功才清关联；归档项目只读。 |
+| 未关联目录残留 | 仅以官方工作区登记表／环境资源与记账判断，清理只删 DSH 日志、投影缓存行与记账，永不删除本地目录；活动组拒绝，见证变化后跳过。 |
+| 界面性能与快照复用 | 诊断结果按 30 秒 TTL 复用，相关写路径（绑定、项目、迁移、修复、重命名、删除会话、搬移会话）刷新缓存；偏好写入乐观覆盖并串行落盘；同一连接复用最近快照；详情滚动、草稿与搜索输入节流落盘。 |
+| 本地同版本安装 | 宿主 pnpm hoisted 会复用同路径同版本 tarball 的旧内容，未发布构建用内容摘要后缀区分路径；不手改 semantic-release 版本号。 |
+| 语言与主题 | 构建只翻译静态源码及模板，动态标签延迟查词典；用户内容、标识键及 Agent 草稿不自动改写；新增客户端文案补英文词典。 |
+| 审查与公开边界 | 历史个人邮箱、用户路径及未确认内部示例不能靠当前文件脱敏清除；历史改写未经授权不执行，不据此完整放行公开；扫描结论只对当次文件及方法有效。 |
 
 ### 限制与未完成验收
 
 | 范围 | 当前边界 |
 | --- | --- |
-| 最新桌面构建 | 原生源登记移除版已安装重启，7文件及宿主进程核对。实机旧完成批次源登记已移除，目标、迁移回执与11份日志保持；隔离官方模块验证重启与撤销。正式数据撤销、实际模型调用及本轮浏览器视觉未验收；Windows记录不覆盖最新修改。 |
-| 真实宿主与外部服务 | 真实模型发送、附件上传／引用切换、目录选择、会话物理删除、项目规则的模型读取、技能上下文撤回、正文搜索套件启停及真实命中、外部OAuth、在线自更新未完成全链路验收。 |
-| 完整视觉与设备 | 最新模拟宿主定向检查不等于真实profile或完整设计矩阵；英文360px一级设置导航仍有名称挤压。低高度、软键盘、缩放、字体权限、触屏及跨平台快速操作需实际复验。 |
-| 数据与规模 | 迁入已有项目及72小时撤销已接工作台持久事务与原生源登记生命周期；未关联目录的绑定修改和跨目录会话执行切换未实现。归档为插件状态，宿主原生归档视图不感知。诊断跨进程竞争、大会话库性能及全量恢复原位激活未验证；日志大小不含附件和完整目录。 |
-| 宿主基线及远端门禁 | 2026-12-16 按 `0.3.0-rc.2` 的 npm 包源码完成适配，未从已安装桌面包读取构建提交、未接受基线、`host:check` 未重跑；当前副本无Git，原索引不能恢复证明。真实fork PR、远端分支保护、Secret Scanning／Push Protection及OIDC设置未由本次验收确认，模型菜单等兼容边界见HOST-COMPATIBILITY。 |
-
-原型模拟、本机测试、模拟宿主浏览器、安装一致性和真实宿主行为是不同证据层次。旧证据仅覆盖其当时构建，不据此宣称全部PRD完成。
+| 真实宿主与外部服务 | 真实 0.4.0-rc.1 桌面端／Web 宿主中的工作区多目录、会话删除与迁移、正文搜索、文件树增强、语音朗读与试听、外部 OAuth 与在线自更新未完成全链路验收。 |
+| 浏览器视觉与设备 | 最新改动未做真实浏览器逐宽度回归；英文窄屏、低高度、缩放、触屏及跨平台快速操作仍需实际复验。 |
+| 宿主基线 | `npm run host:check` 与 `npm run matrix` 未在本次清理前重跑；真实宿主安装包与公开标签源码的一致性未逐字节确认。 |
+| 数据与规模 | 诊断跨进程竞争、大会话库性能及全量恢复原位激活未验证；日志大小不含附件和完整目录。 |
 
 ### 保留的验收证据
 
 | 材料 | 用途与保留边界 |
 | --- | --- |
-| 根目录审计记录 | 待更新：恢复缺失的`audit.html/audit.json`；原验收数字保留在历史日志。 |
-| 文案审查归并记录 | 长期规则归入UI-DESIGN第0.1节，执行结果及验证见2026-11-21历史条目；43文件／186节点的当次AST附录与调整前对照已归档，恢复位置见2026-11-22过程文件精简记录。 |
-| 早期逐模块视觉对照 | 旧记录引用`verification/index.html`、`checks.json/geometry.json/details.json/details-before.json`、`header-motion-checks.json/current-contrast-evidence.json/navigation-settings-026.webp`，本次核对这些文件在当前副本中均缺失，不能当作现存可读证据。历史几何容差2px，不是逐像素一致；其余旧截图仅覆盖对应版本。 |
-| `docs/ui/verification/extensions/results.json/final-audit.json` | 正式三模块接入时17项流程、90组矩阵、690项检查及RSS／标题几何复核；MCP浏览器后端模拟，官方握手由对应宿主测试验证。 |
-| 旧批次截图归档 | 按用户授权归档538张截图至`out/docs-images-20261122.tgz`，原路径及SHA-256在包内manifest；verification现存38张历史代表图。4个缓存／重复文件已移入`.trash/docs-20261122/`，恢复清单为该目录`manifest.json`。最终报告、官方源码摘录及全部过程脚本保留，分析及执行结果见根目录`docs-files.md/json`与`docs-files-result.json`；原截图路径须结合归档恢复读取。 |
-| 隔离宿主记录及源码摘录 | 功能记录覆盖待办、恢复、模式和模型读取；正文接口空结果只证明接口可用。`verification/harness-source/manifest.json`及源码摘录保留官方右栏契约核对依据。 |
-| 验收支持文件及本地包 | `docs/backup-data-inventory.json`被测试用于39类策略映射；`docs/verify-*.mjs`、三个`ui/*-check.cjs`、`visual-fixture.tsx`、`isolated-search.patch.yml`保留。最新包及安装备份路径见首表；根目录同版本包属于较早审查构建，不能凭版本号认作最新包。 |
-
-`docs/ui/verification/`被Git忽略，混有报告、截图及过程脚本，不能整目录删除。当前报告引用和历史独有证据须先确认再清理；已归并的过程材料按日志中的恢复清单查找，不再作为活跃维护入口。
+| `review-2026-11-26.md` | 历史代码审查报告，保留审查时点记录；后续修复以提交与开发日志为准。 |
+| `docs/HOST-COMPATIBILITY-REVIEW-0.4.0-rc.1.md` | 0.4.0-rc.1 适配审查报告，记录 P0/P1/P2 问题与未验证边界。 |
+| `docs/backup-data-inventory.json` | 测试用于 39 类备份策略映射。 |
+| `docs/verify-*.mjs`、`docs/visual-env.mjs`、`docs/visual-fixture.tsx`、`docs/evidence-image.mjs`、`docs/compress-evidence.mjs`、`docs/ui/*-check.cjs`、`docs/isolated-search.patch.yml` | 视觉与隔离宿主验收脚本；`docs/ui/verification/` 为 gitignored 生成证据目录，已清理，可按需由 `docs/verify-ui.mjs` 等重新生成。 |
+| `docs/ui/ui-directions.html` | 视觉单一真源，同步生成 `src/client/prototype.css` 与 `prototype-icons.ts`。 |
 
 ### 验证方式
 
 ```sh
 npm run check                 # 秘密扫描、类型检查、测试及构建
-npm run host:check            # 只读宿主契约与安装检查，接受基线另行显式执行
+npm run host:sync             # 按 dsh --version 对齐宿主兼容声明与 devDeps
+npm run host:check            # 只读检查宿主契约与安装一致性
 node docs/ui/pin-favorite-check.cjs
 node docs/ui/design-fix-check.cjs
 node docs/ui/design-color-check.cjs
 ```
 
-视觉与真实隔离宿主工具按AGENTS准备环境：`DSH_UI_PLAYWRIGHT`、`DSH_UI_CHROME`、`DSH_UI_EVIDENCE_DIR`由`docs/visual-env.mjs`共用，真实宿主工具必须显式设置`DSH_UI_HOST_LOG`。Playwright可隔离安装在仓库外；WebP编码使用`evidence-image.mjs`，批量转换使用`compress-evidence.mjs`。部分历史过程脚本仍依赖临时目录，不视为通用CI入口。跨平台切换须重新安装含平台二进制的依赖。
-
-`docs/isolated-search.patch.yml`仅用于隔离环境；`--patch`属于launcher参数，必须显式指定web profile。以下为测试配置，不表示服务正在运行，不使用正式profile：
-
-```sh
-DSH_HOME=/tmp/dsh-workbase-host-022rc1 DSH_TELEMETRY_MODE=DISABLED dsh --profile web --patch "$(pwd)/docs/isolated-search.patch.yml" --no-open --port 8791
-```
-
-日志精简验证（2026-11-22）：`npm run check`通过，秘密扫描0命中、类型检查通过、565项测试通过／3项跳过／0失败、构建通过；两端摘要与首表一致。历史正文逐字节不变，4项发布标记在隔离副本升级及重复执行均通过，当前状态相对链接有效。复核脚本及完整输出在`/tmp/dsh-log-trim-20261122/verify.mjs`、`verification.json`及`check.log`；本次未重跑浏览器或真实宿主验收，未安装、发布。
+视觉与真实隔离宿主工具按 AGENTS 准备环境：`DSH_UI_PLAYWRIGHT`、`DSH_UI_CHROME`、`DSH_UI_EVIDENCE_DIR` 由 `docs/visual-env.mjs` 共用，真实宿主工具必须显式设置 `DSH_UI_HOST_LOG`。Playwright 可隔离安装在仓库外；WebP 编码使用 `docs/evidence-image.mjs`，批量转换使用 `docs/compress-evidence.mjs`。
 
 ### 安装与发布
 
-当前版本 `1.7.1`；registry包完整性校验入口为`dsh-workbase-1.7.1.tgz`（完整性校验用 `npm view dsh-workbase@1.7.1 dist.integrity`）。registry integrity仅校验registry包；本地包使用实际产出路径及SHA-256，最新构建与已安装构建分别见首表，同版本号不证明内容一致。
+当前版本 `1.7.1`；registry包完整性校验入口为 `dsh-workbase-1.7.1.tgz`（完整性校验用 `npm view dsh-workbase@1.7.1 dist.integrity`）。registry integrity 仅校验 registry 包；本地包使用实际产出路径及 SHA-256，同版本号不证明内容一致。本地 pack 前必须 build，`npm run pack` 会构建并输出带哈希后缀的 tarball；发布前按当前文件重新检查，不沿用旧扫描结论。
 
-版本由semantic-release按提交type推断，GitHub Actions发布、CNB定时镜像及凭据配置统一见[AGENTS发版规则](../../AGENTS.md#发版)。本地pack前必须build，pack本身不触发构建；7项发布文件以package白名单及npm自动包含项核对，源码／设计／过程与验收证据不入包。发布前按当前文件重新检查，不沿用旧扫描。
-
-维护本节时保留`当前源码与本地包为`、`当前版本`、版本化tgz名、完整性校验提示及唯一的`## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
+版本由 semantic-release 按提交 type 推断，GitHub Actions 发布、CNB 定时镜像及凭据配置统一见 [AGENTS 发版规则](../../AGENTS.md#发版)。维护本节时保留 `当前源码与本地包为`、`当前版本`、版本化 tgz 名、完整性校验提示及唯一的 `## 日志` 分界，供 `release-sync-docs.mjs` 匹配；过程日志保持原文，不把旧安装记录重新解释为当前状态。
+## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-27 · 快捷输入的模型下拉改为在输入卡下方展开
+
+**背景**：0.4.0 官方模型菜单默认用 CSS anchor 向上展开；工作台快捷输入位于页面上方，菜单打开后盖住输入卡文本区。
+
+**决策**：在 `useComposerDropdown` 识别官方 `data-model-menu` 后，改为固定定位在模型按钮下方，水平跟随模型按钮并限制在工作台可见区域；覆盖宿主 `position-area`/margin 与 max-height，仍保留 `MutationObserver`/滚动/缩放重算，避免再次被锚点定位推回上方。
+
+**证据**：`src/client/NativeComposer.tsx` 新增 `composerModelMenuBounds` 与模型菜单定位分支；`test/native-composer.test.ts` 增加模型按钮下方定位断言；`npm run check` 通过（989 项测试 976 通过／13 跳过／0 失败），构建 `lib/client.js` 1963788 字符；新包 `dsh-workbase-1.7.1-0147c4e6.tgz` 已安装到 preview 并重启（端口 3210）。
+
+**遗留**：未在真实宿主浏览器中打开菜单核对实际位置、二级面板与窄窗口滚动边界。
+
+### 2026-12-27 · 修复代码审查确认的绑定写盘、文件树清理、偏好返回值与诊断缓存问题
+
+**背景**：审查 `00d08e2` 到未提交工作区的改动后确认 5 个问题：绑定冲突/待导入状态下 `ensureBindings` 每次快照都递增 revision 并写盘；首次升级且文件树增强默认关闭时会接管并关闭用户手动开启的官方隐藏项；偏好写入已提交但刷新失败时 `mutatePreferences` 返回 `false`；较旧偏好请求失败会清空较新请求的乐观状态；诊断缓存缺少重命名、删除会话、搬移会话与绑定对齐的失效。
+
+**决策**：1）`ensureBindings` 在 `reconcile` 后用 `isDeepStrictEqual` 确认实际变化才递增 revision 并写盘，写入后失效诊断缓存。2）`loadOwnedRoots` 首次缺少所有权标记时只建立空标记，不再收编官方已有的 `showHidden=true` 根；只记录插件实际点击开启过的根。3）`mutatePreferences` 在写入已提交时返回 `committed`，刷新失败保留顶部横幅并保留乐观状态直到下次成功刷新；仅当最新代次且无在途请求时清理乐观状态。4）`renameProject`、`renameSession`、`confirmRebind`、`moveSession`、`deleteSession` 补充 `invalidateDiagnosis()`。
+
+**证据**：`src/server/service.ts`、`src/client/Workbase.tsx`、`src/client/sidebar-files.ts`；`test/rebind.test.ts` 增加冲突状态重复快照 revision 不变断言，`test/diagnostics.test.ts` 增加重命名/删除/绑定对齐失效诊断缓存断言，`test/ui-home.test.ts` 增加写入提交后刷新失败返回 `true` 与较旧失败保留较新乐观状态断言，`test/sidebar-files.test.ts` 改为首次无标记时保留用户手动 showHidden。`npm run check` 通过（989 项测试 976 通过／13 跳过／0 失败），构建 `lib/client.js` 1963064 字符。
+
+**遗留**：未在真实宿主浏览器中复验首次升级文件树偏好保留、偏好刷新失败网络中断场景及诊断面板过期时间；新包 `dsh-workbase-1.7.1-aa0dc6f4.tgz` 已安装到 preview 并重启（端口 3210）。
+
+### 2026-12-27 · 收窄统一设置里的辅助模型下拉
+
+**背景**：统一设置弹窗铺开后，宿主辅助模型行按 `1fr / 1.55fr / 8.5rem` 分列，模型下拉随抽屉宽度被拉到约 500px，明显宽于其他 240px 设置控件。
+
+**决策**：在宿主设置外壳的 `@container (min-width:500px)` 内把辅助模型行改为 `minmax(0,1fr) minmax(0,min(320px,40%)) minmax(0,8.5rem)`；窄容器继续沿用宿主 `<500px` 的换行两列布局，不覆盖宿主响应式规则。
+
+**证据**：`src/client/styles.css`、`test/settings-render.test.ts`；`npm run check` 通过（987 项测试 974 通过／13 跳过／0 失败），`lib/client.js` 双构建 1963340 字符、SHA-256 `2B05B56929B9EF02569310516505DA5613796F573E545E1296D3A1DA5B969E05` 一致。新包 `dsh-workbase-1.7.1-1c5e57c7.tgz` 已装入 preview 并重启。
+
+**遗留**：未在真实浏览器里逐宽度核对辅助模型行与宿主 `<500px` 布局的切换。
+
+### 2026-12-27 · 移除诊断失败详情区并确认空会话仍被桌面端占用
+
+**背景**：诊断修复失败时面板顶部展开的「失败详情」区域与 Toast 回执重复；预览里 `session-657bec5f`、`session-fec16872` 两个空会话仍报「会话正被其他窗口或进程占用」。
+
+**决策**：1）删除 `DiagnosticsPanel` 的失败详情 `<details>`、对应 `feedback` 状态、i18n 词条与原型死样式，失败汇总继续只走 Toast 与「重试失败项」。2）排查确认锁并非来自 preview 进程：停止 preview 后，两个会话目录对应的 Windows 命名信号量 `Local\dsh-session-lock-<sha256>` 仍不可获取；正在运行的桌面端进程（`--profile desktop`）本地存储里 `dsh.sessions.current` 正是 `session-fec16872`，`session-657bec5f` 是其上一个仍驻留内存的当前会话。跨进程写锁由宿主设计保证，插件不能也不应绕过，需关闭占用会话或退出桌面端后再删除。
+
+**证据**：`src/client/DiagnosticsPanel.tsx`、`src/client/i18n-en.ts`、`docs/ui/ui-directions.html`、`docs/UI-DESIGN.md`、`test/diagnostic-panel.test.ts`；`npm run check` 通过（987 项测试 974 通过／13 跳过／0 失败），`lib/client.js` 双构建 1962503 字符、SHA-256 `F80CEC3FA1127D3884B8E214CDA7E79DC0E48ADEB6E29C1FAE951A4CB20BCEBE` 一致。新包 `dsh-workbase-1.7.1-82b982f4.tgz` 已装入 preview 并重启。经用户同意关闭桌面端进程后，两个命名信号量均消失；通过 preview RPC 删除 `session-657bec5f` 成功；`session-fec16872` 所在项目已归档，临时恢复归档→删除成功→重新归档，`diagnose` 仅剩另一归档项目内的 `session-1a61cfbc`。
+
+**遗留**：归档项目内的空会话仍按业务只读规则不可在界面直接删除；桌面端再次打开后若恢复这两个会话的本地记忆，需要其自身清理。
+
+### 2026-12-27 · 修复快捷输入下拉定位与关闭、辅助模型布局和连接失败提示
+
+**背景**：预览中出现四个界面问题：1）宿主 0.4.0 模型菜单位置错位；2）`+` 号快捷菜单打开后点击输入卡内其他位置不关闭；3）统一设置弹窗里辅助模型行控件样式错乱；4）宿主连接失败时界面直接显示 `Failed to fetch` 红字。
+
+**决策**：1）`useComposerDropdown` 发现菜单带 `data-model-menu` 时不再写入 inline `top`/`max-height`，保留宿主 CSS anchor 定位，其余菜单仍按面板剩余空间收缩。2）官方 `MenuView` 只在点击 `[data-composer-card]` 之外时关闭，工作台快捷菜单补 document capture 阶段 `pointerdown` 监听：目标不在菜单弹层与触发按钮内即调用 `sessionOf().dismiss()`（旧宿主回退 `arbitrate('escape', false)`）。3）辅助模型行是宿主三列网格，控件应跟随列宽；在 `@supports selector(:has(*))` 宿主设置外壳内覆盖为 `width:100%`，用 `[data-auxiliary-slot]` 匹配，并为共享默认行（无该属性）以 `div:has(> span + span > button[aria-haspopup="menu"])` 结构兜底。4）`api.ts` 把 `Failed to fetch`/`fetch failed`/`Load failed`/`ECONNREFUSED` 等网络失败统一映射为 `CONNECTION_FAILED` 并导出 `isConnectionError`；`Workbase` 初始加载与 `Settings` 保存遇到连接失败时改用 toast（带「重试」动作，按消息去重），不再写入页面错误区；中英文词典同步。
+
+**证据**：`src/client/{NativeComposer.tsx,api.ts,Workbase.tsx,Settings.tsx,styles.css,i18n-en.ts}`、`test/{api-request,settings-render}.test.ts`。本机 `npm run check` 通过：`tsc --noEmit` 0 错误，987 项测试 974 通过／13 跳过／0 失败；`lib/client.js` 连续两次 1963209 字符、SHA-256 `9EC79E5BE4C1E5A3ACA4F0C56C8FDEB1AC929F18D893DAFFAA575EA0293F4704`（幂等）。新包 `dsh-workbase-1.7.1-e2b5f140.tgz` 已装入 preview 并重启（`--port 3210`）。
+
+**遗留**：未在真实浏览器里逐项复现四个界面手势（模型菜单定位依赖宿主 anchor CSS，辅助模型行结构依赖 0.4.0-rc.1 DOM）；连接失败 toast 只在单元测试层验证映射，未实际停宿主验证。
+
+### 2026-12-27 · 修复已加载空会话驱逐后无法删除的写句柄竞态
+
+**背景**：预览中两个空会话在诊断空会话清理时失败，RPC 返回 `session "..." is already owned by an active write handle`。两者都曾在预览中被加载，SessionStore 持有写入句柄；驱逐时 `session/disposed` 监听器异步执行 `writer.close()`，插件仅等待 `p.flush()`（flushAll 不等待 closeCompletion），随即 `workspaceRegistry.deleteSession → reserveDeletion.claimWrite` 看到仍在关闭的 writer，报占用。
+
+**决策**：驱逐已加载会话并 flush 后，通过持久层只读 `open(id, 'read')` 等待 `closeCompletion` 完成再关闭只读句柄，随后才调用官方删除；若仍由其他窗口/进程持有锁，将 `SessionAlreadyOwnedError` 映射为「会话正被其他窗口或进程占用，请关闭该会话后重试」。同步补充驱逐等待与友好错误测试。
+
+**证据**：`src/server/session-maintenance.ts`、`src/server/host-contract.ts`、`test/session-maintenance.test.ts`；`npm run check` 通过：`tsc --noEmit` 0 错误，986 项测试 973 通过／13 跳过／0 失败。新包 `dsh-workbase-1.7.1-828c6be5.tgz` 已装入 preview 并重启。
+
+**遗留**：未在真实 UI 里复现「打开两个空会话后删除」的完整手势；跨进程占用场景依赖宿主锁文件/信号量，桌面端同时打开同一会话时仍需关闭后重试。
+
+### 2026-12-27 · 修正不兼容插件的服务端未加载提示
+
+**背景**：插件与宿主新版本不兼容、服务端未加载时，工作台只剩 404，原提示统一写「工作台服务端未加载，请重启 DeepSeek Harness 后重试」，让用户反复重启却无法解决问题；实际应先查看插件管理页的版本兼容状态并更新插件。
+
+**决策**：1）服务端 RPC 404 时向宿主 `remote.pluginManager.listBundles({ names: ['dsh-workbase'] })` 查询本插件条目：`incompatible-version` 提示版本不兼容并指导到插件管理页查看/更新插件后重启；`unsupported-platform` 提示平台不支持；其他明确错误码提示服务端加载失败并查看错误详情；查询不可用或非明确错误时回退到包含「重启 + 检查兼容性」的通用说明。2）错误识别改为按 `message` 字段鸭子判断，避免跨 realm 的 `Error` 无法命中；诊断结果按页面生命周期缓存。3）空态文案改为「无法读取项目」，不再与上方横幅重复「请重试」。同步中英文词典。
+
+**证据**：`src/client/{api.ts,entry.tsx,Workbase.tsx,i18n-en.ts}`；`test/api-request.test.ts` 增加诊断回调与回退测试，`test/client-entry.test.ts` 增加 404 查询插件管理并返回版本不兼容提示的集成测试。本机 `npm run check` 通过：`tsc --noEmit` 0 错误，`npm test` 984 项中 971 通过／13 跳过／0 失败；`lib/client.js` 连续两次 1961129 字符、SHA-256 `9C21C3C1F86961A90C912B57A9AB026990E510984E1DBF86DABB39D9E42BEF16`（幂等）。
+
+**遗留**：未在真实 0.4.0-rc.1 宿主里用被兼容性预检拒绝的旧插件包复现该界面；宿主未暴露插件状态时仍只能显示通用说明。
+
+### 2026-12-27 · 完成宿主 0.4.0-rc.1 的 P1/P2 适配
+
+**背景**：P0 修复后仍有 P1/P2 风险：Cordis 4.3.0 与缺失的直接 host devDeps 未同步、旧点号服务键、Forge 0.4.0 `forgePanel.requestWorktree` 只接受 session 会丢弃基准分支、MCP 导入新增来源被误标为 Claude Code、维护模块仍依赖私有字段、插件更新观察器未跟踪 `hidden`/`aria-busy`、TTS `failed.message` 未声明。
+
+**决策**：1）补齐 `@deepseek-ai/cordis-plugin-loader` 及全部直接导入的 host 包 devDeps；`host-sync` 在宿主版本变化时从 `@deepseek-ai/dsh@<target>` 依赖读取 Cordis/loader 范围并同步，查询失败仅告警；服务键迁到 `remote:pluginManager`／`remote:forgePanel`／`remote:worktreeUi`；`system-prompt/change` 通知包 try/catch，避免 Cordis 4.3 `ctx.emit` 聚合错误打断已落盘档案操作。2）Forge 优先 `worktreeUi.requestWorktree(sessionId, from, null)`，旧宿主回退 `forgePanel.requestWorktree(sessionId, from)`，可用性探测同时认两者。3）MCP 导入来源联合扩展为 codex/claude-code/kimi-code/zcode/antigravity 并提供标签映射。4）维护官方删除路径检查 `sessionPersistence.capabilities().delete`，根会话缺失时改用公开 `stat` 而非工作区私有 `headers`。5）插件更新观察器监听 `disabled`／`hidden`／`aria-busy`；TTS provider 可用性补充 `failed.message` 结构。
+
+**证据**：`tools/host-sync.mjs`、`package.json`、`src/client/{entry,api,McpPanel,PluginUpdate}.tsx`、`src/server/{index,session-maintenance,host-contract,speech-official}.ts`、`src/shared/mcp.ts`；新增测试 `test/client-entry.test.ts`（worktreeUi 优先与 forgePanel 回退）、`test/mcp-render.test.ts`（新来源标签）、`test/session-maintenance.test.ts`（capabilities.delete=false 拒绝）、`test/speech-official.test.ts`（failed.message 降级）。`npm run check` 通过：`tsc --noEmit` 0 错误，`npm test` 982 项中 969 通过／13 跳过／0 失败；`lib/client.js` 连续两次 1957969 字符、SHA-256 `2DFC531DF2729C90003E2FD0E96B3B1B6BFB4470E70F2F518B90A8B9184C72CB`（幂等）。
+
+**遗留**：未在真实 0.4.0-rc.1 桌面端验证插件管理双栏页、侧栏文件树拖拽、模型菜单/辅助模型与终端/语音；`host:check` 与 `npm run matrix` 未重跑；`host-sync` 读取 npm 元数据依赖网络，离线时仅告警保留旧声明。
+
+### 2026-12-27 · 适配宿主 0.4.0-rc.1 的 P0 阻断项
+
+**背景**：宿主 `dsh-v0.4.0-rc.1` 移除 `Workspace.path`/`status()`、工作区记录 v3 不再存 `path`、`sessionController.page()`、实验性搜索隔离组中的 `optional-session-query-sqlite` 与维护模块依赖的 `sessionPaths` 等内部字段；当前插件在 rc.1 上会快照失败、会话读取报错、正文搜索为空、永久删除/残留清理不可用、会话搬移返回 `no-target`。
+
+**决策**：1）工作区目录与可用性统一经 `workspaceRegistry.environments` 解析，旧宿主回退 `path`/`status()`；`workspaces()`/`register()`/扩展项目投影/残留扫描/项目右栏候选按环境资源目录匹配，新增 `HostPort.workspaceDirectories` 供领回会话使用。2）会话历史优先 `sessionController.events()`，旧 `page()` 作为兼容回退。3）正文搜索优先宿主 `ctx.sessionSearch`（`fields: ['prompt','response']`、可见会话白名单），旧宿主保留实验套件隔离组回退；新架构缺失/停用不提示实验套件依赖。4）永久删除优先 `workspaceRegistry.deleteSession`，删除前仍由工作台完成全集合授权、冷态与身份复核，删除后清理投影缓存并广播；旧宿主保留私有 JSONL 适配，官方路径不再包在 `enqueueOperation` 内避免死锁。5）会话搬移在 0.4.0 按“先释放源工作区再挂目标”执行，目标目录取默认环境主目录，不再向新宿主记录预埋 `sessionIds`。6）依赖同步到 `0.4.0-rc.1` 与 Cordis `~4.3.0`，服务端连接类型显式使用 `HostConnectionHandle`。
+
+**证据**：`src/server/{host-contract,host,service,extensions,workspace-residue,session-search,session-maintenance,session-relocate,tools,index}.ts`、`src/client/project-sidebar.ts`、`test/{host-features,session-search,session-maintenance,session-relocate,workspace-residue,skills-audit}.test.ts`。本机 `npm run check` 通过：`tsc --noEmit` 0 错误，`npm test` 980 项中 967 通过／13 跳过／0 失败；`npm run build` 连续两次 `lib/client.js` 均 1957579 字符、SHA-256 `FD3C62F2FFEC6D81D1DEE205160A2398A39A1951FF4F43B62ED1D8C4C029B3A1`（幂等）。兼容声明、devDeps、`tools/host-matrix.json` 与 README／AGENTS／HOST-COMPATIBILITY 当前版本字符串已由 `host-sync` 同步到 `0.4.0-rc.1`。
+
+**遗留**：审查报告中的 P1/P2 尚未处理（`connection.fetch` 类型冲突已修但 Cordis/缺失 devDeps 仍需补全、Forge `worktreeUi.requestWorktree` 基准分支、MCP 导入新增来源标签、插件管理/侧栏文件树/模型目录等真实界面回归）；未在真实 0.4.0-rc.1 桌面端验收项目/会话/删除/迁移，未重跑 `host:check` 与 `npm run matrix`；`tools/host-sync.mjs` 目前只同步 `@deepseek-ai/dsh-*`，不会同步 Cordis 版本，需在 P1 补齐。
+
+### 2026-12-25 · 优化页面跳转与页签切换性能
+
+**背景**：用户反馈页面跳转、tab 切换明显偏慢。排查发现每次跳转／视图偏好切换触发「1 次偏好写入 + 2 次全量快照」，而每次快照都在请求路径里同步跑完整诊断（重复列会话、重复读持久层头部、逐会话活动检测、残留目录扫描）；切换工作台面板会卸载重挂并重新等快照；技能统计卡轮询每次强制全量扫描；连接器面板每 1.5 秒轮询；详情页滚动和待办草稿每次事件同步写 localStorage。
+
+**决策**：1）服务端 `snapshot` 复用 30 秒 TTL 内的诊断结果，显式 `diagnose` 立即重算并写回缓存，绑定／项目／迁移／修复操作主动失效；诊断内部把已解析的持久层头部和活动检测缓存传给残留扫描，去掉重复 `persistence.list()` 与同会话重复活动检测。2）`snapshot` 用 `ensureBindings` 替代 `change(() => undefined)`，读路径不再克隆整份状态做深比较；返回值仍保留 `structuredClone` 以保证调用方隔离。3）入口层继续在 `preferences`／`settings` 后刷新导航，但 `Workbase` 写入后直接复用刚取回的快照（按 revision 判断），避免第二次全量请求。4）`Workbase` 对 `preferences` 做本地乐观覆盖与串行后台写入，不再占用全局 `busy`；导航与筛选／布局／分组切换即时生效，失败回滚并走既有 Toast／横幅语义。5）快照与面板快照按连接缓存（`WeakMap`），切回工作台先渲染最近快照再后台刷新。6）技能摘要新增 `cached` 选项，统计卡传入后 30 秒或失效时重扫；技能面板打开只读快照，超过 30 秒才后台补扫；默认来源由上层快照传入，不再单独发全量快照；连接器轮询降到 5 秒；统计卡订阅重读在同轮事件内合并。7）`UiMemory` 保持显式 `save()` 同步写入契约，只在详情滚动／草稿输入与搜索输入调用点做 150ms／200ms 合并，详情卸载与页面隐藏时补写。
+
+**证据**：`src/server/service.ts`（`diagnosisCache`、`cachedDiagnostics`、`invalidateDiagnosis`、`snapshot`／`diagnose` 只读路径）、`src/server/diagnostics.ts`、`src/server/workspace-residue.ts`、`src/server/skills.ts`（`summaryScannedAt`／`summaryStale`）、`src/client/api.ts`（`cachedSnapshot`／`rememberSnapshot`）、`src/client/Workbase.tsx`（`mergePreferences`／`mutatePreferences`／`refreshAfterWrite`）、`src/client/entry.tsx`、`src/client/Detail.tsx`、`src/client/Search.tsx`、`src/client/SkillsPanel.tsx`、`src/client/McpPanel.tsx`、`src/client/extension-summary.ts`；新增测试覆盖诊断 TTL 复用、技能摘要缓存、项目跳转乐观切换（`test/diagnostics.test.ts`、`test/skills-registry.test.ts`、`test/ui-home.test.ts`）。本机 `npm run typecheck` 通过；`npm test` 974 项中 960 通过／13 跳过／1 失败（`test/skills-audit.test.ts` 的 C04 为 Node 24.22.1 Windows 硬链接冲突返回 `EISDIR` 而非 `EEXIST` 的既有环境差异，与本次改动无关）；`node build.mjs` 连续两次 `lib/client.js` 均 1957463 字节、SHA-256 `79590EF8659C225DBE2C3819C7E5CF3F3EE5D51BAB6E44BE58DA36206495D0E7`（幂等）。
+
+**遗留**：`host-sync` 仍受本机 `dsh --version` 为 `0.3.0-rc.5` 的依赖解析影响，本轮直接运行 `node build.mjs`、`npm run typecheck`、`npm test`；浏览器视觉与真实宿主内的跳转／切换耗时尚未实机测量；`SkillsManager` 的 `handle('summary')` 默认仍立即重扫以保留既有语义，只有客户端统计卡使用 `cached` 选项。
+
+### 2026-12-25 · 保留数据项目目录不进入未关联目录残留清理
+
+**背景**：新增恢复原项目能力后，项目移除或外部脱离期间其目录不再出现在宿主工作区登记中，会被「未关联目录残留」扫描归组；若用户清理残留会删除恢复所需的历史会话日志，与新功能目标冲突。
+
+**决策**：在 `collectDiagnostics` 中把「未退休且当前不在宿主工作区列表」的绑定目录（包括 `removed=true` 的工作台移除绑定与外部脱离绑定）视为保留数据目录，跳过对应的未关联目录残留分组，不生成残留问题、也不参与一键清理；其它残留目录、已退休旧绑定目录仍按原规则检测和清理。空会话、列表缓存与孤儿子代理诊断仍保持既有行为（现有测试明确允许外部脱离项目的空会话清理），本轮不扩大保护范围。
+
+**证据**：`src/server/service.ts` 的 `collectDiagnostics` 新增 `retainedBindings`／`retainedPaths` 与 `retainedPath` 过滤；`test/workspace-residue.test.ts` 新增「已移除或外部脱离但保留数据的项目目录不作为未关联目录残留清理候选」用例；`docs/PRD.md` 同步。`npm run typecheck` 通过；`npm test` 971 项中 958 通过／13 跳过／0 失败；`node build.mjs` 通过且双构建幂等（`lib/client.js` 1954141 字符，SHA-256 `C0B82E44E97FAB39F32E86083758E01C67D470B6E15CB7302900E71FFA27D901`）。
+
+**遗留**：空会话、列表缓存与孤儿子代理清理仍可能删除保留数据项目目录中的对应会话，如需完全保护可后续扩展或增加「保留项目」标记；真实宿主中的残留扫描与恢复流程尚未实机验收；`npm run build`／`npm run check` 仍受 `host-sync` 的 rc.5 依赖解析失败影响。
+
+### 2026-12-25 · 恢复原项目时保留数据并重新关联历史会话
+
+**背景**：用户反馈项目在 DSH 工作区移除后重新添加，待办、会话等数据看起来被移除；确认范围同时覆盖 DSH 侧栏移除与工作台移除，补全「恢复原项目」链路。
+
+**决策**：保留现有显式选择（恢复原项目／作为新项目），不改为按路径静默合并。恢复原项目时清除 `removed` 标记、更新绑定 workspaceId，保留 projectId 对应的待办、项目标记、规则引用、归档状态与详情偏好；按会话 cwd 重新挂回同目录历史会话（已有新会话时也补齐缺失会话），并同步会话归属、迁移回执、会话创建回执与待删除回执的工作区 ID。冲突提示新增可保留的待办数与同目录会话数。作为新项目仍保持空项目语义，不带入旧项目数据。
+
+**证据**：`src/server/service.ts` 的 `adoptSessions(workspace, force)`、`resolveBinding` 恢复分支与 `snapshot` 冲突统计；`src/server/migration-ownership.ts` 的 `rebindMigrationState` 扩展回执重绑；`src/shared/model.ts` 的 `BindingConflict` 增加 `todos`／`sessions`；`src/client/Workbase.tsx` 冲突横幅说明与 `src/client/i18n-en.ts` 词条；`test/rebind.test.ts` 新增「外部重新注册同目录后恢复原项目」「工作台移除项目后宿主重新注册恢复原项目」用例。`npm run typecheck` 通过；`npm test` 970 项中 957 通过／13 跳过／0 失败；`node build.mjs` 通过且双构建幂等（`lib/client.js` 1954141 字符，SHA-256 `C0B82E44E97FAB39F32E86083758E01C67D470B6E15CB7302900E71FFA27D901`）。
+
+**遗留**：`npm run build`／`npm run check` 仍受 `host-sync` 的 rc.5 依赖解析失败影响，本轮直接执行 `node build.mjs`、`npm run typecheck`、`npm test`；浏览器视觉与真实宿主移除／重加流程尚未实机验收。选择「作为新项目」时旧项目数据仍保留在存储中但界面不显示，未新增回收站／手动恢复入口。
+
+### 2026-12-25 · 诊断批量操作收进列表标题栏并支持一键清理
+
+**背景**：用户截图反馈页头「清理目录残留（1）」位置孤立，位于说明之前，而同类批量操作「删除全部空会话」在右侧列表标题栏；确认设计稿后又要求「全部异常」下不用下拉，一个按钮完成全部操作。
+
+**决策**：移除独立工具栏，批量修复入口统一进入列表标题栏右侧并按当前分类显示；分类说明移到标题栏下方并随当前分类显示或隐藏。全部异常下多类可执行时合并为「一键清理（数量）」，一次合并确认弹窗列出各分类数量与后果，确认后按分类依次调用现有修复批次并汇总 Toast；单分类或仅一类可执行时仍直接显示该分类按钮。任一分类缺少修复能力时组合按钮禁用并复用底层能力提示，单分类按钮保留原禁用提示。各分类确认文案、分批上限、逐项复查与失败重试逻辑不变。
+
+**证据**：`src/client/DiagnosticsPanel.tsx` 的 `buildActions`／`renderHeader`、合并确认弹窗与 `repair(batches)` 跨分类汇总及重试；`docs/ui/ui-directions.html` 新增 `.diagnostic-list-header`／`.diagnostic-list-bar`／`.diagnostic-list-actions`／`.diagnostic-list-note`／`.diagnostic-confirm-groups` 并移除 `.diagnostic-toolbar`，`node build.mjs` 重新生成 `prototype.css`；`src/client/i18n-en.ts` 补充组合按钮与确认文案英文词条；`test/diagnostic-panel.test.ts` 更新标题栏断言并新增「全部异常合并为一键清理」与「一键清理一次确认按分类依次执行、失败项跨分类重试」用例；`test/prototype-css.test.ts` 新增标题栏与说明样式不变量；`docs/UI-DESIGN.md`、`docs/PRD.md` 同步。`npm run typecheck` 通过；`npm test` 968 项中 955 通过／13 跳过／0 失败；`node build.mjs` 构建通过。
+
+**遗留**：`npm run build`／`npm run check` 的 prebuild／precheck 会触发 `host-sync`，本机 `dsh --version` 为 `0.3.0-rc.5`，自动对齐依赖时 npm 报 ERESOLVE 并回滚 `package.json`／`package-lock.json`，因此本轮直接执行 `node build.mjs`、`npm run typecheck`、`npm test`，未完成宿主兼容同步；浏览器视觉与真实宿主交互尚未验收。正式原型仅同步 CSS 规则，演示数据未扩展残留／缓存／孤儿批量场景；设计稿 `docs/ui/diagnostics-actions-draft.html` 已删除。
+
+### 2026-12-22 · 固定终端字体菜单高度
+
+**背景**：终端设置字体下拉菜单被本机字体列表撑满整屏；`styles.css` 已写固定高度与 320px 上限，但宿主 `Menu` 的 portal／scrollable 单类规则（`height:fit-content`、整屏 `max-height`）加载顺序靠后时覆盖了工作台声明。
+
+**决策**：终端菜单的宽度、320px 高度上限与内部滚动声明改为带 `!important` 的工作台覆盖，高度按 `min(320px, calc(100dvh - 24px))` 固定并受低高度窗口约束；Shell 与配色菜单保持 `height:auto` 自适应，内部 `[role=presentation]` 承担滚动，字体菜单继续预留滚动条槽。未改动官方 `Menu` 组件或修改宿主样式。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、966 项测试 953 通过／13 跳过／0 失败、构建通过）；`lib/client.js` 1946834 字节、SHA-256 `CA9B07E6CE673CB7085A1D4B8B27E7552A20976637B142482EEEC6262AAC4BE5`；`test/prototype-css.test.ts` 新增字体菜单固定高度、视口上限与内部滚动断言。
+
+**遗留**：真实宿主中的字体菜单高度观感尚未实机验收。已执行 `npm run pack` 生成 `dsh-workbase-1.7.1-1f628309.tgz` 并安装到 preview，重启 `34720` 端口预览服务。
+
+### 2026-12-22 · 会话页待办列表面板关闭动画
+
+**背景**：会话页项目待办面板只在挂载时播放进入动画，收起时立即卸载节点并释放末端预留，视觉上突然消失。
+
+**决策**：`SessionTodoDock` 增加退出状态，关闭时保留面板与 `--dsh-chat-end-reserve` 180ms，面板携带 `data-closing` 播放 `wb-session-todos-out` 位移淡出动画，结束后再卸载节点并释放预留；重开时切回进入动画，系统减少动态效果时跳过延迟与动画。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、965 项测试 952 通过／13 跳过／0 失败、构建通过）；`lib/client.js` 1946345 字节、SHA-256 `F583562212538E77279504FE156C3C6D11D0D088FF8D5A31A4C2ED1DC535036F`；补充关闭动画 CSS 与 180ms 延迟断言。
+
+**遗留**：真实宿主中的动画观感与侧边栏联动时机尚未实机验收。已执行 `npm run pack` 生成 `dsh-workbase-1.7.1-50089572.tgz` 并安装到 preview，重启 `34720` 端口预览服务。
+
+### 2026-12-22 · 关闭文件树增强回退自动开启的隐藏项
+
+**背景**：文件树增强通过官方眼睛按钮打开 `showHidden` 并写入官方工作区偏好；关闭开关只卸载监听，官方偏好仍保持开启，导致开关关闭时仍显示隐藏文件和文件夹。
+
+**决策**：新增工作台所有权存储键 `dsh.workbase.sidebar-files.owned.v1`，只记录工作台通过眼睛按钮开启过的工作区根；关闭组件时安装清理观察器，对已挂载或后续出现的工作区根通过官方眼睛按钮关闭 `showHidden`，搜索栏收起时短暂展开后恢复；首次升级没有所有权标记时把官方已存 `showHidden=true` 的根接管为旧版本遗留并回退一次。关闭期间用户之后手动开启的官方偏好不纳入所有权。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、965 项测试 952 通过／13 跳过／0 失败、构建通过）；`lib/client.js` 1945275 字节、SHA-256 `C2786498AD4D8F79AABF8D05651E54CD757E3F312BB6C98B545B0A41E42846BC`；新增 sidebar-files 用例覆盖旧版本遗留回退、开启记录所有权、关闭恢复界面与保留手动偏好。
+
+**遗留**：真实宿主中关闭开关后的眼睛/搜索栏交互尚未实机复验。已执行 `npm run pack` 生成 `dsh-workbase-1.7.1-ac5c3a4c.tgz` 并安装到 preview，重启 `34720` 端口预览服务。
+
+### 2026-12-22 · 宿主兼容声明自动同步
+
+**背景**：宿主桌面端升级后，兼容声明、`@deepseek-ai/dsh-*` devDeps、锁文件与声明文档需要人工逐次同步，容易遗漏。
+
+**决策**：新增 `tools/host-sync.mjs`，通过 `dsh --version`（或环境变量 `DSH_HOST_VERSION`、参数 `--version`）检测已安装宿主版本；与当前声明不同时更新 `package.json` 的 `dsh.compatibility.dsh` 与全部 `@deepseek-ai/dsh-*` devDeps，执行 `npm install` 同步 `package-lock.json` 与 `node_modules`（安装失败回滚清单），并更新 `tools/host-matrix.json`、`README.md`、`AGENTS.md` 及兼容文档当前版本声明；未安装 `dsh` 时静默跳过。`prebuild`、`precheck` 自动调用 `--quiet` 版本，`npm run host:sync` 可手动运行；历史核对段落与开发日志仍由人工复核，不自动改写。
+
+**证据**：当前环境 `node tools/host-sync.mjs` 输出「宿主兼容声明已是最新：0.3.0-rc.4」；`--dry-run --version 0.3.0-rc.5` 正确列出兼容声明与 15 个 devDeps 的变更计划且不写文件；`npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、964 项测试 951 通过／13 跳过／0 失败、构建通过）。
+
+**遗留**：本机未实际触发跨越宿主版本的真实同步，`npm install` 与回滚分支尚未在真实版本升级中验证；`docs/HOST-COMPATIBILITY.md` 的验证记录和开发日志目前仍需人工复核。
+
+### 2026-12-22 · 修复顶栏搜索与右侧边栏布局及会话待办联动
+
+**背景**：项目详情打开宿主右侧边栏后面板收窄，顶栏搜索用固定左右预留宽度绝对定位，与同步状态和操作按钮重叠；会话页待办面板与宿主右侧边栏可同时展开，挤压会话主列。
+
+**决策**：顶栏搜索改回 flex 弹性分配剩余宽度，达到 720px 上限后由自身 auto 外边距居中，移除按固定宽度绝对居中的媒体规则；会话待办监听官方 `[data-sidebar-right-open]`（按当前会话且排除 `hidden` 外层）并在右侧边栏展开期间收起待办，关闭时仅在待办应保持展开时恢复并刷新，原本关闭时不做处理；侧边栏展开期间手动切换待办仍按手动状态生效。同步更新视觉真源、UI 规范与 PRD。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、964 项测试 951 通过／13 跳过／0 失败、构建通过）；`lib/client.js` 1942671 字节、SHA-256 `866F66D6B846C133E3B07FD4213F1F9D1F4653D88B01A9DAFFA14764D64811C5`，`dist/index.js` 仍为 `49A75F510D52B47B97F506D14B1F9B0AA31F12E4A5C7240ED54E10005C1DAF64`；新增 CSS 不变量与 linkedom 右侧边栏选择器用例。
+
+**遗留**：真实宿主中的 header 几何、拖拽/侧栏手势联动与视觉外观尚未实机验收；最新构建尚未打包安装到 preview。
+
+### 2026-12-22 · 兼容版本声明与依赖对齐 0.3.0-rc.4
+
+**背景**：当前桌面宿主为 `0.3.0-rc.4`，工作台兼容声明、devDeps 与相关文档仍停留在 `0.3.0-rc.3`。
+
+**决策**：将 `package.json` 的 `dsh.compatibility.dsh` 与全部 `@deepseek-ai/dsh-*` devDeps 升到 `0.3.0-rc.4`，Cordis peer/devDeps 升到 `~4.2.1`；重新生成 `package-lock.json`，同步 `tools/host-matrix.json`、`README.md`、`AGENTS.md` 与 `docs/HOST-COMPATIBILITY.md`，未改变运行时代码。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、963 项测试 950 通过／13 跳过／0 失败、构建通过）；`lib/client.js` 1942413 字节、SHA-256 `12FAD2CB0493545774EFEEBF2E94DF37FAC2105A1C2DB6A4891FD3500A350781`，`dist/index.js` SHA-256 `49A75F510D52B47B97F506D14B1F9B0AA31F12E4A5C7240ED54E10005C1DAF64`，与升级前产物一致。
+
+**遗留**：未重跑 `host:check` 与 `npm run matrix`，未做 rc.3→rc.4 全量源码 diff 与真实宿主界面验收；当前源码、README 与文档改动尚未提交或重新打包。
+
+### 2026-12-21 · 新增文件树增强组件
+
+**背景**：用户要求在官方侧栏打开工作区文件后，文件目录显示隐藏文件和文件夹，并支持把文件与文件夹拖到会话输入框。
+
+**决策**：
+1. 在「其他组件 → 通用组件」新增默认关闭的 `workspaceFilesEnhanced` 开关（设置页、服务端偏好与命令表同步），保存后由客户端入口安装／卸载 `src/client/sidebar-files.ts`。
+2. 隐藏项不复制目录树：官方 `dsh-client-ui-sidebar-files` 没有公开偏好写接口，按官方存储键 `dsh.sidebar-files.workspace-search.v1` 判断已存偏好；未开启时自动点击官方眼睛按钮经其自身 store 持久化，文件页搜索栏收起时临时打开再恢复，官方插件缺失或锚点变化时静默不生效。
+3. 拖拽：文件／目录行设置 `draggable`，`dragstart` 写工作台自定义 MIME 与官方 `@file` 提及文本；仅官方会话输入卡接受，按实际投放会话经 `sessions.scope` 和公开 `SessionInput.addReferences` 插入引用芯片，不伪造宿主文件路径，不转成上传；工作台快捷输入卡保留原生纯文本投放，提交中或拒绝时通过官方 notice 提示。
+4. 同步原型真源、英文词典、设置页说明、PRD、UI 规范与 HOST-COMPATIBILITY；测试补充 `test/sidebar-files.test.ts`、`test/store.test.ts` 与 `test/settings-render.test.ts`。
+
+**证据**：`npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、963 项测试 950 通过／13 跳过／0 失败、构建通过）；两次 `node build.mjs` 后 `lib/client.js` 均为 1942413 字节、SHA-256 `12FAD2CB0493545774EFEEBF2E94DF37FAC2105A1C2DB6A4891FD3500A350781`（幂等）；`dist/index.js` SHA-256 `49A75F510D52B47B97F506D14B1F9B0AA31F12E4A5C7240ED54E10005C1DAF64`、`src/client/prototype.css` SHA-256 `DCAF0BEEA5FD70F15593072355D2C9C02CC6E1BA0DFD2B85945B30297DF4E855`。相关测试见 `test/sidebar-files.test.ts`（5 项，使用 linkedom 模拟官方 DOM 锚点、存储与事件；入口接线测试覆盖安装／投放／卸载）。
+
+**遗留**：未在真实 preview 宿主浏览器验证隐藏项展示、拖拽手势与引用芯片；官方侧栏文件树 DOM 锚点与存储键按 `0.3.0-rc.4` 实际宿主源码核对，宿主升级需按 HOST-COMPATIBILITY 复核；未提交。已执行 `npm run pack` 生成 `dsh-workbase-1.7.1-376207db.tgz` 并安装到 profile `preview`（安装后 `dist/index.js` 与 `lib/client.js` 摘要与工作区构建一致），重启 `dsh --profile preview --no-open --port 34720`。
 
 ### 2026-12-21 · 新会话入口适配字段显隐并加入列表视图
 

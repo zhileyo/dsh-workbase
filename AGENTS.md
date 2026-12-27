@@ -11,8 +11,8 @@ DeepSeek Harness（DSH）的工作台插件：管理项目、会话与待办，�
 | 包名 / 版本 | `dsh-workbase`，版本以 `package.json` 为准（版本号即发布单元） |
 | 技术栈 | TypeScript + React 18／19 类型兼容、esbuild、Cordis 插件、zod |
 | 模块形态 | `type: "module"`；tsconfig 为 `strict` + `noUncheckedIndexedAccess` |
-| 运行要求 | 本仓库构建与测试 Node 22+（`build.mjs` 服务端／客户端 target `node22`／`es2022`）；`package.json` 声明 `engines.node >=22.15`；`0.3.0-rc.3` 宿主自身要求 `^24.22.3 || >=26.13.1` |
-| 宿主兼容 | `@deepseek-ai/cordis ~4.2.0`，DSH SDK 声明 `0.3.0-rc.3`；适配与检查范围见 `README.md` 与 `docs/HOST-COMPATIBILITY.md` |
+| 运行要求 | 本仓库构建与测试 Node 22+（`build.mjs` 服务端／客户端 target `node22`／`es2022`）；`package.json` 声明 `engines.node >=22.15`；`0.4.0-rc.1` 宿主自身要求 `^24.22.3 || >=26.13.1` |
+| 宿主兼容 | `@deepseek-ai/cordis ~4.3.0`，DSH SDK 兼容声明 `0.4.0-rc.1`（`prebuild`／`precheck` 自动运行 `host-sync` 对齐当前 `dsh --version`）；适配与检查范围见 `README.md` 与 `docs/HOST-COMPATIBILITY.md` |
 
 ## 常用命令
 
@@ -22,11 +22,21 @@ npm run check          # 提交前入口：秘密扫描、类型、测试及构�
 npm run typecheck      # tsc --noEmit（src + test，无 lint 配置，别找 .eslintrc）
 npm test               # tsx --test test/*.test.ts
 npm run build          # node build.mjs：先同步原型资产，再打包两端
+npm run host:sync      # 读取 dsh --version，自动对齐兼容声明与 @deepseek-ai/dsh-* devDeps
 npm run host:check     # 只读检查实际宿主、安装一致性与能力变化，详见 docs/HOST-COMPATIBILITY.md
 npx semantic-release --dry-run  # 看这次会发哪个版本（版本号由提交 type 推断，见「发版」）
 ```
 
 改完源码必须重新 `npm run build` 并重启宿主才能看到效果——`dist/` 与 `lib/` 是被 git 忽略的构建产物。
+
+## 开发后宿主兼容更新步骤
+
+每次开发完成（尤其宿主升级或本机 `dsh --version` 变化后）按以下步骤收尾：
+
+1. 运行 `npm run host:sync`；`prebuild`／`precheck` 也会在 `npm run build`／`npm run check` 前自动调用它。脚本按当前 `dsh --version` 更新 `package.json` 的 `dsh.compatibility.dsh` 与全部 `@deepseek-ai/dsh-*` devDeps，必要时执行 `npm install` 同步 `package-lock.json`，并更新 `tools/host-matrix.json`、`README.md`、`AGENTS.md` 与 `docs/HOST-COMPATIBILITY.md` 的当前版本声明；未安装 `dsh` 时静默跳过。
+2. 核对脚本输出与 `git diff`；版本变化时按 [兼容维护流程](docs/HOST-COMPATIBILITY.md) 复核宿主接口、客户端 DOM 锚点与行为，必要时运行 `npm run host:check`、`npm run matrix` 并补充真实宿主验证。
+3. 更新 [`docs/HOST-COMPATIBILITY.md`](docs/HOST-COMPATIBILITY.md) 的验证记录与 `.agents/notes/dev-log.md` 的当前状态、当日日志，写明兼容声明版本、devDeps 对齐情况、验证命令及未验证边界。
+4. 最后运行 `npm run check`（或 `npm run typecheck && npm test && npm run build`），确认类型、测试、构建与生成物哈希全绿。
 
 ## 构建链（理解这一点再动手）
 
@@ -54,8 +64,8 @@ docs/ui/ui-directions.html   ← 视觉单一真源（原型，同时是验收�
 ## 硬性约束
 
 - **官方宿主能力优先，自实现降级。** 官方插件提供的能力也属于宿主能力，Forge 是官方可选套件，可以优先使用其公开服务。宿主更新后按 [兼容维护流程](docs/HOST-COMPATIBILITY.md) 核对公开等价接口，确认契约再在适配层接线；使用时探测服务，不按版本号猜测，不引入第三方插件必需依赖。能力缺失或明确未生效的可降级失败才使用自实现；权限拒绝、取消、超时、未知状态及部分成功不能无条件降级。已有结果先复用或补齐持久化，禁止重复创建或删除。
-- **Forge 按用户指定仅走官方原流程。** `dsh-experimental-forge-bundle` 启用并挂载 forgePanel 时显示分支与工作树，禁用时隐藏；工作树通过 `forgePanel.requestWorktree` 登记，首消息入队后由官方创建，不提供工作台自建降级。这是上一条通用降级规则的明确例外。
-- **正文搜索按用户指定仅使用官方实验套件。** `dsh-experimental-session-search`启用且`optional-session-search`隔离组服务就绪时搜索标题和正文，不显示依赖提示；缺失、停用或未就绪只搜标题，仅确认套件可用且未默认隐藏时提示依赖，当前默认隐藏不提示。不回落到宿主主索引，不自动启用或修改主索引配置。移除的是工作台对主正文索引的接线，不删除宿主或套件内部模块。Cordis 的 `FiberState` 仅有 const enum 类型声明，禁止运行时导入。
+- **Forge 按用户指定仅走官方原流程。** `dsh-experimental-forge-bundle` 启用并挂载 `worktreeUi`／`forgePanel` 时显示分支与工作树，禁用时隐藏；0.4.0 起通过 `worktreeUi.requestWorktree(sessionId, from, name)` 登记并保留基准分支，旧宿主回退 `forgePanel.requestWorktree(sessionId, from)`，首消息入队后由官方创建，不提供工作台自建降级。这是上一条通用降级规则的明确例外。
+- **正文搜索使用官方搜索服务。** 0.4.0 起宿主提供 `ctx.sessionSearch`（`session-search-sqlite`）时搜索标题和正文，缺失或停用只搜标题；旧宿主回退 `dsh-experimental-session-search` 的 `optional-session-search` 隔离组，仅套件确认可用且未默认隐藏时提示依赖。不回落到宿主主索引 `sessionQuery` 的全文索引，不自动启用或修改主索引配置。Cordis 的 `FiberState` 仅有 const enum 类型声明，禁止运行时导入。
 
 - **界面改动先读 [UI 规范第0节](docs/UI-DESIGN.md#0-共用一致性规则)。** 输入、选择器、按钮、弹窗、主题与焦点按用途复用现有组件和共享样式；同排控件等高，不自行新增字号、圆角或密度变体。共用规则只在该文档维护，调整时同步视觉真源及全部同类使用处，新增例外必须在同节说明场景与理由。`DirectoryInput`、`Picker`、`Menu`、`TodoToolbar`及宿主输入组件分别沿用已定义交互，不复制另一套控件。文档里的现行差异不代表全部视觉已验收，完成前核对最终样式与验收边界。
 - **不要手改 `src/client/prototype.css` 或 `prototype-icons.ts`。** 每次构建都会重新生成，手改内容会被抹掉。改样式请改 `docs/ui/ui-directions.html`。
@@ -201,3 +211,4 @@ tar -tzf dsh-workbase-<版本>-<hash>.tgz   # 用实际产出的文件名，别�
 5. 没有把 `docs/ui/verification/`、`*.tgz`、临时脚本带进提交。
 6. 影响后续维护的决策、放弃的方案、尚未验证的边界，写进 `.agents/notes/dev-log.md`。
 7. 涉及发布时：白名单与 tarball 内容按「发布边界与复查」重新核对，不引用上一次的扫描结论。
+8. 开发完成或宿主版本变化后，按「开发后宿主兼容更新步骤」运行 `npm run host:sync`，确认兼容声明及全部相关版本兼容文件已同步并更新验证记录。
