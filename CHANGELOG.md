@@ -1,3 +1,23 @@
+# [1.9.0](https://github.com/zhileyo/dsh-workbase/compare/v1.8.0...v1.9.0) (2026-12-28)
+
+
+### 新功能
+
+* 1.8.0 会话列表多选与批量操作增强 ([b31c730](https://github.com/zhileyo/dsh-workbase/commit/b31c730b332bb33c9efc83be0fabfae2a8c5c3dc))
+
+
+### 问题修复
+
+* 1.8.0 扩展页签命名与设置抽屉样式 ([319515e](https://github.com/zhileyo/dsh-workbase/commit/319515e4458b54f9256401ce9fafb0e82eea3346))
+
+
+### 文档
+
+* 1.8.0 同步需求、UI 规范与开发日志 ([2360006](https://github.com/zhileyo/dsh-workbase/commit/236000685c277217b95a3afb39fc0c7bfff83a84))
+
+
+* Merge pull request [#2](https://github.com/zhileyo/dsh-workbase/issues/2) from zhileyo/dsh-f9ba7ab4-d618 ([62b4555](https://github.com/zhileyo/dsh-workbase/commit/62b4555ccd2fc0c117918cbda3241e603228be61))
+
 # [1.8.0](https://github.com/zhileyo/dsh-workbase/compare/v1.7.1...v1.8.0) (2026-12-27)
 
 
