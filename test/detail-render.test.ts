@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Detail, type DetailProps } from '../src/client/Detail.js';
+import { collectFailures, Detail, keepPickable, pickableSessions, type DetailProps } from '../src/client/Detail.js';
 import { setLanguage } from '../src/client/i18n.js';
 import { UiMemory, type ClientPort } from '../src/client/api.js';
-import { initialState, emptyMark, defaultDetail, type Snapshot, type Project, type Todo } from '../src/shared/model.js';
+import { initialState, emptyMark, defaultDetail, type HostSession, type Snapshot, type Project, type Todo } from '../src/shared/model.js';
 
 function todo(id: string, title: string, createdAt: number, updatedAt: number, done = false, completedAt: number | null = null): Todo {
   return { id, projectId: 'p0', title, note: '', done, creator: 'user', createdAt, updatedAt, completedAt, version: 1, priority: null, images: [], attachments: [] };
@@ -44,6 +44,47 @@ function serverWarnings(t: TestContext) {
     original(...args);
   });
 }
+
+const session = (sessionId: string, extra: Partial<HostSession> = {}): HostSession => ({
+  sessionId, title: sessionId, updatedAt: 1, archived: false, running: false, ...extra,
+});
+
+test('批量操作按当前筛选提供会话：活跃排除运行中与归档，归档页选归档，收藏页选收藏', () => {
+  const sessions = [session('idle'), session('running', { running: true }), session('archived', { archived: true }), session('favorite', { archived: false })];
+  assert.deepEqual(pickableSessions(sessions, false).map(s => s.sessionId), ['idle', 'favorite']);
+  assert.deepEqual(pickableSessions(sessions, false, 'archived').map(s => s.sessionId), ['archived']);
+  assert.deepEqual(pickableSessions(sessions, false, 'favorite', new Set(['favorite'])).map(s => s.sessionId), ['favorite']);
+  assert.deepEqual(pickableSessions(sessions, true), []);
+});
+
+test('选择随会话状态收敛，成员未变时保持引用', () => {
+  const valid = [session('a'), session('b')];
+  const picked = new Set(['a', 'b']);
+  assert.equal(keepPickable(picked, valid, false), picked);
+  assert.deepEqual([...keepPickable(new Set(['a', 'archived']), [session('a'), session('archived', { archived: true })], false)], ['a']);
+  assert.deepEqual([...keepPickable(new Set(['a', 'archived']), [session('a'), session('archived', { archived: true })], false, 'archived')], ['archived']);
+  assert.deepEqual([...keepPickable(picked, valid, true)], []);
+});
+
+test('批量操作逐条执行，单条失败不阻断其余项并返回失败项', async () => {
+  const attempted: string[] = [];
+  const failed = await collectFailures(['a', 'b', 'c'], async id => {
+    attempted.push(id);
+    if (id !== 'b') throw new Error('failed');
+  });
+  assert.deepEqual(attempted, ['a', 'b', 'c']);
+  assert.deepEqual(failed, ['a', 'c']);
+});
+
+test('会话列表默认保留复选框挂载点，但不渲染批量操作条', t => {
+  serverWarnings(t);
+  const { snapshot, project } = fixture([]);
+  project.sessions = [session('idle')];
+  const html = render(snapshot, project);
+  assert.match(html, /class="wb-session-select"><input type="checkbox" class="wb-session-check" aria-label="选择会话：idle"/);
+  assert.doesNotMatch(html, /wb-selection-bar/);
+  assert.doesNotMatch(html, /归档所选|取消选择/);
+});
 
 test('待办附件数量显示在来源时间之后', t => {
   serverWarnings(t);
@@ -140,7 +181,7 @@ test('待办空态带兜底图标、标题与说明', t => {
   assert.doesNotMatch(html, /暂无待办，记录下一步/);
 });
 
-test('会话行可勾选批量归档，运行中与已归档会话不可选', t => {
+test('会话行可勾选批量归档，运行中与已归档会话在活跃页不可选', t => {
   serverWarnings(t);
   const { snapshot, project } = fixture([]);
   project.sessions = [
@@ -153,7 +194,21 @@ test('会话行可勾选批量归档，运行中与已归档会话不可选', t 
   assert.match(html, /<input[^>]*aria-label="选择会话：运行中"[^>]*disabled=""/);
   assert.doesNotMatch(html, /归档所选/);
   const archived = { ...snapshot, preferences: { ...snapshot.preferences, detail: { p0: { ...defaultDetail(), sessionFilter: 'archived' as const } } } };
-  assert.match(render(archived, project), /<input[^>]*aria-label="选择会话：已归档"[^>]*disabled=""/);
+  const archivedHtml = render(archived, project);
+  assert.match(archivedHtml, /<input[^>]*aria-label="选择会话：已归档"/);
+  assert.doesNotMatch(archivedHtml, /aria-label="选择会话：已归档"[^>]*disabled=""/);
+});
+
+test('批量操作条按筛选提供归档、收藏、恢复与取消收藏', async () => {
+  const source = await readFile(new URL('../src/client/Detail.tsx', import.meta.url), 'utf8');
+  assert.match(source, /sessionFilter === 'active' && <>/);
+  assert.match(source, /\{t\('归档'\)\}/);
+  assert.match(source, /\{t\('收藏'\)\}/);
+  assert.match(source, /sessionFilter === 'archived' && <>/);
+  assert.match(source, /\{t\('恢复会话'\)\}/);
+  assert.match(source, /\{t\('取消收藏'\)\}/);
+  assert.ok(source.includes("sessionFilter === 'favorite' && <button"));
+  assert.ok(source.includes("{t('取消收藏')}"));
 });
 
 test('待办工具区共用一个输入框，搜索按钮固定，移除独立筛选行', t => {

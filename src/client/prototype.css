@@ -1023,7 +1023,7 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .detail-project-context .detail-meta>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body:has(.detail-main){overflow:hidden}
 :scope:has(.detail-main){min-height:0}
-:scope:is(.a,.b,.c) .detail-main{height:var(--detail-main-height,calc(100dvh - 116px));padding-bottom:24px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+:scope:is(.a,.b,.c) .detail-main{height:var(--detail-main-height,calc(100dvh - 116px));padding-bottom:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .detail-main>.detail-project-header,.detail-main>.banner,.detail-main>.detail-panel-tabs{flex:none}
 :scope:is(.a,.b,.c) .detail-content{grid-template-columns:minmax(0,var(--session-share,65fr)) 24px minmax(0,var(--todo-share,35fr));gap:0;flex:1;height:auto;min-height:0;align-items:stretch}
 :scope .detail-content>.sessions,:scope .detail-content>.todos{display:flex;flex-direction:column;min-height:0;min-width:0;padding:0;border:0}
@@ -1046,13 +1046,46 @@ body:has(.detail-main){overflow:hidden}
 :scope .todo-input button:hover{background:var(--hover);color:var(--text)}
 .detail-tool-placeholder{height:40px;margin-bottom:12px;flex:none}
 .detail-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
-:scope .session-row{position:relative;padding:12px 10px;gap:10px;min-height:76px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);border-radius:8px;cursor:pointer;transition:background .15s}
-:scope .session-row:hover,:scope .session-row:focus-within{background:var(--hover)}
+:scope:is(.a,.b,.c) .session-row{position:relative;display:grid;grid-template-columns:20px 18px minmax(0,1fr) auto;column-gap:8px;margin-left:-24px;padding:12px 10px 12px 4px;min-height:56px;align-items:center;border-bottom:0;border-radius:8px;cursor:pointer;transition:background .15s}
+:scope .session-row::after{content:"";position:absolute;left:24px;right:0;bottom:0;height:1px;background:color-mix(in srgb,var(--line) 55%,transparent);pointer-events:none}
+.wb-session-results{margin-left:-24px;padding-left:24px}
+:scope .session-row .session-symbol{padding-top:0;display:flex;align-items:center;justify-content:center;width:18px;z-index:1}
+:scope .session-row .session-body{z-index:1}
+:scope .session-row .session-symbol svg{width:18px;height:18px}
+:scope .session-row:hover,:scope .session-row:has(:focus-visible){background:var(--hover)}
 :scope .session-title{font-size:14px;font-weight:550;line-height:1.5}
 :scope .session-title::after{content:"";position:absolute;inset:0;border-radius:8px}
-:scope .session-row .more{position:relative;z-index:1;width:32px;height:32px;border:0;background:transparent;border-radius:8px}
+:scope .session-row .more{position:relative;z-index:1;width:32px;height:32px;margin-top:0;border:0;background:transparent;border-radius:8px}
 :scope .session-row .more:hover{background:var(--surface)}
+.wb-session-select{display:grid;align-items:center;justify-items:start;width:20px;z-index:2;opacity:0;pointer-events:none;transition:opacity .15s}
+.session-row:hover .wb-session-select,.session-row:has(:focus-visible) .wb-session-select,.session-row.selected .wb-session-select{opacity:1;pointer-events:auto}
+@media(hover:none){.session-row .wb-session-select{opacity:1;pointer-events:auto}}
+.wb-session-check{position:relative;appearance:none;-webkit-appearance:none;width:16px;height:16px;margin:0;padding:0;flex:none;border:1px solid var(--checkbox-border,var(--control-line));border-radius:4px;background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s}
+.wb-session-check:hover:not(:disabled){border-color:var(--primary-bg)}
+.wb-session-check:checked,.wb-session-check:indeterminate{background:var(--primary-bg);border-color:var(--primary-bg)}
+.wb-session-check:checked::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:9px;border:solid var(--on-primary);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.wb-session-check:indeterminate::after{content:"";position:absolute;left:3px;top:6px;width:8px;height:2px;border-radius:1px;background:var(--on-primary)}
+.wb-session-check:disabled{background:var(--hover);border-color:color-mix(in srgb,var(--checkbox-border,var(--control-line)) 35%,transparent);opacity:1;cursor:not-allowed}
+.wb-session-check:focus-visible{outline:2px solid var(--focus-tone);outline-offset:2px}
+.session-row.selected,.session-row.selected:hover{background:var(--selected-bg)}
+.wb-selection-bar{position:relative;display:flex;align-items:center;gap:8px;flex:none;min-height:64px;margin-left:-24px;padding:11px 16px 12px 4px;border-top:1px solid var(--line);background:var(--surface)}
+.wb-selection-count{font-size:14px;line-height:20px;color:var(--muted);white-space:nowrap;margin-right:4px}
+.wb-selection-count strong{font-weight:600;color:var(--selected-text)}
+.wb-selection-bar button{height:36px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:13px;line-height:20px}
+.wb-selection-bar button:hover:not(:disabled){background:var(--hover)}
+.wb-selection-bar .wb-danger{color:var(--danger-text);border-color:color-mix(in srgb,var(--danger-text) 55%,var(--line));background:color-mix(in srgb,var(--danger-text) 3%,var(--surface))}
+.wb-selection-bar .wb-danger:hover:not(:disabled){background:color-mix(in srgb,var(--danger-text) 7%,var(--surface))}
+@container workbase (max-width:750px){
+  .wb-session-results{margin-left:-18px;padding-left:18px}
+  :scope:is(.a,.b,.c) .session-row{grid-template-columns:16px 18px minmax(0,1fr) auto;margin-left:-18px;padding-left:2px}
+  :scope .session-row::after{left:18px}
+  .wb-session-select{width:16px}
+  .wb-selection-bar{margin-left:-18px;padding-left:2px;gap:4px}
+  .wb-selection-count{margin-right:8px}
+}
 :scope .session-row .readonly-pill{pointer-events:none}
+:scope .session-row .session-body{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;min-width:0}
+:scope .session-row .session-meta{flex:none;flex-wrap:nowrap;margin-top:0;white-space:nowrap}
 :scope .session-meta{font-size:11px;margin-top:4px}
 :scope .session-sub{font-size:12px;margin-top:4px}
 /* 详情两栏标题单行省略；完整文字保留在按钮内容与悬停提示中。 */
@@ -1098,7 +1131,8 @@ body:has(.detail-main){overflow:hidden}
 :scope .detail-project-info .todo-view-switch{margin-left:auto;height:28px;padding:1px;gap:2px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:6px;background:transparent}
 :scope .detail-project-info .todo-view-switch button{width:24px;height:24px;padding:4px;border-radius:4px}
 :scope .detail-content>:is(.sessions,.todos)[data-layout="cards"]{align-self:stretch;max-height:100%;padding:12px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:10px;background:color-mix(in srgb,var(--surface) 40%,var(--bg));box-shadow:none}
-:scope .detail-content>.sessions[data-layout="cards"] .session-row{border-bottom-color:color-mix(in srgb,var(--line) 25%,transparent)}
+:scope .detail-content>.sessions[data-layout="cards"]{padding-left:28px}
+:scope .detail-content>.sessions[data-layout="cards"] .session-row::after{background:color-mix(in srgb,var(--line) 25%,transparent)}
 :scope .detail-content>.todos[data-layout="cards"] .todo-row{padding:8px 4px;gap:6px;min-height:56px;border:0;box-shadow:none;background:transparent}
 :scope .detail-content>.todos[data-layout="cards"] .todo-complete,:scope .detail-content>.todos[data-layout="cards"] .todo-row .more{width:24px;height:24px;flex:none;padding:4px}
 :scope .detail-content>.todos[data-layout="cards"] .todo-title{line-height:1.5}
@@ -1113,7 +1147,7 @@ body:has(.detail-main){overflow:hidden}
 :scope #todo-results[data-layout="list"] .todo-row:hover,:scope #todo-results[data-layout="list"] .todo-row:focus-within{background:var(--hover)}
 :scope #todo-results[data-layout="list"] .group-title{margin:6px 6px 3px}
 /* 两组共用剩余空间，分组入口固定，仅当前展开的列表可以滚动。 */
-:scope #todo-results{display:grid;grid-template-rows:36px minmax(0,1fr) 36px minmax(0,0fr);flex:1;min-height:0;overflow:hidden;transition:grid-template-rows 200ms ease}
+:scope #todo-results{display:grid;grid-template-rows:36px minmax(0,1fr) 64px minmax(0,0fr);flex:1;min-height:0;overflow:hidden;transition:grid-template-rows 200ms ease}
 :scope #todo-results[data-group="done"]{grid-template-rows:36px minmax(0,0fr) 36px minmax(0,1fr)}
 :scope #todo-results .todo-group-toggle{width:100%;height:36px;min-height:36px;padding:6px;margin:0;border:0;border-radius:5px;justify-content:flex-start;background:transparent;color:var(--muted);font-size:12px;gap:8px}
 :scope #todo-results .todo-group-toggle[aria-expanded="true"]{color:var(--text)}
@@ -1122,6 +1156,7 @@ body:has(.detail-main){overflow:hidden}
 .todo-group-toggle .todo-group-chevron svg{width:12px;height:12px;stroke-width:1.6;transition:transform 200ms ease}
 .todo-group-toggle[aria-expanded="true"] .todo-group-chevron svg{transform:rotate(90deg)}
 :scope #todo-results .completed-toggle{border-top:1px solid var(--line);border-radius:0}
+:scope #todo-results[data-group="pending"] .completed-toggle{height:64px;min-height:64px}
 .todo-group-panel{min-height:0;overflow:hidden}
 .todo-group-scroll{height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .todo-group-panel[aria-hidden="true"]{visibility:hidden}
@@ -1227,8 +1262,8 @@ body.detail-resizing,body.detail-resizing *{cursor:col-resize!important;user-sel
 :scope .project-grid .project.project-summary:has(:focus-visible),:scope .stat-card:focus-visible{transform:translateY(-4px);box-shadow:var(--project-hover-shadow)}
 @media(hover:hover) and (pointer:fine){:scope .project-grid .project.project-summary:hover,:scope .stat-card:hover{transform:translateY(-4px);box-shadow:var(--project-hover-shadow)}}
 @media(prefers-reduced-motion:reduce){:scope .project-grid .project.project-summary:is(:hover,:focus-within),:scope .stat-card:is(:hover,:focus-visible){transform:none}}
-:scope .detail-content>:is(.sessions,.todos)[data-layout="cards"] :is(.session-row,.todo-row){background:transparent;box-shadow:none}
-:scope .detail-content>:is(.sessions,.todos)[data-layout] .session-row:is(:hover,:focus-within),:scope .detail-content #todo-results[data-layout] .todo-row:is(:hover,:focus-within){background:var(--entity-hover-bg)}
+:scope .detail-content>.todos[data-layout="cards"] .todo-row{background:transparent;box-shadow:none}
+:scope .detail-content>:is(.sessions,.todos)[data-layout] .session-row:is(:hover,:has(:focus-visible)):not(.selected),:scope .detail-content #todo-results[data-layout] .todo-row:is(:hover,:focus-within){background:var(--entity-hover-bg)}
 :scope :is(input,textarea,.theme-select-trigger){border-color:var(--control-line)}
 :scope .todo-input{border-color:var(--control-line)}
 :scope .detail-content .completion-circle,:scope .todo-row:not(.completed) .completion-circle{border-color:var(--checkbox-border)}
@@ -1281,7 +1316,7 @@ body.detail-resizing,body.detail-resizing *{cursor:col-resize!important;user-sel
 :scope .toast .toast-dismiss:focus-visible{outline:1px solid var(--focus-tone);outline-offset:-1px}
 :scope .menu button:focus-visible{outline-offset:-2px;background:var(--hover)}
 body:has(:scope[data-height-mode="scroll"] .detail-main){overflow-y:auto}
-:scope[data-height-mode="scroll"] .detail-main{height:auto;min-height:var(--detail-main-height);overflow:visible;padding-bottom:24px}
+:scope[data-height-mode="scroll"] .detail-main{height:auto;min-height:var(--detail-main-height);overflow:visible;padding-bottom:0}
 :scope[data-height-mode="scroll"] .detail-content{flex:none;height:360px;min-height:360px}
 :scope[data-height-mode="scroll"] .detail-main>.banner{margin-bottom:12px}
 @container workbase (max-width:850px){

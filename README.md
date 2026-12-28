@@ -2,7 +2,7 @@
 
 [![GitHub](https://img.shields.io/badge/GitHub-zhileyo%2Fdsh--workbase-181717?logo=github)](https://github.com/zhileyo/dsh-workbase) [![CNB 镜像](https://img.shields.io/badge/CNB-zhileyo%2Fdsh--workbase-1f6feb)](https://cnb.cool/zhileyo/dsh-workbase) [![开放插件市场](https://img.shields.io/endpoint?url=https%3A%2F%2Fdshopen.org%2Fbadge%2Fdsh-workbase.json)](https://dshopen.org/zh/plugins/dsh-workbase/)
 
-DeepSeek Harness 的工作台插件：以项目、会话与待办为核心，整合首页统计、搜索诊断、扩展管理与个性化配置，并提供文件树增强、终端扩展、统一设置弹窗样式、语音朗读、一键插件更新、加密备份恢复等组件及 Agent 待办协作。
+DeepSeek Harness 的工作台插件：以项目、会话与待办为核心，整合首页统计、搜索诊断、扩展管理与个性化配置，并提供文件树增强、终端扩展、设置抽屉、语音朗读、一键插件更新、加密备份恢复等组件及 Agent 待办协作。
 
 本仓库是社区维护的第三方插件，与 DeepSeek 无从属、赞助或背书关系；文中「官方」仅指宿主自身提供的能力。
 
@@ -46,13 +46,13 @@ DeepSeek Harness 的工作台插件：以项目、会话与待办为核心，整
 
 ### 扩展组件
 
-可在「设置 → 其他组件 → 通用组件」开启
+可在「设置 → 功能组件 → 通用组件」开启
 
 | 模块       | 能力                                                                                                               |
 | -------- | ---------------------------------------------------------------------------------------------------------------- |
 | 一键插件更新   | 在插件页一键更新已安装用户插件，并支持启动自动更新。                                                                                       |
 | 终端扩展     | 在官方终端设置中配置字体、字号、配色与默认 Shell。                                                                                     |
-| 统一设置弹窗样式 | 让宿主设置弹窗使用与工作台一致的底部抽屉布局。                                                                                          |
+| 设置抽屉     | 让宿主设置弹窗使用与工作台一致的底部抽屉布局。                                                                                          |
 | 文件树增强    | 官方侧栏文件树显示隐藏文件和文件夹，并支持把文件或文件夹拖到会话输入框；关闭开关时回退自动开启的隐藏项。                                       |
 | 语音朗读     | 支持 DeepSeek 官方朗读服务与小米 MiMo、硅基流动、MiniMax、豆包语音、自定义协议等云端服务；提供音色试听，小米 MiMo、硅基流动、MiniMax、豆包语音与自定义协议支持语音克隆，可自动或手动播放回复。 |
 

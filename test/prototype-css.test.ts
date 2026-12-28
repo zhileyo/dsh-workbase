@@ -70,6 +70,48 @@ test('原型样式生成、剪枝与响应式不变量', () => {
       assert.match(css, /@container workbase \(max-width:1100px\)/);
       assert.match(css, /\.composer-shell/);
     }],
+    ['已选会话的底色不被通用悬停样式覆盖', () => {
+      assert.match(css, /\.session-row:is\(:hover,:has\(:focus-visible\)\):not\(\.selected\)[^{]*\{background:var\(--entity-hover-bg\)\}/);
+      assert.doesNotMatch(css, /\.session-row:is\(:hover,:focus-within\)\{background:var\(--entity-hover-bg\)\}/);
+      assert.match(css, /\.session-row\.selected:hover[^{]*\{background:var\(--selected-bg\)\}/);
+      assert.doesNotMatch(css, /\.session-row:hover,\.session-row:focus-within/);
+      assert.doesNotMatch(css, /\.session-row:focus-within \.wb-session-select/);
+    }],
+    ['复选框与行、底栏同属完整区域，窄屏收窄且不溢出', () => {
+      assert.match(css, /:scope:is\(\.a,\.b,\.c\) \.session-row\{[^}]*grid-template-columns:20px 18px minmax\(0,1fr\) auto[^}]*margin-left:-24px;[^}]*padding:12px 10px 12px 4px[^}]*min-height:56px[^}]*align-items:center[^}]*transition:background \.15s/);
+      assert.doesNotMatch(css, /:scope \.session-row::before\{/);
+      assert.match(css, /:scope:is\(\.a,\.b,\.c\) \.session-row\{[^}]*border-bottom:0/);
+      assert.match(css, /:scope \.session-row::after\{content:"";position:absolute;left:24px;right:0;bottom:0;height:1px;background:color-mix\(in srgb,var\(--line\) 55%,transparent\);pointer-events:none\}/);
+      assert.match(css, /:scope \.session-row::after\{left:18px\}/);
+      assert.match(css, /\.wb-session-results\{margin-left:-24px;padding-left:24px\}/);
+      assert.match(css, /:scope \.session-row:hover,:scope \.session-row:has\(:focus-visible\)\{background:var\(--hover\)\}/);
+      assert.match(css, /\.session-row:hover \.wb-session-select,\.session-row:has\(:focus-visible\) \.wb-session-select,\.session-row\.selected \.wb-session-select\{opacity:1;pointer-events:auto\}/);
+      assert.match(css, /\.session-row\.selected,\.session-row\.selected:hover\{background:var\(--selected-bg\)\}/);
+      assert.match(css, /:scope \.session-row \.session-symbol\{[^}]*display:flex;align-items:center;justify-content:center;width:18px;z-index:1[^}]*}/);
+      assert.match(css, /:scope \.session-row \.session-symbol svg\{width:18px;height:18px\}/);
+      assert.match(css, /:scope \.session-row \.session-body\{z-index:1\}/);
+      assert.match(css, /:scope \.session-row \.session-body\{display:grid;grid-template-columns:minmax\(0,1fr\) auto;align-items:center;column-gap:10px;min-width:0\}/);
+      assert.match(css, /:scope \.session-row \.session-meta\{flex:none;flex-wrap:nowrap;margin-top:0;white-space:nowrap\}/);
+      assert.match(css, /\.wb-session-select\{display:grid;align-items:center;justify-items:start;width:20px;z-index:2;opacity:0;pointer-events:none;transition:opacity \.15s\}/);
+      assert.match(css, /\.wb-selection-bar\{position:relative;display:flex;align-items:center;gap:8px;flex:none;min-height:64px;margin-left:-24px;padding:11px 16px 12px 4px;border-top:1px solid var\(--line\);background:var\(--surface\)\}/);
+      assert.match(css, /\.wb-selection-count\{font-size:14px;line-height:20px;[^}]*margin-right:4px\}/);
+      assert.doesNotMatch(css, /\.wb-selection-bar>\.wb-session-check\{/);
+      assert.match(css, /@container workbase \(max-width:750px\)\{\s*\.wb-session-results\{margin-left:-18px;padding-left:18px\}/);
+      assert.match(css, /:scope:is\(\.a,\.b,\.c\) \.session-row\{grid-template-columns:16px 18px minmax\(0,1fr\) auto;margin-left:-18px;padding-left:2px\}/);
+      assert.match(css, /\.wb-session-select\{width:16px\}/);
+      assert.match(css, /\.wb-selection-bar\{margin-left:-18px;padding-left:2px;gap:4px\}/);
+      assert.match(css, /\.wb-selection-count\{margin-right:8px\}/);
+      assert.doesNotMatch(css, /:scope \.session-row::before\{/);
+      assert.match(css, /:scope \.detail-content>:is\(\.sessions,\.todos\)\[data-layout\] \.session-row:is\(:hover,:has\(:focus-visible\)\):not\(\.selected\),/);
+      assert.match(css, /:scope \.detail-content>\.sessions\[data-layout="cards"\]\{padding-left:28px\}/);
+      assert.match(css, /:scope \.detail-content>\.sessions\[data-layout="cards"\] \.session-row::after\{background:color-mix\(in srgb,var\(--line\) 25%,transparent\)\}/);
+    }],
+    ['详情底栏贴底，会话操作条与已完成切换行等高分栏', () => {
+      assert.match(css, /:scope:is\(\.a,\.b,\.c\) \.detail-main\{[^}]*padding-bottom:0/);
+      assert.match(css, /:scope\[data-height-mode="scroll"\] \.detail-main\{[^}]*padding-bottom:0/);
+      assert.match(css, /:scope #todo-results\{[^}]*grid-template-rows:36px minmax\(0,1fr\) 64px minmax\(0,0fr\)/);
+      assert.match(css, /:scope #todo-results\[data-group="pending"\] \.completed-toggle\{height:64px;min-height:64px\}/);
+    }],
     ['快捷输入工具行按钮统一 32px，模型不溢出且两组间距同为 4px', () => {
       assert.match(css, /:scope \.home-composer \.composer-picker\{[^}]*height:32px/);
       assert.match(css, /:scope \.home-composer \.composer-trigger\{[^}]*height:32px/);
@@ -172,6 +214,11 @@ test('原型外围组件样式契约', () => {
 });
 
 test('终端菜单固定字体高度并压住宿主 portal 的整屏高度规则', () => {
+  checkCases([
+    ['终端扩展实际挂载时收起官方配置，不依赖详情页内层结构', () => {
+      assert.match(adapter, /\[data-plugin-item-detail="shell"\]:has\(\[data-workbase-terminal-settings\]\) \[data-plugin-config\]\{display:none\}/);
+    }],
+  ]);
   checkCases([
     ['字体菜单固定 320px、低高度窗口按视口收敛，且覆盖宿主 height:fit-content', () => {
       assert.match(adapter, /\.wb-terminal-shell-menu,\.wb-terminal-font-menu,\.wb-terminal-palette-menu\{width:0!important;[^}]*max-height:min\(320px,var\(--dsh-anchored-max-height,320px\),calc\(100dvh - 24px\)\)!important;overflow:hidden\}/);

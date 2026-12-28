@@ -6,15 +6,15 @@
 
 ### 版本、构建与安装
 
-当前源码与本地包为 `1.8.0`；宿主兼容声明为 `0.4.0-rc.1`（Cordis `~4.3.0`），devDeps 已对齐 rc.1。当前工作区基于 HEAD `00d08e2`，包含未提交的 0.4.0-rc.1 适配、诊断/删除/搜索改造、文件树增强与界面修复；最近一次 `npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、989 项测试 976 通过／13 跳过／0 失败、构建通过），最新构建 `lib/client.js` 1963788 字符。最新包 `dsh-workbase-1.7.1-0147c4e6.tgz` 已安装到 preview 并重启（端口 3210），安装后 `dist/index.js`、`lib/client.js` 摘要与工作区构建一致。
+当前源码与本地包为 `1.8.0`；宿主兼容声明为 `0.4.0-rc.1`（Cordis `~4.3.0`），devDeps 已对齐 rc.1。当前工作区基于 HEAD `00d08e2`，包含未提交的 0.4.0-rc.1 适配、诊断/删除/搜索改造、文件树增强与界面修复；本轮含归档页只保留恢复会话、会话列表多选复选框统一到完整行盒与完整底栏、会话行分割线跳过复选框栏、取消勾选不残留鼠标焦点高亮四处改动，`npm run check` 通过（secret-scan 0 命中、`tsc --noEmit` 通过、996 项测试 983 通过／13 跳过／0 失败、构建通过），最新构建 `lib/client.js` 1973695 字符。最新包 `dsh-workbase-1.8.0-93968423.tgz` 已安装到 preview 并重启（端口 52976），安装后 `dist/index.js`、`lib/client.js` 摘要与工作区构建一致；会话列表复选框统一完整区域经 Playwright 对 preview 实机验证布局 19/19、行为回归 21/21、分割线 8/8 通过，取消勾选后移开指针背景透明且复选框隐藏、Tab 键盘聚焦仍显示行底色与复选框。
 
 | 项目 | 最近一次已记录状态 |
 | --- | --- |
-| 本机构建 | 2026-12-27：`npm run check` 通过；类型检查、全量测试与构建全过；未执行真实宿主与浏览器视觉验收。 |
-| 客户端 | 最新构建 `lib/client.js` 1963788 字符；已适配 0.4.0 工作区多目录、官方模型菜单/输入框与宿主设置外壳，并包含偏好乐观更新、连接错误提示、侧栏文件树增强、会话待办联动与诊断一键清理。 |
+| 本机构建 | 2026-12-28：本轮 `npm run check` 通过（996 项 983 通过／13 跳过／0 失败，secret-scan 0、tsc 通过、build 通过），`npm run pack` 通过，最新 `lib/client.js` 1973695 字符；会话列表复选框统一完整区域在 preview 52976 经 Playwright 实机验证布局 19/19、多选行为回归 21/21、分割线 8/8 通过，取消勾选后移开指针背景透明且复选框隐藏、Tab 键盘聚焦仍显示行底色与复选框；归档／收藏页因当前无数据未做浏览器点击。 |
+| 客户端 | 最新构建 `lib/client.js` 1973695 字符；已适配 0.4.0 工作区多目录、官方模型菜单/输入框与宿主设置外壳，并包含偏好乐观更新、连接错误提示、侧栏文件树增强、会话待办联动、会话列表多选（含 18px 会话图标、同排时间、固定右侧时间列、紧凑行高与底栏对齐、按筛选批量归档/收藏/恢复/取消收藏/删除）、归档页单按钮与复选框统一完整区域（复选框回到行首、过渡背景直接绘制在完整行盒、底栏流式全选框同轨、会话行分割线内缩不经过复选框、取消勾选不残留鼠标焦点高亮）与诊断一键清理。 |
 | 服务端 | 最新构建 `dist/index.js`；已适配 0.4.0 工作区环境、`events()` 会话历史、`ctx.sessionSearch`、官方 `deleteSession`、`workspace/session-stop` 与 `worktreeUi`，保留旧宿主回退。 |
-| 最新安装包 | `dsh-workbase-1.7.1-0147c4e6.tgz`（2026-12-27 `npm run pack` 产出，已安装到 preview 并重启）；`dist/index.js`、`lib/client.js` 与工作区构建摘要一致。重新出包用 `npm run pack`，不要手改版本号。 |
-| 当前宿主 | 本机 `dsh --version` 为 `0.4.0-rc.1`，Node 24.22.3，Cordis 4.3.0；preview 服务端口 3210。 |
+| 最新安装包 | `dsh-workbase-1.8.0-93968423.tgz`（2026-12-28 `npm run pack` 产出，已安装到 preview 并重启，端口 52976）；`dist/index.js`、`lib/client.js` SHA-256 与工作区构建一致。重新出包用 `npm run pack`，不要手改版本号。 |
+| 当前宿主 | 本机 `dsh --version` 为 `0.4.0-rc.1`，Node 24.22.3，Cordis 4.3.0；preview 服务端口 52976。 |
 | 宿主与发布 | 兼容声明 `0.4.0-rc.1`；适配审查报告见 `docs/HOST-COMPATIBILITY-REVIEW-0.4.0-rc.1.md`；版本由 semantic-release 从提交 type 推断，详见 AGENTS 发版规则。 |
 
 ### 当前实现
@@ -53,7 +53,7 @@
 | 范围 | 当前边界 |
 | --- | --- |
 | 真实宿主与外部服务 | 真实 0.4.0-rc.1 桌面端／Web 宿主中的工作区多目录、会话删除与迁移、正文搜索、文件树增强、语音朗读与试听、外部 OAuth 与在线自更新未完成全链路验收。 |
-| 浏览器视觉与设备 | 最新改动未做真实浏览器逐宽度回归；英文窄屏、低高度、缩放、触屏及跨平台快速操作仍需实际复验。 |
+| 浏览器视觉与设备 | 会话列表多选已在 preview 做 1440×950 浏览器验证（行为与布局），本轮复选框统一完整区域进一步核验 1440×950 与 720px 宽度及卡片布局 19/19、多选行为回归 21/21、分割线 8/8；温暖主题、英文窄屏、低高度、缩放、触屏及跨平台快速操作仍需实际复验，其余最新改动未做真实浏览器逐宽度回归。 |
 | 宿主基线 | `npm run host:check` 与 `npm run matrix` 未在本次清理前重跑；真实宿主安装包与公开标签源码的一致性未逐字节确认。 |
 | 数据与规模 | 诊断跨进程竞争、大会话库性能及全量恢复原位激活未验证；日志大小不含附件和完整目录。 |
 
@@ -88,6 +88,146 @@ node docs/ui/design-color-check.cjs
 ## 日志`分界，供`release-sync-docs.mjs`匹配；该脚本只更新分界之前，不改历史。过程日志保持原文，不把旧安装记录重新解释为当前状态。
 
 ## 日志
+
+### 2026-12-28 · 取消勾选会话后不残留选中样式
+
+**背景**：用户反馈勾选后再取消勾选，会话仍显示灰色高亮。排查确认 `picked` 状态已正确移除，`togglePick`（`src/client/Detail.tsx:75-79`）无问题；鼠标点击 checkbox 后焦点仍在该 input 上，原有 `:focus-within` 规则让未选中行持续触发悬停底色与复选框显示。
+
+**决策**：会话行悬停/复选框显示改用 `:has(:focus-visible)`，仅键盘焦点触发；鼠标点击后即使保留 input 焦点也不维持行高亮。选中行的选中底色只由 `.selected` 控制。未改动 todo-row 的既有 `:focus-within` 行为。
+
+**证据**：`docs/ui/ui-directions.html` 调整 `.session-row` 相关 4 处规则，`test/prototype-css.test.ts` 新增“不残留 `.session-row:focus-within` 规则”断言；`npm run check` 通过（996 项 983 通过／13 跳过／0 失败），`lib/client.js` 1973695 字符，最新包 `dsh-workbase-1.8.0-93968423.tgz` 已安装到 preview 52976。Playwright 实测取消勾选并移开指针：行无 `.selected`、背景透明、复选框 opacity 0，`focusWithin=true` 但 `focusVisible=false`；Tab 聚焦复选框 0.4s 后背景 `rgba(38,49,72,0.06)`、opacity 1、`focusVisible=true`。
+
+**遗留**：无新增已知问题；未 commit/push。
+
+### 2026-12-28 · 会话行分割线不延伸到复选框下
+
+**背景**：上一轮把复选框和底色统一到完整行盒后，`.session-row` 的 `border-bottom` 随负外边距延伸到复选框下方了；用户要求会话之间的分割线保持原位置，不要穿过勾选框。
+
+**决策**：`.session-row` 去掉整行 `border-bottom`（改为 `border-bottom:0`），用绝对定位的 `::after` 在行内底部绘制 1px 分割线：`left:24px;right:0;bottom:0;height:1px`，750px 窄屏 `left:18px`，卡片布局保持更浅的 25% 线色；整行 hover／selected 背景仍直接画在行盒上，复选框继续留在行内网格里，分割线只覆盖会话内容区。
+
+**证据**：`docs/ui/ui-directions.html` 真源、生成物 `src/client/prototype.css:1049-1050,1081,1135`、`test/prototype-css.test.ts`、`docs/PRD.md:104`、`docs/UI-DESIGN.md:410`；`npm run check` 通过（996 项 983 通过／13 跳过／0 失败，secret-scan 0、tsc 通过、build 通过），`lib/client.js` 1973709 字符；`npm run pack` 产出 `dsh-workbase-1.8.0-aaaee037.tgz` 并安装到 preview、重启端口 52976，安装后 `dist/index.js`（`D16A5416A1BFFC764EC65119F584E63BA668A90B6F44650429DBD453170588F2`）与 `lib/client.js`（`2FEBE5B6B27DCB7DA83D5A9C9EE0947FC0CDE4B0633D9301C9B48E6FBFF2FE77`）SHA-256 与工作区构建一致。Playwright 在 preview 验证 8/8 通过：行盒 `border-bottom:0`，`::after` 绝对定位左 24px／右 0／底 0／高 1px；宽屏行左 288px、分割线起点 312px、复选框右缘 308px；悬停与选中整行背景仍覆盖复选框；窄屏分割线起点 18px 与复选框右缘对齐；卡片模式分割线仍使用更浅线色。截图更新在 gitignored `docs/ui/verification/session-checkbox-unified-preview.png` 与 `session-checkbox-unified-row.png`。
+
+**遗留**：温暖主题、英文窄屏、低高度、缩放、触屏及跨平台快速操作未逐项复验；归档／收藏页当前无会话，批量动作未做真实点击；未发布到 registry，未 commit／push。
+
+### 2026-12-28 · 会话列表复选框统一到完整行盒与完整底栏
+
+**背景**：上一版把复选框与底栏全选框绝对定位到列表左缘外，再用 `.session-row::before` 把整行底色向左延伸，视觉上像两块拼接；用户反馈应是一个完整区域。
+
+**决策**：`.session-row` 恢复四列 grid `20px 18px minmax(0,1fr) auto`、`margin-left:-24px`、`padding:12px 10px 12px 4px`，`.wb-session-select` 回到行内栅格流并保留 hover／focus-within／selected 显示逻辑；删除 `::before`，整行 hover 与 selected 背景直接落在 `.session-row` 上；`.wb-selection-bar` 改为 flex 流式全选框（`margin-left:-24px`、`padding-left:4px`）并删除其绝对定位；750px 窄屏同步为 16px 复选框列、`margin-left:-18px`、`padding-left:2px`；卡片布局只保留 `.todos` 的卡片 padding 覆盖，session 行沿用统一负外边距对齐。行/底栏左缘与复选框坐标保持 wide 288/292、narrow 0/2，标题 346/52、图标 320/26 不位移。
+
+**证据**：`docs/ui/ui-directions.html` 真源、生成物 `src/client/prototype.css:1049-1082`（四列、直接行背景、流式复选框与底栏、窄屏规则）、`test/prototype-css.test.ts`、`docs/PRD.md:104`、`docs/UI-DESIGN.md:410`；`npm run check` 通过（996 项 983 通过／13 跳过／0 失败，secret-scan 0、tsc 通过、build 通过），`lib/client.js` 1973553 字符；`npm run pack` 产出 `dsh-workbase-1.8.0-24748705.tgz` 并安装到 preview、重启端口 52976，安装后 `dist/index.js`（`D16A5416A1BFFC764EC65119F584E63BA668A90B6F44650429DBD453170588F2`）与 `lib/client.js`（`E90AE71205179EAC776E16743E0C918914A79ADFDFACBABE6C57F2B414888398`）SHA-256 与工作区构建一致。Playwright 在 preview 验证布局 19/19 通过：默认复选框隐藏不拦截、无 `::before`、行背景透明、无底栏；行盒 288..991.8 包含复选框 292..308；悬停/选中底色直接作用于行盒；底栏与行左缘同为 288、全选框 292、数量 316；720px 宽下行为 0 起、复选框 2 起、标题 52、底栏 0 起且全选框 2 起；卡片布局复选框仍在卡片与行盒内。多选行为回归 21/21 通过（默认隐藏、悬停/键盘显示、选中保持、计数/全选/半选、取消删除保留选择、清空收起与控制台无错误）。截图保留在 gitignored `docs/ui/verification/session-checkbox-unified-preview.png` 与 `session-checkbox-unified-row.png`。
+
+**遗留**：温暖主题、英文窄屏、低高度、缩放、触屏及跨平台快速操作未逐项复验；归档／收藏页当前无会话，批量动作未做真实点击；未发布到 registry。
+
+### 2026-12-28 · 会话列表复选框外置到列表左侧栏
+
+**背景**：默认态为复选框预留行首列，未悬停时标题前出现大片空白；用户要求把复选框放到列表外，先给设计稿再按稿实现。本轮方案取代此前同一日记录的卡片内四列 22px 复选框方案。
+
+**决策**：`.session-row` 改为三列 grid `18px minmax(0,1fr) auto`、`padding:12px 10px 12px 8px`，覆盖温暖／阅读主题的 13px 行内边距；复选框绝对定位在列表左缘外 20px（`left:-20px`），默认隐藏且不占行宽，悬停、行内键盘聚焦或选中时显示；行背景改由 `::before` 从 `-24px` 起铺到右缘，覆盖外置复选框，选中优先于悬停；`.wb-session-results` 以负外边距与内边距让出左侧栏，底栏全选框同轨外置、已选数量与动作留在列表内；750px 窄屏收窄为 18px 轨道与 16px 外移；卡片布局为左栏增加 28px 内边距；既有 V3 多选状态与按筛选批量动作逻辑保持不变。内嵌设计稿与预览截图分别为 `docs/ui/verification/session-checkbox-outside-design.{html,png}` 与 `session-checkbox-outside-preview.png`。
+
+**证据**：`docs/ui/ui-directions.html` 真源、生成物 `src/client/prototype.css`、`test/prototype-css.test.ts`、`docs/PRD.md:104`、`docs/UI-DESIGN.md:410`；`npm run check` 通过（996 项 983 通过／13 跳过／0 失败，secret-scan 0、tsc 通过、build 通过），`lib/client.js` 1973747 字符；`npm run pack` 产出 `dsh-workbase-1.8.0-3abab091.tgz` 并安装到 preview、重启端口 52976，安装后 `dist/index.js`（`D16A5416A1BFFC764EC65119F584E63BA668A90B6F44650429DBD453170588F2`）与 `lib/client.js`（`DEDA8A8E66859A877394E1027481EE86196CC95D4FD9FFF476F3754FCE9EF4EB`）SHA-256 与工作区构建一致。Playwright 在 preview 实机验证 17/17 通过：默认态复选框 opacity 0／pointer-events none／absolute、标题与行左缘同为 312px、图标距行左 8px、无底栏；悬停复选框 292-308px、图标 320px、`::before` 从 -24px 铺底；选中行底色保留且优先于悬停；底栏全选框 292px 与行内一致、已选数量 316px；720px 窄屏轨道 -18px／复选框 -16px 且仍在视口内；卡片布局 padding-left 28px 且复选框位于卡片内。
+
+**遗留**：温暖主题、英文窄屏、低高度、缩放、触屏及跨平台快速操作未逐项复验；归档／收藏页当前无会话，批量动作未做真实点击；未发布到 registry。
+
+### 2026-12-28 · 会话列表多选复选框外置并归档页只留恢复会话
+
+**背景**：默认态标题前大片空白、复选框占位突兀；归档页除恢复会话外还显示取消收藏，与收藏页重复。
+
+**决策**：`.session-row` 改为四列 grid（22px 复选框 / 18px 图标 / 1fr 标题 / auto 时间·菜单），复选框在卡片左侧同一张卡内、不做独立分隔列，标题左缘对齐列表内容；归档页只保留「恢复会话」，取消收藏留在收藏页。设计稿 `docs/ui/verification/session-checkbox-outside-design.html`。
+
+**证据**：`docs/ui/ui-directions.html` 改 `.session-row` 与 `.wb-session-select`；`src/client/Detail.tsx` 删归档页取消收藏按钮；`docs/PRD.md`、`docs/UI-DESIGN.md` 同步按钮文案。`npm run check` 通过（996 项 983 通过／13 跳过／0 失败），`npm run pack` 产出 `dsh-workbase-1.8.0-3f98ddda.tgz` 并安装 preview 52976；生成物 `src/client/prototype.css:1049` 已含 grid 四列与 22px 复选框。
+
+**遗留**：preview 首页为宿主 hash 类名，未进入项目详情页做真实行几何复核；仅核对了生成 CSS 与单元测试。
+
+### 2026-12-28 · 会话批量操作按当前筛选提供动作
+
+**背景**：用户要求底部操作栏增加「收藏」，并让归档、收藏页签也支持多选；各页只保留与当前筛选匹配的动作。
+
+**决策**：`pickableSessions` 按 `active`／`archived`／`favorite` 三种筛选分别收敛可选集合，活跃页排除运行中和已归档，归档页选归档会话，收藏页按收藏标记选择；`keepPickable` 同步按筛选保留选择。底部操作条 active 页提供「归档／收藏／删除」，archived 页只提供「恢复会话」，favorite 页提供「取消收藏」；批量执行逐条调用现有单条接口，单条失败不阻断其余项并回传失败项。
+
+**证据**：`src/client/Detail.tsx` 调整 `pickableSessions`／`keepPickable`、选择收敛 effect、行复选框 disabled 与底部按钮；`src/client/i18n-en.ts` 新增 `删除|Delete`；`test/detail-render.test.ts` 更新筛选与按钮断言；`docs/PRD.md:104`、`docs/UI-DESIGN.md:410` 同步。`npm run check` 通过（996 项 983 通过／13 跳过／0 失败），`npm run build` 产出 `lib/client.js` 1972925 字符，`npm run pack` 产出 `dsh-workbase-1.8.0-b808aab0.tgz` 并安装到 preview（端口 52976）。真实预览复核：活跃页选中一条后底栏按钮为「归档／收藏／删除」；归档、收藏页当前无会话，未做点击验证。
+
+**遗留**：归档、收藏页的真实数据点击未覆盖（当前项目无归档、无收藏会话）；批量动作本身仍主要靠单测覆盖。
+
+### 2026-12-28 · 会话图标放大居中并固定时间列
+
+**背景**：用户反馈会话标题前图标偏小且未垂直居中；同时确认时间不应紧跟标题右缘，而应固定在同一列，便于多行纵向扫读。
+
+**决策**：会话图标从默认 17px 放大到 18px，`.session-symbol` 固定 22px 宽并由行 `align-items:center` 垂直居中；标题与时间或状态改为两列网格，时间固定标题列右侧，不因标题长度变化而移动。时间仍保留 12px 辅助字号。
+
+**证据**：`docs/ui/ui-directions.html:1054`、`:1080` 调整图标与两列布局，`test/prototype-css.test.ts` 更新断言，`docs/UI-DESIGN.md:404` 同步固定列约定。`npm run build` 后 `npm run check` 通过（995 项测试 982 通过／13 跳过／0 失败），构建 `lib/client.js` 1970905 字符；`npm run pack` 产出 `dsh-workbase-1.8.0-eb2310f0.tgz` 并安装到 preview，安装文件摘要与工作区一致。Playwright 布局检查 7/7 通过：图标 18×18、中心偏移 0、时间列左缘 946.8px 且与标题中心同为 292px；行为复验 21/21 通过。
+
+**遗留**：仅核验 1440×950 默认主题；温暖主题、窄屏、缩放与触屏未复验；未发布到 registry。
+
+### 2026-12-28 · 会话列表多选收紧行高并修正底栏对齐
+
+**背景**：preview 实际截图显示，底栏「全选」复选框比行内复选框向右偏 2px，已选数量小于正文，会话时间与状态独占一行使每行高度明显偏大。
+
+**决策**：只调整会话行与底栏视觉样式，不改已经验证的多选和批量操作逻辑。会话行最小高度改为 56px 并垂直居中；标题与时间或状态同排，时间或状态固定在标题列右侧便于纵向扫读，时间保持单行与原有辅助字号，标题沿用收缩省略；会话前图标改为 18px 并在 22px 容器内居中；底栏普通主题内边距为 `11px 16px 12px 14px`（1px 顶边线后上下视觉留白相等）、温暖主题为 4px，使 16px 复选框与行内位置对齐；已选数量改用正文 14px/20px。
+
+**证据**：`docs/ui/ui-directions.html:1053-1082` 调整行高、同排布局与底栏内边距，`docs/UI-DESIGN.md` 同步约定，`test/prototype-css.test.ts` 增加布局不变量断言。`npm run check` 通过（995 项测试 982 通过／13 跳过／0 失败），构建 `lib/client.js` 1970727 字符；`npm run pack` 产出 `dsh-workbase-1.8.0-7b962723.tgz` 并安装到 preview，`dist/index.js`、`lib/client.js` 的 SHA-256 与工作区一致。Playwright 复验行为 21/21 通过；布局检查 6/6 通过：行与底栏复选框左缘同为 326px、数量 14px/20px、标题与时间中心同为 292px、时间 12px、行高 57px（最小高度 56px）。截图见 `docs/ui/verification/multiselect-preview-fixed.png`。
+
+**遗留**：只核验了 1440×950 默认主题；温暖主题、窄屏、缩放与触屏未复验；未发布到 registry。
+
+### 2026-12-28 · 会话列表多选改为按需显示
+
+**背景**：原有会话多选常驻行首复选框与底部操作条，即使未选择也占用列表空间，干扰正常浏览。
+
+**决策**：按设计稿 V3 改为默认不显示复选框和底栏，悬停行或行内键盘聚焦时显示复选框，触屏常显；选中后保留复选框与主题选中底色，未选行保留等宽位置避免行内容跳动。至少选中一个可操作会话才显示底部操作条，提供全选、已选数量、归档与删除；全选只作用于当前筛选范围内的空闲、未归档会话，部分选择显示半选。运行中、已归档会话及归档项目不可选；批量操作逐项执行，部分失败时刷新成功项并仅保留失败项选择；删除仍需确认。
+
+**证据**：`src/client/Detail.tsx` 调整多选可见逻辑和操作条条件渲染；`docs/ui/ui-directions.html` 同步 V3 交互与样式，`test/detail-render.test.ts`、`test/prototype-css.test.ts` 补充断言；`docs/PRD.md`、`docs/UI-DESIGN.md` 同步行为与视觉约定。`npm run check` 通过（995 项测试 982 通过／13 跳过／0 失败），构建 `lib/client.js` 1970569 字符；`npm run pack` 产出 `dsh-workbase-1.8.0-4a1838c2.tgz` 并安装到 preview，安装文件摘要与工作区一致。Playwright 对 preview 3210 验收 21/21 通过，覆盖默认态、悬停显示、选中保持、全选/半选、清空隐藏、键盘聚焦、删除取消与控制台无错误；截图见 `docs/ui/verification/multiselect-preview-hover.png`、`multiselect-preview-selected.png`。
+
+**遗留**：未在真实触屏设备上复验悬停/触屏切换；本轮未发布到 registry。
+
+### 2026-12-28 · 设置抽屉开关标题收短为四字
+
+**背景**：功能组件的开关标题「统一设置弹窗样式」偏长，与其他短标题不齐。
+
+**决策**：标题与无障碍名称统一为「设置抽屉」，英文为 Settings drawer；说明文案不变，仍说明会把宿主设置弹窗改为工作台底部抽屉。
+
+**证据**：`src/client/Settings.tsx`、`src/client/i18n-en.ts`、`test/settings-render.test.ts`、`README.md`、`docs/PRD.md`、`docs/UI-DESIGN.md` 同步改名；`npm run check` 通过（991 项测试 978 通过／13 跳过／0 失败），构建 `lib/client.js` 1964861 字符。
+
+**遗留**：未在真实宿主浏览器复验；本地构建需重新加载宿主后生效。
+
+### 2026-12-28 · 设置一级与扩展二级导航统一命名
+
+**背景**：设置一级「其他组件」没有涵盖技能、连接器、订阅、语音与文件树等扩展功能；扩展配置的二级页签仍使用简称，与现行界面名称不齐。
+
+**决策**：一级分类及其无障碍标签改为「功能组件」；扩展配置二级页签改为「技能管理／连接器／订阅管理」。保留既有持久化键、包名与统计卡短标签「技能／连接器／订阅」。
+
+**证据**：`src/client/Settings.tsx`、`src/client/ExtensionSettings.tsx`、`src/client/i18n-en.ts` 更新文案与英文词典；`test/settings-render.test.ts` 同步导航和页签断言；`docs/PRD.md`、`docs/UI-DESIGN.md`、`README.md` 与 `docs/ui/ui-directions.html` 同步名称。`npm run host:sync` 显示兼容声明已是最新 `0.4.0-rc.1`；`npm run check` 通过（991 项测试 978 通过／13 跳过／0 失败），构建 `lib/client.js` 1964945 字符。
+
+**遗留**：未在真实宿主浏览器中复验设置页中英文显示；本地构建需重新加载宿主后生效。
+
+### 2026-12-28 · 官方设置抽屉菜单恢复官方选中态
+
+**背景**：开启「统一设置弹窗样式」后，宿主设置导航的选中项被工作台样式画成蓝字蓝底并加粗，偏离官方菜单的浅灰底、正文色和常规字重。
+
+**决策**：工作台导航按钮样式只给未选中项设置背景、文字色和字重，选中项继续使用宿主自身的 `[aria-current="true"]` 规则；抽屉外壳尺寸与圆角不变。同步修正视觉基线中的选中态与悬停例外，并用测试锁定不再给选中项单独上色。
+
+**证据**：`src/client/styles.css:342-343` 将背景、文字色和字重限定在 `>nav button:not([aria-current="true"])`，删除原 `[aria-current="true"]` 业务色规则；`docs/UI-DESIGN.md:31` 与 `docs/ui/host-settings-drawer.html:86-87` 同步约定；`test/settings-render.test.ts:84` 改为断言未选中规则存在且没有选中项覆盖规则。`npm run check` 通过（991 项测试 978 通过／13 跳过／0 失败），构建 `lib/client.js` 1964917 字符。
+
+**遗留**：需在真实宿主开启该开关后核对选中、悬停与键盘焦点外观。
+
+### 2026-12-28 · 概览侧栏优化菜单名称，运行中与连接器保留原名
+
+**背景**：统计卡侧栏待办、诊断、技能、订阅使用两字名称，与近期会话的四字名称不齐。
+
+**决策**：侧栏导航中「待办事项／系统诊断／技能管理／订阅管理」使用四字名称，「运行中」「近期会话」「连接器」保留原名；统计卡短标签和内容页标题保持不变，两者继续由 `overviewTabs` 的 `label` 与 `nav` 两个字段分别维护，避免漂移。
+
+**证据**：`src/client/OverviewNavigation.tsx` 更新四个导航名称；`src/client/i18n-en.ts` 补充对应英文词典；`docs/ui/ui-directions.html` 原型同步侧栏名称，`docs/PRD.md` 与 `docs/UI-DESIGN.md` 更新文案约定；`test/ui-overview.test.ts` 新增断言锁定导航与卡片短标签；`npm run check` 通过（991 项测试 978 通过／13 跳过／0 失败），构建 `lib/client.js` 1965041 字符。
+
+**遗留**：未在真实宿主浏览器中打开概览侧栏截图核对；本地构建需重新安装或重启宿主后生效。
+
+### 2026-12-28 · 终端设置页不再重复显示命令执行限制与保存按钮
+
+**背景**：0.4.0-rc.1 宿主的详情页把官方配置与 `plugins.detail.section` 一起包进了 `div.columns > div.main`；原样式用 `>div…>…` 写死旧层级，导致隐藏官方 `data-plugin-config` 的规则失效，页面同时出现官方表单和工作台表单。
+
+**决策**：隐藏规则改为 `[data-plugin-item-detail="shell"]:has([data-workbase-terminal-settings]) [data-plugin-config]{display:none}`，仍以扩展实际挂载为条件，不依赖宿主内层包装；在 `test/prototype-css.test.ts` 增加对应断言。
+
+**证据**：宿主 `app.asar` 的 `dsh-client-ui-plugin-manager/lib/client.js` 中 `ItemDetail` 现为 `data-plugin-item-detail > div.columns > div.main > section[data-plugin-config] + plugins.detail.section`；`npm run check` 通过（990 项测试 977 通过／13 跳过／0 失败），构建 `lib/client.js` 1964869 字符并包含新选择器。
+
+**遗留**：未在真实宿主浏览器中重新打开终端设置页做截图核对。
 
 ### 2026-12-27 · 快捷输入的模型下拉改为在输入卡下方展开
 

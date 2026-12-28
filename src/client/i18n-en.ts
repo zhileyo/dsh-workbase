@@ -135,7 +135,7 @@ export const english: Record<string, string> = Object.fromEntries(`
 语音播报|Speech output
 语音朗读|Read aloud
 语音朗读切换失败|Failed to switch read-aloud
-统一设置弹窗样式|Unify settings dialog style
+设置抽屉|Settings drawer
 开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。|Use the same bottom-sheet style as Workbase for the host settings dialog; its items and save behavior stay unchanged.
 当前宿主不支持该样式，无法启用。|This host does not support this style, so it cannot be enabled.
 与官方语音朗读插件共用同一开关，切换立即生效；关闭时停止播放，保留配置与密钥。|Shares one switch with the official read-aloud plugin; changes take effect immediately. Turning it off stops playback and keeps settings and credentials.
@@ -144,7 +144,7 @@ export const english: Record<string, string> = Object.fromEntries(`
 当前会话正在提交，暂时无法插入文件|The session is submitting, so files cannot be inserted right now.
 输入框未接受文件引用，请重试|The input box did not accept the file reference. Try again.
 通用组件|General components
-其他组件分类|Other component categories
+功能组件分类|Feature component categories
 保存后启用会话播报；关闭时停止播放，保留配置与密钥。|Save to enable conversation speech. Disabling stops playback and keeps settings and credentials.
 保存后启用会话播报并同步启停官方语音朗读插件；关闭时停止播放，保留配置与密钥。|Saving enables session speech and toggles the official read-aloud plugin; turning it off stops playback and keeps the configuration and key.
 启用自动播报|Enable automatic speech
@@ -380,6 +380,7 @@ JSON 格式无效|Invalid JSON format
 市场目录格式不支持|Unsupported marketplace catalog format
 未知来源|Unknown source
 订阅|Subscriptions
+订阅管理|Subscription management
 连接器统计|Connector statistics
 订阅统计|Subscription statistics
 最近 {p0} 天发布的已缓存文章|Cached articles published in the last {p0} days
@@ -1473,7 +1474,7 @@ npm 官方源|Official npm registry
 关闭提示|Dismiss notification
 关闭统计区域后，恢复你选择的展示样式。|Your selected style is restored when statistics are hidden.
 关闭错误提示|Dismiss error
-其他组件|Other components
+功能组件|Feature components
 再次点击返回添加（Esc）|Click again to return to adding (Esc)
 冷白与森林绿，清晰紧凑的工具风格。|Cool white and forest green with a compact, clear layout.
 凭据|Credentials
@@ -1626,6 +1627,7 @@ npm 官方源|Official npm registry
 新会话|New session
 未命名会话|Untitled session
 归档|Archived
+删除|Delete
 归档「|Archive “
 归档会话|Archive session
 归档收藏|Archived favorites
@@ -1645,6 +1647,7 @@ npm 官方源|Official npm registry
 当前项目目录不是 Git 仓库，没有分支信息|This directory is not a Git repository; no branches available
 待上传|Pending upload
 待办|Tasks
+待办事项|Tasks
 待办优先级|Task priority
 待办会话模式：{p0}|Task session mode: {p0}
 待办图片|Task image
@@ -1992,6 +1995,7 @@ Agent 使用终端和图片读取工具，并支持上下文压缩，适合测�
 设置分类|Settings categories
 设置已保存|Settings saved
 诊断|Diagnostics
+系统诊断|System diagnostics
 诊断分组内容|Diagnostic group content
 诊断类型分组|Diagnostic types
 语音模型|Voice model
@@ -2420,6 +2424,11 @@ Git 初始化|Git initialization
 迁移失败，请重试|Migration failed. Try again.
 已归档 {p0} 条会话|Archived {p0} sessions
 归档所选（{p0}）|Archive selected ({p0})
+全选可操作会话|Select all selectable sessions
+已选择 {p0} 项|{p0} selected
+永久删除选中的 {p0} 条会话及其子 Agent 会话、转录与附件缓存？此操作无法撤销，独立的 fork 会话会保留。|Permanently delete the {p0} selected sessions, along with their sub-agent sessions, transcripts and attachment caches? This cannot be undone. Standalone forked sessions are kept.
+已永久删除 {p0} 条会话|Permanently deleted {p0} sessions
+有 {p0} 条会话删除失败；失败的仍保留在选择中|Deleting {p0} sessions failed; the failed ones stay selected
 有 {p0} 条会话归档失败，其余已归档|Archiving {p0} sessions failed; the rest were archived
 有 {p0} 条会话归档失败，其余已归档；失败的仍保留在选择中|Archiving {p0} sessions failed; the rest were archived, and the failed ones stay selected
 选择会话：{p0}|Select session: {p0}

@@ -1027,7 +1027,7 @@ textarea::placeholder{color:var(--muted);opacity:1}
 .detail-project-context .detail-meta>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body:has(.detail-main){overflow:hidden}
 .app:has(.detail-main){min-height:0}
-.app:is(.a,.b,.c) .detail-main{height:var(--detail-main-height,calc(100dvh - 116px));padding-bottom:24px;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.app:is(.a,.b,.c) .detail-main{height:var(--detail-main-height,calc(100dvh - 116px));padding-bottom:0;display:flex;flex-direction:column;min-height:0;overflow:hidden}
 .detail-main>.detail-project-header,.detail-main>.banner,.detail-main>.detail-panel-tabs{flex:none}
 .app:is(.a,.b,.c) .detail-content{grid-template-columns:minmax(0,var(--session-share,65fr)) 24px minmax(0,var(--todo-share,35fr));gap:0;flex:1;height:auto;min-height:0;align-items:stretch}
 .app .detail-content>.sessions,.app .detail-content>.todos{display:flex;flex-direction:column;min-height:0;min-width:0;padding:0;border:0}
@@ -1050,13 +1050,46 @@ body:has(.detail-main){overflow:hidden}
 .app .todo-input button:hover{background:var(--hover);color:var(--text)}
 .detail-tool-placeholder{height:40px;margin-bottom:12px;flex:none}
 .detail-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
-.app .session-row{position:relative;padding:12px 10px;gap:10px;min-height:76px;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent);border-radius:8px;cursor:pointer;transition:background .15s}
-.app .session-row:hover,.app .session-row:focus-within{background:var(--hover)}
+.app:is(.a,.b,.c) .session-row{position:relative;display:grid;grid-template-columns:20px 18px minmax(0,1fr) auto;column-gap:8px;margin-left:-24px;padding:12px 10px 12px 4px;min-height:56px;align-items:center;border-bottom:0;border-radius:8px;cursor:pointer;transition:background .15s}
+.app .session-row::after{content:"";position:absolute;left:24px;right:0;bottom:0;height:1px;background:color-mix(in srgb,var(--line) 55%,transparent);pointer-events:none}
+.wb-session-results{margin-left:-24px;padding-left:24px}
+.app .session-row .session-symbol{padding-top:0;display:flex;align-items:center;justify-content:center;width:18px;z-index:1}
+.app .session-row .session-body{z-index:1}
+.app .session-row .session-symbol svg{width:18px;height:18px}
+.app .session-row:hover,.app .session-row:has(:focus-visible){background:var(--hover)}
 .app .session-title{font-size:14px;font-weight:550;line-height:1.5}
 .app .session-title::after{content:"";position:absolute;inset:0;border-radius:8px}
-.app .session-row .more{position:relative;z-index:1;width:32px;height:32px;border:0;background:transparent;border-radius:8px}
+.app .session-row .more{position:relative;z-index:1;width:32px;height:32px;margin-top:0;border:0;background:transparent;border-radius:8px}
 .app .session-row .more:hover{background:var(--surface)}
+.wb-session-select{display:grid;align-items:center;justify-items:start;width:20px;z-index:2;opacity:0;pointer-events:none;transition:opacity .15s}
+.session-row:hover .wb-session-select,.session-row:has(:focus-visible) .wb-session-select,.session-row.selected .wb-session-select{opacity:1;pointer-events:auto}
+@media(hover:none){.session-row .wb-session-select{opacity:1;pointer-events:auto}}
+.wb-session-check{position:relative;appearance:none;-webkit-appearance:none;width:16px;height:16px;margin:0;padding:0;flex:none;border:1px solid var(--checkbox-border,var(--control-line));border-radius:4px;background:var(--surface);cursor:pointer;transition:background .15s,border-color .15s}
+.wb-session-check:hover:not(:disabled){border-color:var(--primary-bg)}
+.wb-session-check:checked,.wb-session-check:indeterminate{background:var(--primary-bg);border-color:var(--primary-bg)}
+.wb-session-check:checked::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:9px;border:solid var(--on-primary);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.wb-session-check:indeterminate::after{content:"";position:absolute;left:3px;top:6px;width:8px;height:2px;border-radius:1px;background:var(--on-primary)}
+.wb-session-check:disabled{background:var(--hover);border-color:color-mix(in srgb,var(--checkbox-border,var(--control-line)) 35%,transparent);opacity:1;cursor:not-allowed}
+.wb-session-check:focus-visible{outline:2px solid var(--focus-tone);outline-offset:2px}
+.session-row.selected,.session-row.selected:hover{background:var(--selected-bg)}
+.wb-selection-bar{position:relative;display:flex;align-items:center;gap:8px;flex:none;min-height:64px;margin-left:-24px;padding:11px 16px 12px 4px;border-top:1px solid var(--line);background:var(--surface)}
+.wb-selection-count{font-size:14px;line-height:20px;color:var(--muted);white-space:nowrap;margin-right:4px}
+.wb-selection-count strong{font-weight:600;color:var(--selected-text)}
+.wb-selection-bar button{height:36px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:13px;line-height:20px}
+.wb-selection-bar button:hover:not(:disabled){background:var(--hover)}
+.wb-selection-bar .wb-danger{color:var(--danger-text);border-color:color-mix(in srgb,var(--danger-text) 55%,var(--line));background:color-mix(in srgb,var(--danger-text) 3%,var(--surface))}
+.wb-selection-bar .wb-danger:hover:not(:disabled){background:color-mix(in srgb,var(--danger-text) 7%,var(--surface))}
+@media(max-width:750px){
+  .wb-session-results{margin-left:-18px;padding-left:18px}
+  .app:is(.a,.b,.c) .session-row{grid-template-columns:16px 18px minmax(0,1fr) auto;margin-left:-18px;padding-left:2px}
+  .app .session-row::after{left:18px}
+  .wb-session-select{width:16px}
+  .wb-selection-bar{margin-left:-18px;padding-left:2px;gap:4px}
+  .wb-selection-count{margin-right:8px}
+}
 .app .session-row .readonly-pill{pointer-events:none}
+.app .session-row .session-body{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:10px;min-width:0}
+.app .session-row .session-meta{flex:none;flex-wrap:nowrap;margin-top:0;white-space:nowrap}
 .app .session-meta{font-size:11px;margin-top:4px}
 .app .session-sub{font-size:12px;margin-top:4px}
 /* 详情两栏标题单行省略；完整文字保留在按钮内容与悬停提示中。 */
@@ -1102,7 +1135,8 @@ body:has(.detail-main){overflow:hidden}
 .app .detail-project-info .todo-view-switch{margin-left:auto;height:28px;padding:1px;gap:2px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:6px;background:transparent}
 .app .detail-project-info .todo-view-switch button{width:24px;height:24px;padding:4px;border-radius:4px}
 .app .detail-content>:is(.sessions,.todos)[data-layout="cards"]{align-self:stretch;max-height:100%;padding:12px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:10px;background:color-mix(in srgb,var(--surface) 40%,var(--bg));box-shadow:none}
-.app .detail-content>.sessions[data-layout="cards"] .session-row{border-bottom-color:color-mix(in srgb,var(--line) 25%,transparent)}
+.app .detail-content>.sessions[data-layout="cards"]{padding-left:28px}
+.app .detail-content>.sessions[data-layout="cards"] .session-row::after{background:color-mix(in srgb,var(--line) 25%,transparent)}
 .app .detail-content>.todos[data-layout="cards"] .todo-row{padding:8px 4px;gap:6px;min-height:56px;border:0;box-shadow:none;background:transparent}
 .app .detail-content>.todos[data-layout="cards"] .todo-complete,.app .detail-content>.todos[data-layout="cards"] .todo-row .more{width:24px;height:24px;flex:none;padding:4px}
 .app .detail-content>.todos[data-layout="cards"] .todo-title{line-height:1.5}
@@ -1117,7 +1151,7 @@ body:has(.detail-main){overflow:hidden}
 .app #todo-results[data-layout="list"] .todo-row:hover,.app #todo-results[data-layout="list"] .todo-row:focus-within{background:var(--hover)}
 .app #todo-results[data-layout="list"] .group-title{margin:6px 6px 3px}
 /* 两组共用剩余空间，分组入口固定，仅当前展开的列表可以滚动。 */
-.app #todo-results{display:grid;grid-template-rows:36px minmax(0,1fr) 36px minmax(0,0fr);flex:1;min-height:0;overflow:hidden;transition:grid-template-rows 200ms ease}
+.app #todo-results{display:grid;grid-template-rows:36px minmax(0,1fr) 64px minmax(0,0fr);flex:1;min-height:0;overflow:hidden;transition:grid-template-rows 200ms ease}
 .app #todo-results[data-group="done"]{grid-template-rows:36px minmax(0,0fr) 36px minmax(0,1fr)}
 .app #todo-results .todo-group-toggle{width:100%;height:36px;min-height:36px;padding:6px;margin:0;border:0;border-radius:5px;justify-content:flex-start;background:transparent;color:var(--muted);font-size:12px;gap:8px}
 .app #todo-results .todo-group-toggle[aria-expanded="true"]{color:var(--text)}
@@ -1126,6 +1160,7 @@ body:has(.detail-main){overflow:hidden}
 .todo-group-toggle .todo-group-chevron svg{width:12px;height:12px;stroke-width:1.6;transition:transform 200ms ease}
 .todo-group-toggle[aria-expanded="true"] .todo-group-chevron svg{transform:rotate(90deg)}
 .app #todo-results .completed-toggle{border-top:1px solid var(--line);border-radius:0}
+.app #todo-results[data-group="pending"] .completed-toggle{height:64px;min-height:64px}
 .todo-group-panel{min-height:0;overflow:hidden}
 .todo-group-scroll{height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .todo-group-panel[aria-hidden="true"]{visibility:hidden}
@@ -1231,8 +1266,8 @@ body.detail-resizing,body.detail-resizing *{cursor:col-resize!important;user-sel
 .app .project-grid .project.project-summary:has(:focus-visible),.app .stat-card:focus-visible{transform:translateY(-4px);box-shadow:var(--project-hover-shadow)}
 @media(hover:hover) and (pointer:fine){.app .project-grid .project.project-summary:hover,.app .stat-card:hover{transform:translateY(-4px);box-shadow:var(--project-hover-shadow)}}
 @media(prefers-reduced-motion:reduce){.app .project-grid .project.project-summary:is(:hover,:focus-within),.app .stat-card:is(:hover,:focus-visible){transform:none}}
-.app .detail-content>:is(.sessions,.todos)[data-layout="cards"] :is(.session-row,.todo-row){background:transparent;box-shadow:none}
-.app .detail-content>:is(.sessions,.todos)[data-layout] .session-row:is(:hover,:focus-within),.app .detail-content #todo-results[data-layout] .todo-row:is(:hover,:focus-within){background:var(--entity-hover-bg)}
+.app .detail-content>.todos[data-layout="cards"] .todo-row{background:transparent;box-shadow:none}
+.app .detail-content>:is(.sessions,.todos)[data-layout] .session-row:is(:hover,:has(:focus-visible)):not(.selected),.app .detail-content #todo-results[data-layout] .todo-row:is(:hover,:focus-within){background:var(--entity-hover-bg)}
 .app :is(input,textarea,.theme-select-trigger){border-color:var(--control-line)}
 .app .todo-input{border-color:var(--control-line)}
 .app .detail-content .completion-circle,.app .todo-row:not(.completed) .completion-circle{border-color:var(--checkbox-border)}
@@ -1285,7 +1320,7 @@ body.detail-resizing,body.detail-resizing *{cursor:col-resize!important;user-sel
 .app .toast .toast-dismiss:focus-visible{outline:1px solid var(--focus-tone);outline-offset:-1px}
 .app .menu button:focus-visible{outline-offset:-2px;background:var(--hover)}
 body:has(.app[data-height-mode="scroll"] .detail-main){overflow-y:auto}
-.app[data-height-mode="scroll"] .detail-main{height:auto;min-height:var(--detail-main-height);overflow:visible;padding-bottom:24px}
+.app[data-height-mode="scroll"] .detail-main{height:auto;min-height:var(--detail-main-height);overflow:visible;padding-bottom:0}
 .app[data-height-mode="scroll"] .detail-content{flex:none;height:360px;min-height:360px}
 .app[data-height-mode="scroll"] .detail-main>.banner{margin-bottom:12px}
 @media(max-width:850px){
@@ -5251,7 +5286,7 @@ function integrationDetailRender(){
   "\u003c/style>\u003c/head>\u003cbody>",
   "\u003cheader class='review-bar'>\u003cdiv class='review-copy'>\u003cstrong>外观布局 · 二级菜单顺序\u003c/strong>\u003cp>首页模块 → 统计卡片 → 主题配色；默认页在首位，首页相关设置相邻。\u003c/p>\u003c/div>\u003cdiv class='review-controls'>\u003clabel for='panel-width'>面板\u003cselect id='panel-width'>\u003coption value='wide'>常规\u003c/option>\u003coption value='compact'>窄面板\u003c/option>\u003c/select>\u003c/label>\u003clabel for='host-mode'>宿主外观（模拟）\u003cselect id='host-mode'>\u003coption value='light'>浅色\u003c/option>\u003coption value='dark'>深色\u003c/option>\u003c/select>\u003c/label>\u003cbutton id='reopen' type='button'>打开设置\u003c/button>\u003c/div>\u003c/header>",
   "\u003cmain id='stage' class='stage' data-palette='dsh'>\u003cdiv id='overlay' class='overlay'>\u003csection class='drawer' aria-labelledby='settings-title'>\u003cheader class='dialog-head'>\u003ch1 id='settings-title'>工作台设置\u003c/h1>\u003cbutton id='close' class='icon-button' type='button' aria-label='取消修改并关闭设置'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='m18 6-12 12M6 6l12 12'/>\u003c/svg>\u003c/button>\u003c/header>",
-  "\u003cdiv class='settings-layout'>\u003cnav class='nav' aria-label='设置分类'>\u003cbutton disabled title='本次仅演示外观布局，其他设置沿用现有页面'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z'/>\u003c/svg>通用配置\u003c/button>\u003cbutton type='button' aria-current='page' id='appearance-nav'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 1.8-4.3 1 1 0 0 1 .7-1.7h1a4 4 0 0 0 4-4 8 8 0 0 0-9-8'/>\u003ccircle cx='7.5' cy='10' r='.5'/>\u003ccircle cx='10' cy='6.5' r='.5'/>\u003ccircle cx='15' cy='6.5' r='.5'/>\u003ccircle cx='17.5' cy='10' r='.5'/>\u003c/svg>外观布局\u003c/button>\u003cbutton disabled title='沿用现有项目配置'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 7h17l-3 13H3z'/>\u003c/svg>项目配置\u003c/button>\u003cbutton disabled title='沿用现有备份恢复'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M3 3h18v4H3zM5 7v14h14V7M10 11h4'/>\u003c/svg>备份恢复\u003c/button>\u003cbutton disabled title='沿用现有其他组件'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'/>\u003c/svg>其他组件\u003c/button>\u003c/nav>",
+  "\u003cdiv class='settings-layout'>\u003cnav class='nav' aria-label='设置分类'>\u003cbutton disabled title='本次仅演示外观布局，其他设置沿用现有页面'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z'/>\u003c/svg>通用配置\u003c/button>\u003cbutton type='button' aria-current='page' id='appearance-nav'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M12 3a9 9 0 1 0 0 18h1.5a2.5 2.5 0 0 0 1.8-4.3 1 1 0 0 1 .7-1.7h1a4 4 0 0 0 4-4 8 8 0 0 0-9-8'/>\u003ccircle cx='7.5' cy='10' r='.5'/>\u003ccircle cx='10' cy='6.5' r='.5'/>\u003ccircle cx='15' cy='6.5' r='.5'/>\u003ccircle cx='17.5' cy='10' r='.5'/>\u003c/svg>外观布局\u003c/button>\u003cbutton disabled title='沿用现有项目配置'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M3 7h17l-3 13H3z'/>\u003c/svg>项目配置\u003c/button>\u003cbutton disabled title='沿用现有备份恢复'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M3 3h18v4H3zM5 7v14h14V7M10 11h4'/>\u003c/svg>备份恢复\u003c/button>\u003cbutton disabled title='沿用现有功能组件'>\u003csvg viewBox='0 0 24 24'>\u003cpath d='M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z'/>\u003c/svg>功能组件\u003c/button>\u003c/nav>",
   "\u003cdiv id='content' class='content'>\u003ch2>外观布局\u003c/h2>\u003cp class='description'>选择工作台主题，调整首页模块与统计卡片。\u003c/p>\u003cdiv class='subtabs' role='tablist' aria-label='外观布局分类'>\u003cbutton id='tab-layout' type='button' role='tab' data-tab='layout' aria-controls='panel-layout'>首页模块\u003c/button>\u003cbutton id='tab-stats' type='button' role='tab' data-tab='stats' aria-controls='panel-stats'>统计卡片\u003c/button>\u003cbutton id='tab-theme' type='button' role='tab' data-tab='theme' aria-controls='panel-theme'>主题配色\u003c/button>\u003c/div>",
   "\u003csection id='panel-theme' role='tabpanel' aria-labelledby='tab-theme' hidden>\u003cdiv class='mode-note'>\u003csvg viewBox='0 0 24 24'>\u003ccircle cx='12' cy='12' r='10'/>\u003cpath d='M12 16v-4M12 8h.01'/>\u003c/svg>\u003cdiv>\u003cstrong id='mode-copy'>当前外观：浅色\u003c/strong>\u003csmall>切换明暗模式，请前往 DSH 设置 → 外观。\u003c/small>\u003c/div>\u003c/div>\u003cdiv id='themes' class='themes' role='radiogroup' aria-label='工作台主题'>\u003c/div>\u003cp class='note'>即时预览，保存后生效。\u003c/p>\u003c/section>",
   "\u003csection id='panel-layout' role='tabpanel' aria-labelledby='tab-layout'>\u003cdiv id='home-rows'>\u003c/div>\u003c/section>",
@@ -5321,7 +5356,7 @@ function integrationDetailRender(){
 @media(prefers-reduced-motion:reduce){.drawer{animation:none}.switch:before{transition:none}}@keyframes rules-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 </style>
 <header class="review"><p><strong>项目规则 · 自动保存</strong><br><small>点击规则编辑，停止输入后自动保存。仅在本地保存演示数据，不写实际规则文件。</small></p><label>面板<select id="rules-width"><option value="wide">常规</option><option value="narrow">窄面板</option></select></label><label>外观<select id="rules-theme"><option value="light">浅色</option><option value="dark">深色</option></select></label><label>保存结果<select id="rules-scenario"><option value="ok">成功</option><option value="failure">文件冲突</option></select></label></header>
-<main class="stage" id="rules-stage"><section class="drawer"><header class="head"><h1>工作台设置</h1></header><div class="shell"><nav class="nav" aria-label="设置分类"><button disabled>通用配置</button><button disabled>外观布局</button><button aria-current="page" id="rules-home">项目配置</button><button disabled>备份恢复</button><button disabled>其他组件</button></nav><div class="content"><h2>项目配置</h2><p class="intro">管理全局设置、初始化设置与项目规则。</p><nav class="subtabs" aria-label="项目设置分类"><button disabled title="沿用现有全局设置">全局设置</button><button disabled title="沿用现有初始化设置">初始化设置</button><button aria-current="page" id="rules-current">项目规则</button></nav><div id="rules-workspace"><div class="list-tools"><div class="rules-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="rules-search" type="search" aria-label="搜索规则名称或应用项目" placeholder="搜索规则名称或应用项目" autocomplete="off" aria-controls="rules-catalog"><button class="icon-button" id="rules-search-clear" aria-label="清空规则搜索" title="清空搜索" hidden><svg viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div><button id="rules-add">添加规则</button></div><div class="list-status rules-list-status"><span class="muted" id="rules-summary" role="status" aria-live="polite"></span><span class="muted" id="rules-save-status" role="status"></span><button id="rules-list-retry" hidden>重试保存</button></div><div class="rule-table" role="table" aria-label="项目规则列表"><div class="rule-table-head" role="row"><span role="columnheader">规则名称</span><span role="columnheader">应用项目</span><span role="columnheader">项目数</span><span role="columnheader">启用</span><span role="columnheader" class="sr-only">操作</span></div><div id="rules-catalog" role="rowgroup"></div></div></div></div></div></section>
+<main class="stage" id="rules-stage"><section class="drawer"><header class="head"><h1>工作台设置</h1></header><div class="shell"><nav class="nav" aria-label="设置分类"><button disabled>通用配置</button><button disabled>外观布局</button><button aria-current="page" id="rules-home">项目配置</button><button disabled>备份恢复</button><button disabled>功能组件</button></nav><div class="content"><h2>项目配置</h2><p class="intro">管理全局设置、初始化设置与项目规则。</p><nav class="subtabs" aria-label="项目设置分类"><button disabled title="沿用现有全局设置">全局设置</button><button disabled title="沿用现有初始化设置">初始化设置</button><button aria-current="page" id="rules-current">项目规则</button></nav><div id="rules-workspace"><div class="list-tools"><div class="rules-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="rules-search" type="search" aria-label="搜索规则名称或应用项目" placeholder="搜索规则名称或应用项目" autocomplete="off" aria-controls="rules-catalog"><button class="icon-button" id="rules-search-clear" aria-label="清空规则搜索" title="清空搜索" hidden><svg viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></svg></button></div><button id="rules-add">添加规则</button></div><div class="list-status rules-list-status"><span class="muted" id="rules-summary" role="status" aria-live="polite"></span><span class="muted" id="rules-save-status" role="status"></span><button id="rules-list-retry" hidden>重试保存</button></div><div class="rule-table" role="table" aria-label="项目规则列表"><div class="rule-table-head" role="row"><span role="columnheader">规则名称</span><span role="columnheader">应用项目</span><span role="columnheader">项目数</span><span role="columnheader">启用</span><span role="columnheader" class="sr-only">操作</span></div><div id="rules-catalog" role="rowgroup"></div></div></div></div></div></section>
 <dialog id="rules-dialog" class="rule-dialog" aria-labelledby="rules-detail-title"><header class="detail-head"><div class="detail-title"><button class="icon-button" id="rules-back" aria-label="返回规则列表"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg></button><div class="detail-title-copy"><h1 id="rules-detail-title">规则详情</h1></div></div><button class="icon-button" id="rules-close" aria-label="关闭规则详情并返回列表"><svg viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></svg></button></header><div class="detail-body"><div class="detail-status-row"><span class="muted" id="rules-detail-status" role="status"></span><button class="retry" id="rules-detail-retry" hidden>重试</button></div><div id="rules-detail"></div></div></dialog></main>
 <script>
 (()=>{
@@ -6464,6 +6499,7 @@ function bindIntegrations(dialog){
  for(const kind of ['skills','mcp','rss']){const root=dialog.querySelector(`[data-integration="${kind}"]`);root.querySelector('[data-i-records]').scrollTop=integrationView(kind).scroll}
 }
 const statsTabs=[['running','运行中','stats-running'],['recent','近期会话','message-circle'],['pending','待办','stats-todos'],['diagnostic','诊断','alert'],['skills','技能','skills'],['rss','订阅','rss'],['mcp','连接器','plug']];
+const statsNavLabels={running:'运行中',recent:'近期会话',pending:'待办事项',diagnostic:'系统诊断',skills:'技能管理',rss:'订阅管理',mcp:'连接器'};
 function statsData(){
  const active=scene==='empty'?[]:projects.filter(p=>!p.archived&&!p.removed&&!p.merged);
  const sessions=active.flatMap(p=>p.sessions.filter(s=>!s.archived).map(s=>({p,s}))).sort((a,b)=>sessionUpdated(b.s)-sessionUpdated(a.s));
@@ -6536,7 +6572,7 @@ function openStats(initial='running'){
  closeModal(true);
  if(initial==='rss'){integrationView('rss');integrationViews.rss.tab='subscriptions';const page=integrationPageState('rss');page.group='';page.feed='';page.query='';page.scroll=0}
  const data=statsData();
- modal('工作台概览',`<div class="settings-layout"><aside class="stats-sidebar"><nav class="settings-nav" role="tablist" aria-label="统计分类">${statsTabs.map(([key,label,symbol])=>`<button type="button" id="settings-tab-${key}" data-settings-tab="${key}" role="tab" aria-controls="settings-panel-${key}">${icon(symbol)}${label}</button>`).join('')}</nav><div class="stats-sidebar-actions">${button(icon('close')+'关闭概览','close-modal','flat')}</div></aside><div class="settings-content">${statsTabs.map(([key])=>`<section class="settings-panel" id="settings-panel-${key}" data-settings-panel="${key}" role="tabpanel" aria-labelledby="settings-tab-${key}" hidden>${statsPanel(key,data)}</section>`).join('')}</div></div>`);
+ modal('工作台概览',`<div class="settings-layout"><aside class="stats-sidebar"><nav class="settings-nav" role="tablist" aria-label="统计分类">${statsTabs.map(([key,label,symbol])=>`<button type="button" id="settings-tab-${key}" data-settings-tab="${key}" role="tab" aria-controls="settings-panel-${key}">${icon(symbol)}${statsNavLabels[key]}</button>`).join('')}</nav><div class="stats-sidebar-actions">${button(icon('close')+'关闭概览','close-modal','flat')}</div></aside><div class="settings-content">${statsTabs.map(([key])=>`<section class="settings-panel" id="settings-panel-${key}" data-settings-panel="${key}" role="tabpanel" aria-labelledby="settings-tab-${key}" hidden>${statsPanel(key,data)}</section>`).join('')}</div></div>`);
  const dialog=document.querySelector('.dialog');dialog.classList.add('workspace-settings','stats-drawer');dialog.closest('.overlay').classList.add('settings-overlay');
  bindSettingsTabs(dialog.querySelector('.settings-layout'),initial);
  bindStatsGroups(dialog);
@@ -7159,7 +7195,7 @@ function workspaceSettings(){
  const row=(id,title,hint,checked)=>`<label class="setting-row" for="${id}"><div><strong>${title}</strong><small>${hint}</small></div><input type="checkbox" id="${id}" aria-label="${title}" ${checked?'checked':''}></label>`;
  const extensionsSaved=extensionConfig(),skillSources=integrationDB.sources.filter(s=>s.writable&&s.id!=='project');
  const rssInterval=homepage.extensionConfig?.rss?.refreshInterval||integrationDB.refreshInterval||'0';
- const extensionTabs=[['skills','技能'],['mcp','连接器'],['rss','订阅']];
+  const extensionTabs=[['skills','技能管理'],['mcp','连接器'],['rss','订阅管理']];
  const extensions=`<h3>扩展配置</h3><p class="dialog-description">设置新技能、连接器的默认值及订阅刷新频率。</p>
  <div class="settings-subtabs" role="tablist" aria-label="扩展配置分类">${extensionTabs.map(([key,label],i)=>`<button type="button" id="settings-extension-tab-${key}" data-extension-subtab="${key}" role="tab" aria-selected="${i===0}" tabindex="${i===0?0:-1}" aria-controls="settings-extension-panel-${key}">${label}</button>`).join('')}</div>
  <div class="settings-subpanel" id="settings-extension-panel-skills" data-extension-subpanel="skills" role="tabpanel" aria-labelledby="settings-extension-tab-skills">
@@ -7237,8 +7273,8 @@ function workspaceSettings(){
  <div id="speech-clone-fields" class="setting-dependent" hidden>
  <div class="field wb-speech-file-field"><span>语音文件</span><div class="wb-speech-file"><button type="button">选择语音文件</button><span class="wb-speech-file-name">未选择</span></div><small>MP3、WAV、OGG、AAC、FLAC、WebM 或 MP4，最大 10MiB。</small></div>
  <div class="wb-speech-actions"><button type="button">克隆音色</button></div></div></div>`;
- const tools=`<h3>其他组件</h3><p class="dialog-description">简单实用的组件。</p>
- <div class="settings-subtabs" role="tablist" aria-label="其他组件分类"><button type="button" id="settings-tools-tab-general" data-tools-subtab="general" role="tab" aria-selected="true" aria-controls="settings-tools-panel-general">通用组件</button><button type="button" id="settings-tools-tab-speech" data-tools-subtab="speech" role="tab" aria-selected="false" tabindex="-1" aria-controls="settings-tools-panel-speech" ${homepage.speechComponentEnabled?'':'hidden'}>语音朗读</button></div>
+ const tools=`<h3>功能组件</h3><p class="dialog-description">简单实用的组件。</p>
+ <div class="settings-subtabs" role="tablist" aria-label="功能组件分类"><button type="button" id="settings-tools-tab-general" data-tools-subtab="general" role="tab" aria-selected="true" aria-controls="settings-tools-panel-general">通用组件</button><button type="button" id="settings-tools-tab-speech" data-tools-subtab="speech" role="tab" aria-selected="false" tabindex="-1" aria-controls="settings-tools-panel-speech" ${homepage.speechComponentEnabled?'':'hidden'}>语音朗读</button></div>
  <div class="settings-subpanel" id="settings-tools-panel-general" data-tools-subpanel="general" role="tabpanel" aria-labelledby="settings-tools-tab-general">
  ${row('plugin-update-visible','插件更新','在插件页提供已安装插件的一键更新。',homepage.pluginUpdateVisible)}<div class="setting-dependent" id="plugin-update-options">${row('plugin-auto-update','开启自动更新','启动时后台更新插件，保存后下次启动生效。',homepage.pluginAutoUpdate)}</div>${row('terminal-settings-visible','终端扩展','配置终端字体、字号、配色和 Shell，关闭后保留设置。',homepage.terminalSettingsVisible)}
  ${row('workspace-files-enhanced','文件树增强','官方侧栏文件树显示隐藏文件和文件夹，并支持拖到会话输入框。',homepage.workspaceFilesEnhanced)}
@@ -7248,11 +7284,11 @@ function workspaceSettings(){
  const backup=`<h3>备份恢复</h3><p class="dialog-description">管理数据备份、恢复与执行状态。</p>
  <div class="settings-subtabs" role="tablist" aria-label="备份恢复分类">${backupTabs.map(([key,label],i)=>`<button type="button" id="settings-backup-tab-${key}" data-backup-subtab="${key}" role="tab" aria-selected="${i===0}" tabindex="${i===0?0:-1}" aria-controls="settings-backup-panel-${key}">${label}</button>`).join('')}</div>
  ${backupTabs.map(([key,label],i)=>`<div class="settings-subpanel" id="settings-backup-panel-${key}" data-backup-subpanel="${key}" role="tabpanel" aria-labelledby="settings-backup-tab-${key}" ${i===0?'':'hidden'}><p class="settings-inline-note">${label}内容请在工作台插件中查看。</p></div>`).join('')}`;
- const categories=[['general','通用配置','settings',general],['appearance','外观布局','palette',appearance],['project','项目配置','folder',project],['personal','私人订制','settings',personal],['extensions','扩展配置','components',extensions],['tools','其他组件','components',tools],['backup','备份恢复','archive',backup]];
+ const categories=[['general','通用配置','settings',general],['appearance','外观布局','palette',appearance],['project','项目配置','folder',project],['personal','私人订制','settings',personal],['extensions','扩展配置','components',extensions],['tools','功能组件','components',tools],['backup','备份恢复','archive',backup]];
  modal('工作台设置',`<div class="settings-layout"><nav class="settings-nav" role="tablist" aria-label="设置分类" aria-orientation="vertical">${categories.map(([key,label,symbol])=>`<button type="button" id="settings-tab-${key}" data-settings-tab="${key}" role="tab" aria-controls="settings-panel-${key}">${icon(symbol)}${label}</button>`).join('')}</nav><div class="settings-content">${categories.map(([key,,,body])=>`<section class="settings-panel" id="settings-panel-${key}" data-settings-panel="${key}" role="tabpanel" aria-labelledby="settings-tab-${key}" hidden>${body}</section>`).join('')}</div></div>`,`<span class="settings-save-note">保存全部分类修改 · 主题即时预览</span>${button('取消','close-modal')}${button('保存设置','save-workspace-settings','primary')}`,true);
  const dialog=document.querySelector('.dialog');dialog.classList.add('workspace-settings');dialog.closest('.overlay').classList.add('settings-overlay');
  const get=id=>dialog.querySelector('#'+id),recent=get('recent-layout');
- const toolsSubtabs=dialog.querySelector('[aria-label="其他组件分类"]');
+ const toolsSubtabs=dialog.querySelector('[aria-label="功能组件分类"]');
  toolsSubtabs.addEventListener('click',e=>{const tab=e.target.closest('[data-tools-subtab]');if(tab)selectToolsSettingsTab(tab.dataset.toolsSubtab)});
  toolsSubtabs.addEventListener('keydown',e=>{if(!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;e.preventDefault();const tabs=[...toolsSubtabs.querySelectorAll('button:not([hidden])')],i=tabs.indexOf(document.activeElement),next=e.key==='Home'?0:e.key==='End'?tabs.length-1:(i+(e.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length;selectToolsSettingsTab(tabs[next].dataset.toolsSubtab,true)});
  get('speech-component-enabled').addEventListener('change',e=>{get('settings-tools-tab-speech').hidden=!e.target.checked;if(!e.target.checked)selectToolsSettingsTab('general')});

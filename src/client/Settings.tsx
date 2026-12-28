@@ -26,7 +26,7 @@ export const themeOptions = [
 const categories = [
   { value: 'general', label: '通用配置', icon: 'settings' }, { value: 'appearance', label: '外观布局', icon: 'palette' },
   { value: 'project', label: '项目配置', icon: 'folder' }, { value: 'personal', label: '私人订制', icon: 'bot' },
-  { value: 'extensions', label: '扩展配置', icon: 'puzzle' }, { value: 'tools', label: '其他组件', icon: 'components' },
+  { value: 'extensions', label: '扩展配置', icon: 'puzzle' }, { value: 'tools', label: '功能组件', icon: 'components' },
   { value: 'backup', label: '备份恢复', icon: 'archive' },
 ] as const;
 const personalLabels = ['伙伴档案', '用户档案', '行为准则', '记忆进化'];
@@ -423,8 +423,8 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
           </>}
         </section>
         <section className="settings-panel" role="tabpanel" id="wb-settings-panel-tools" aria-labelledby="wb-settings-tab-tools" hidden={tab !== 'tools'}>
-          <h3>其他组件</h3><p className="dialog-description">简单实用的组件。</p>
-          <SettingsSubtabs scope="tools" label="其他组件分类" value={toolsTab}
+          <h3>功能组件</h3><p className="dialog-description">简单实用的组件。</p>
+          <SettingsSubtabs scope="tools" label="功能组件分类" value={toolsTab}
             options={[{ value: 'general', label: '通用组件' }, { value: 'speech', label: '语音朗读', hidden: !speechComponentEnabled }]}
             onChange={value => { setToolsTab(value); resetScroll(); }}/>
           <div className="settings-subpanel" role="tabpanel" id="wb-settings-tools-panel-general" aria-labelledby="wb-settings-tools-tab-general" hidden={toolsTab !== 'general'}>
@@ -434,8 +434,8 @@ export function Settings({ snapshot, busy, pluginUpdateBusy = false, preview, sa
             <input type="checkbox" aria-label="开启自动更新" checked={pluginAutoUpdate} disabled={busy || !pluginUpdateVisible} onChange={e => setPluginAutoUpdate(e.target.checked)}/></label></div>
           <label className="wb-setting-row setting-row"><div><strong>终端扩展</strong><small>配置终端字体、字号、配色和 Shell，关闭后保留设置。</small></div>
             <input type="checkbox" aria-label="终端扩展" checked={terminalSettingsVisible} disabled={busy} onChange={e => setTerminalSettingsVisible(e.target.checked)}/></label>
-          <label className="wb-setting-row setting-row"><div><strong>统一设置弹窗样式</strong><small>{hostShellSupported ? '开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。' : '当前宿主不支持该样式，无法启用。'}</small></div>
-            <input type="checkbox" aria-label="统一设置弹窗样式" checked={hostSettingsShell} disabled={busy || !hostShellSupported} onChange={e => setHostSettingsShell(e.target.checked)}/></label>
+          <label className="wb-setting-row setting-row"><div><strong>设置抽屉</strong><small>{hostShellSupported ? '开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。' : '当前宿主不支持该样式，无法启用。'}</small></div>
+            <input type="checkbox" aria-label="设置抽屉" checked={hostSettingsShell} disabled={busy || !hostShellSupported} onChange={e => setHostSettingsShell(e.target.checked)}/></label>
           <label className="wb-setting-row setting-row"><div><strong>文件树增强</strong><small>官方侧栏文件树显示隐藏文件和文件夹，并支持拖到会话输入框。</small></div>
             <input type="checkbox" aria-label="文件树增强" checked={workspaceFilesEnhanced} disabled={busy} onChange={e => setWorkspaceFilesEnhanced(e.target.checked)}/></label>
           {pluginUpdateBusy && <p className="settings-inline-note" role="status">插件正在检查或更新，完成后可调整入口显示。</p>}
