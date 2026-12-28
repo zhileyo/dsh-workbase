@@ -4,6 +4,12 @@ import { createElement } from 'react';
 import { Modal } from '../src/client/ui.js';
 import { UiMemory } from '../src/client/api.js';
 import { nodes, flush, harness, fixture } from './ui-harness.js';
+import { overviewTabs } from '../src/client/OverviewNavigation.js';
+
+test('概览侧栏保留运行中与连接器原名，统计卡保留短标签', () => {
+  assert.deepEqual(overviewTabs.map(tab => tab.nav), ['运行中', '近期会话', '待办事项', '系统诊断', '技能管理', '订阅管理', '连接器']);
+  assert.deepEqual(overviewTabs.map(tab => tab.label), ['运行中', '会话', '待办', '诊断', '技能', '订阅', '连接器']);
+});
 
 test('C15：A切到B未读取分支时，工作树不携带A分支也不降级普通发送', async () => {
   const { snapshot, project } = fixture();

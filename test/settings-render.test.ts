@@ -33,7 +33,7 @@ test('扩展设置快捷入口定位对应分类，订阅命名与导航顺序�
     }));
     assert.match(html, /id="wb-settings-tab-extensions"[^>]*aria-selected="true"/);
     assert.match(html, new RegExp(`id="wb-extension-tab-${initialExtension}"[^>]*aria-selected="true"`));
-    assert.match(html, /id="wb-extension-tab-rss"[^>]*>订阅<\/button>/);
+    assert.match(html, /id="wb-extension-tab-rss"[^>]*>订阅管理<\/button>/);
     assert.doesNotMatch(html, /旧版停用目录/);
     const nav = html.split('aria-label="设置分类"')[1]!.split('</nav>')[0]!;
     assert.ok(nav.indexOf('wb-settings-tab-extensions') < nav.indexOf('wb-settings-tab-tools'));
@@ -41,7 +41,7 @@ test('扩展设置快捷入口定位对应分类，订阅命名与导航顺序�
   }
 });
 
-test('其他组件默认显示通用组件，语音二级菜单仅在组件开关开启时可见', () => {
+test('功能组件默认显示通用组件，语音二级菜单仅在组件开关开启时可见', () => {
   const snapshot: Snapshot = { preferences: initialState().preferences, revision: 0, syncedAt: 0, projects: [], conflicts: [], sessionMarks: {} };
   const html = (enabled: boolean) => renderToStaticMarkup(createElement(Settings, {
     snapshot: { ...snapshot, preferences: { ...snapshot.preferences, speechComponentEnabled: enabled } },
@@ -52,10 +52,10 @@ test('其他组件默认显示通用组件，语音二级菜单仅在组件开�
   assert.match(html(false), /id="wb-settings-tools-tab-speech"[^>]*hidden=""/);
   assert.doesNotMatch(html(true), /id="wb-settings-tools-tab-speech"[^>]*hidden=""/);
   const general = html(false).split('id="wb-settings-tools-panel-general"')[1]!.split('id="wb-settings-tools-panel-speech"')[0]!;
-  for (const text of ['插件更新', '终端扩展', 'aria-label="统一设置弹窗样式"', 'aria-label="文件树增强"', 'aria-label="语音朗读"', '当前宿主不支持该样式，无法启用。'])
+  for (const text of ['插件更新', '终端扩展', 'aria-label="设置抽屉"', 'aria-label="文件树增强"', 'aria-label="语音朗读"', '当前宿主不支持该样式，无法启用。'])
     assert.ok(general.includes(text), text);
   // 宿主设置弹窗开关排在终端扩展之后，文件树增强位于其与语音朗读之间。
-  assert.match(general, /终端扩展[\s\S]*aria-label="统一设置弹窗样式"[\s\S]*aria-label="文件树增强"[\s\S]*aria-label="语音朗读"/);
+  assert.match(general, /终端扩展[\s\S]*aria-label="设置抽屉"[\s\S]*aria-label="文件树增强"[\s\S]*aria-label="语音朗读"/);
   assert.ok(source.includes('开启后，宿主设置弹窗改用与工作台一致的底部抽屉；设置项与保存方式不变。'));
 });
 
@@ -81,7 +81,7 @@ test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内
   // 宿主设置经 document portal 挂载：body > div[data-document-portal]（display:contents）> overlay > [data-shortcut-modal="settings"]。
   const required = [
     'html[data-wb-host-settings="on"] div:has(>[data-shortcut-modal="settings"])',
-    '[data-shortcut-modal="settings"]>nav button[aria-current="true"]',
+    '>nav button:not([aria-current="true"]){background:transparent;color:var(--dsw-alias-label-secondary,#5f6a74);font-weight:500}',
     '[data-shortcut-modal="settings"]>div:first-child{grid-area:1/1/2/2;',
     '[data-shortcut-modal="settings"]>nav{grid-area:2/1/3/2;',
     '[data-shortcut-modal="settings"]>:last-child{grid-area:2/2/3/3;padding:24px 28px;',
@@ -108,6 +108,8 @@ test('宿主设置外壳只锚定语义节点，且包在 :has() 能力查询内
     '[role="menu"]{min-width:anchor-size(width)}',
   ];
   for (const fragment of required) assert.ok(block.includes(fragment), fragment);
+  // 选中态由宿主的 aria-current 规则绘制；工作台只给未选中项上色，避免覆盖成业务蓝。
+  assert.doesNotMatch(block, />nav button\[aria-current="true"\]\{/);
   assert.ok(!block.includes('body>div:has(>[data-shortcut-modal="settings"])'));
   // 宿主 CSS Modules 类名会被构建改写，锚点只能用语义属性与结构选择器。
   assert.doesNotMatch(block, /\.(navTitle|navCell|options|panel)\b/);
@@ -149,7 +151,7 @@ test('通用配置提供会话页待办按钮与常驻子设置', () => {
 
 test('设置包含可访问分类及外观布局、项目、私人订制子分类', () => {
   const html = render();
-  for (const label of ['通用配置', '外观布局', '项目配置', '私人订制', '通用组件', '语音朗读', '伙伴档案', '用户档案', '行为准则', '记忆进化', '备份恢复', '其他组件', '主题配色', '首页模块', '统计卡片', '全局设置', '初始化设置', '项目规则', '数据备份', '数据恢复', '执行状态']) {
+  for (const label of ['通用配置', '外观布局', '项目配置', '私人订制', '通用组件', '语音朗读', '伙伴档案', '用户档案', '行为准则', '记忆进化', '备份恢复', '功能组件', '主题配色', '首页模块', '统计卡片', '全局设置', '初始化设置', '项目规则', '数据备份', '数据恢复', '执行状态']) {
     assert.ok(html.includes(`>${label}</button>`), label);
   }
   assert.doesNotMatch(html, />全局配置<\/button>|>项目初始化<\/button>/);
@@ -267,7 +269,7 @@ test('扩展配置二级页签复用设置页签控件，不再手写键盘公�
   }));
   const shared = renderToStaticMarkup(createElement(SettingsSubtabs, {
     scope: 'extension', idPrefix: 'wb-extension', label: '扩展配置分类', value: 'mcp',
-    options: [{ value: 'skills', label: '技能' }, { value: 'mcp', label: '连接器' }, { value: 'rss', label: '订阅' }],
+    options: [{ value: 'skills', label: '技能管理' }, { value: 'mcp', label: '连接器' }, { value: 'rss', label: '订阅管理' }],
     onChange: () => {},
   }));
   assert.ok(html.includes(shared), '扩展配置页签与设置页签由同一控件渲染');

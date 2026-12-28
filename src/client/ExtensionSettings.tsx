@@ -47,7 +47,7 @@ export function ExtensionSettings({ value, onChange, disabled, call, tab, onTabC
   return <>
     <h3>扩展配置</h3><p className="dialog-description">设置新技能、连接器的默认值及订阅刷新频率。</p>
     <SettingsSubtabs scope="extension" idPrefix="wb-extension" label="扩展配置分类" value={tab}
-      options={[{ value: 'skills', label: t('技能') }, { value: 'mcp', label: t('连接器') }, { value: 'rss', label: t('订阅') }]}
+      options={[{ value: 'skills', label: t('技能管理') }, { value: 'mcp', label: t('连接器') }, { value: 'rss', label: t('订阅管理') }]}
       onChange={setTab}/>
     {error && <p role="alert" className="wb-warning">{error}</p>}
     {mcpError && <p role="alert" className="wb-warning">{mcpError}<button type="button" disabled={disabled} onClick={() => setAttempt(count => count + 1)}>{t('重试')}</button></p>}
