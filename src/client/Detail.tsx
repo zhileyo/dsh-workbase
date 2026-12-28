@@ -11,6 +11,29 @@ import { t } from './i18n.js';
 /** 待办行内变量的名字就是 t，这里固定住 i18n 的 t，避免被同名的待办参数遮蔽。 */
 const priorityBadge = (priority: NonNullable<Priority>) => t(priorityBadgeLabels[priority]);
 
+export type SessionFilter = 'active' | 'archived' | 'favorite';
+
+// 当前筛选范围内的会话：活跃只允许空闲未归档；归档页允许全部归档；收藏页按收藏标记。
+export function pickableSessions(sessions: HostSession[], projectArchived: boolean, filter: SessionFilter = 'active', favoriteIds?: Set<string>) {
+  if (projectArchived) return [];
+  return sessions.filter(s => filter === 'archived' ? s.archived
+    : filter === 'favorite' ? favoriteIds?.has(s.sessionId) ?? false
+      : !s.running && !s.archived);
+}
+
+// 会话被归档、移走或开始运行后，把失效项移出选择；成员未变时保留原 Set，避免无谓重渲染。
+export function keepPickable(picked: Set<string>, sessions: HostSession[], projectArchived: boolean, filter: SessionFilter = 'active', favoriteIds?: Set<string>) {
+  const next = new Set(pickableSessions(sessions, projectArchived, filter, favoriteIds).filter(s => picked.has(s.sessionId)).map(s => s.sessionId));
+  return next.size === picked.size ? picked : next;
+}
+
+// 批量操作逐条执行，单条失败不阻断其余项；返回失败项，调用方刷新后保留它们。
+export async function collectFailures(ids: string[], action: (id: string) => Promise<unknown>) {
+  const failed: string[] = [];
+  for (const id of ids) await action(id).catch(() => { failed.push(id); });
+  return failed;
+}
+
 export interface DetailProps {
   project: Project; snapshot: Snapshot; api: ClientPort; memory: UiMemory; busy: boolean;
   mutate(command: Command): Promise<boolean>; run(action: () => Promise<void>, successNotice?: string): Promise<boolean>;
@@ -19,11 +42,12 @@ export interface DetailProps {
   createTodo?(): void;
   archive(session: HostSession): void; renameSession(session: HostSession): void;
   deleteSession?(session: HostSession): void;
+  deleteSessions?(sessions: HostSession[]): void;
   removeProject(project: Project): void; notify(message: string): void;
   migration?(project: Project, records: boolean): void;
   showSession(session: HostSession): void;
 }
-export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, navigate, rename, edit, remove, createTodo, archive, renameSession, deleteSession, removeProject, notify, showSession, migration }: DetailProps) {
+export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, navigate, rename, edit, remove, createTodo, archive, renameSession, deleteSession, deleteSessions, removeProject, notify, showSession, migration }: DetailProps) {
   const saved = memory.detail(p.projectId);
   const [draft, setDraft] = useState(saved.draft);
   const [todoQuery, setTodoQuery] = useState('');
@@ -47,7 +71,6 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
     if (memoryTimer.current !== undefined) return;
     memoryTimer.current = setTimeout(() => { memoryTimer.current = undefined; flushMemory(); }, 150);
   };
-  useEffect(() => { setPicked(new Set()); }, [p.projectId]);
   useEffect(() => () => { flushMemory(); memory.flush(); }, [memory]);
   const togglePick = (sessionId: string) => setPicked(current => {
     const next = new Set(current);
@@ -62,6 +85,10 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
     return () => clearTimeout(timer);
   }, [undo]);
   const prefs = snapshot.preferences.detail[p.projectId] ?? defaultDetail();
+  useEffect(() => {
+    const favoriteIds = new Set(p.sessions.filter(s => (snapshot.sessionMarks[s.sessionId] ?? emptyMark()).favorite).map(s => s.sessionId));
+    setPicked(current => keepPickable(current, p.sessions, p.archived, prefs.sessionFilter, favoriteIds));
+  }, [p.projectId, p.archived, p.sessions, prefs.sessionFilter, snapshot.sessionMarks]);
   const ratio = ratioPreview ?? prefs.ratio;
   const sessionList = useRef<HTMLDivElement>(null);
   const pendingList = useRef<HTMLDivElement>(null);
@@ -90,19 +117,39 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
     const mark = snapshot.sessionMarks[s.sessionId] ?? emptyMark();
     return prefs.sessionFilter === 'favorite' ? mark.favorite : s.archived === (prefs.sessionFilter === 'archived');
   }).sort((a,b) => Number((snapshot.sessionMarks[b.sessionId] ?? emptyMark()).pinned) - Number((snapshot.sessionMarks[a.sessionId] ?? emptyMark()).pinned) || b.updatedAt - a.updatedAt);
-  // 批量归档只收空闲、未归档的会话；运行中归宿主限制，归档的没有可归档内容。
-  const pickedIds = [...picked].filter(id => p.sessions.some(s => s.sessionId === id && !s.archived && !s.running));
+  const favoriteIds = new Set(p.sessions.filter(s => (snapshot.sessionMarks[s.sessionId] ?? emptyMark()).favorite).map(s => s.sessionId));
+  const selectableSessions = pickableSessions(sessions, p.archived, prefs.sessionFilter, favoriteIds);
+  const pickedSessions = selectableSessions.filter(s => picked.has(s.sessionId));
+  const allSelected = selectableSessions.length > 0 && pickedSessions.length === selectableSessions.length;
+  const partiallySelected = pickedSessions.length > 0 && !allSelected;
+  const toggleAll = () => setPicked(allSelected ? new Set() : new Set(selectableSessions.map(s => s.sessionId)));
   // 「移动到」子菜单的目标：其他未归档项目。项目一多也只展开这一层，菜单高度不变。
   const targets = snapshot.projects.filter(x => x.projectId !== p.projectId && !x.archived);
-  const archivePicked = () => {
-    const ids = pickedIds.slice();
+  const markPicked = (value: boolean, success: string, failure: string) => {
+    const ids = pickedSessions.map(s => s.sessionId);
     void run(async () => {
-      const failed: string[] = [];
-      for (const id of ids) await api.archiveSession(id, true).catch(() => failed.push(id));
+      const failed = await collectFailures(ids, id => mutate({ op: 'mark', projectId: p.projectId, sessionId: id, field: 'favorite', value }));
+      // 收藏不离开当前列表，成功的仍保留；只把失败项留下，避免重复操作。
+      setPicked(new Set(failed));
+      if (failed.length) throw new Error(failure);
+    }, success);
+  };
+  const archivePicked = () => {
+    const ids = pickedSessions.map(s => s.sessionId);
+    void run(async () => {
+      const failed = await collectFailures(ids, id => api.archiveSession(id, true));
       // 成功的移出选择；失败的留着，用户可以直接重试，不用重新勾一遍。
       setPicked(new Set(failed));
       if (failed.length) throw new Error(`有 ${failed.length} 条会话归档失败，其余已归档；失败的仍保留在选择中`);
     }, `已归档 ${ids.length} 条会话`);
+  };
+  const restorePicked = () => {
+    const ids = pickedSessions.map(s => s.sessionId);
+    void run(async () => {
+      const failed = await collectFailures(ids, id => api.archiveSession(id, false));
+      setPicked(new Set(failed));
+      if (failed.length) throw new Error(`有 ${failed.length} 条会话恢复失败，其余已恢复；失败的仍保留在选择中`);
+    }, `已恢复 ${ids.length} 条会话`);
   };
   const toggle = async (todo: Todo) => {
     const siblings = p.todos.filter(t => t.done === todo.done);
@@ -170,17 +217,14 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
     <div className="wb-detail-panels detail-content" data-layout={snapshot.preferences.layout} data-tab={tab} ref={panels} style={{ gridTemplateColumns: `minmax(280px,${ratio}fr) 24px minmax(240px,${100-ratio}fr)` }}>
       <section className="wb-panel wb-session-panel sessions" data-layout={snapshot.preferences.layout} aria-label="会话">
         <div className="wb-panel-header section-title"><h2>会话</h2><span className="number">{p.sessions.length}</span></div>
-        <div className="wb-panel-toolbar session-tools"><Tabs label="会话范围" value={prefs.sessionFilter} options={[{ value: 'active', label: '活跃' }, { value: 'archived', label: '归档' }, { value: 'favorite', label: '收藏' }]} disabled={busy} onChange={sessionFilter => void setPrefs({ sessionFilter })}/>
+        <div className="wb-panel-toolbar session-tools"><Tabs label="会话范围" value={prefs.sessionFilter} options={[{ value: 'active', label: '活跃' }, { value: 'archived', label: '归档' }, { value: 'favorite', label: '收藏' }]} disabled={busy} onChange={sessionFilter => { setPicked(new Set()); void setPrefs({ sessionFilter }); }}/>
           <button type="button" className="wb-new new-session" disabled={busy || !p.available || p.archived} onClick={() => void run(() => api.newSession(p.workspaceId), '')}><Icon name="plus"/>新建会话</button>
-          {picked.size > 0 && <>
-            <button type="button" className="wb-new batch-archive" disabled={busy || !pickedIds.length} onClick={archivePicked}>{`归档所选（${pickedIds.length}）`}</button>
-            <button type="button" className="wb-new" disabled={busy} onClick={() => setPicked(new Set())}>取消选择</button>
-          </>}</div>
+        </div>
         <div className="wb-session-results detail-scroll" ref={sessionList} onScroll={e => { scheduleMemory('sessions', e.currentTarget.scrollTop); }}>
           {sessions.map(s => {
             const mark = snapshot.sessionMarks[s.sessionId] ?? emptyMark();
-            return <article className="wb-session-row session-row" key={s.sessionId}>
-              <input type="checkbox" aria-label={`选择会话：${s.title}`} checked={picked.has(s.sessionId)} disabled={busy || s.running || s.archived} onChange={() => togglePick(s.sessionId)}/>
+            return <article className={`wb-session-row session-row${picked.has(s.sessionId) ? ' selected' : ''}`} key={s.sessionId}>
+              <span className="wb-session-select"><input type="checkbox" className="wb-session-check" aria-label={`选择会话：${s.title}`} checked={picked.has(s.sessionId)} disabled={busy || p.archived || (prefs.sessionFilter === 'active' && (s.running || s.archived))} onChange={() => togglePick(s.sessionId)}/></span>
               <div className="session-symbol"><Icon name="message-circle"/></div>
               <div className="session-body"><div className="wb-session-name entity-title"><button type="button" className="wb-session-title session-title wb-ellipsis" title={p.archived ? `${s.title} · 已归档，跳转已禁用` : s.title} disabled={p.archived} onClick={p.archived ? undefined : () => api.openSession(s.sessionId)}>{s.title}</button>
                 <span className="entity-marks"><IconButton name="pin" className="wb-pin entity-mark-button" label={mark.pinned ? '取消置顶会话' : '置顶会话'} active={mark.pinned} disabled={busy} onClick={() => void mutate({ op: 'mark', projectId: p.projectId, sessionId: s.sessionId, field: 'pinned', value: !mark.pinned })}/></span>
@@ -207,6 +251,19 @@ export function Detail({ project: p, snapshot, api, memory, busy, mutate, run, n
           })}
           {!sessions.length && <div className="wb-empty empty"><Icon name="message-circle"/><h3>{prefs.sessionFilter === 'favorite' ? '暂无收藏会话' : '暂无会话'}</h3><p>使用上方「新建会话」开始推进项目。</p></div>}
         </div>
+        {pickedSessions.length > 0 && <div className="wb-selection-bar" role="group" aria-label="已选会话操作">
+          <input type="checkbox" className="wb-session-check" aria-label="全选可操作会话" checked={allSelected} ref={element => { if (element) element.indeterminate = partiallySelected; }} disabled={busy || !selectableSessions.length} onChange={toggleAll}/>
+          <span className="wb-selection-count">{t('已选择 {p0} 项', { p0: pickedSessions.length })}</span>
+          {prefs.sessionFilter === 'active' && <>
+            <button type="button" className="wb-selection-action" disabled={busy} onClick={archivePicked}>{t('归档')}</button>
+            <button type="button" className="wb-selection-action" disabled={busy} onClick={() => markPicked(true, `已收藏 ${pickedSessions.length} 条会话`, `有 ${pickedSessions.length} 条会话收藏失败，其余已收藏；失败的仍保留在选择中`)}>{t('收藏')}</button>
+            <button type="button" className="wb-selection-action wb-danger" disabled={busy || !deleteSessions} onClick={() => deleteSessions?.(pickedSessions)}>{t('删除')}</button>
+          </>}
+          {prefs.sessionFilter === 'archived' && <>
+            <button type="button" className="wb-selection-action" disabled={busy} onClick={restorePicked}>{t('恢复会话')}</button>
+          </>}
+          {prefs.sessionFilter === 'favorite' && <button type="button" className="wb-selection-action" disabled={busy} onClick={() => markPicked(false, `已取消收藏 ${pickedSessions.length} 条会话`, `有 ${pickedSessions.length} 条会话取消收藏失败，其余已取消收藏；失败的仍保留在选择中`)}>{t('取消收藏')}</button>}
+        </div>}
       </section>
       <div className="wb-splitter detail-splitter" role="separator" aria-label="调整会话和待办比例" aria-orientation="vertical" aria-valuemin={40} aria-valuemax={70} aria-valuenow={ratio} tabIndex={0}
         onKeyDown={e => { if (busy) return; if (['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) { e.preventDefault(); void setPrefs({ ratio: e.key === 'Home' ? 65 : e.key === 'End' ? 70 : Math.max(40, Math.min(70, prefs.ratio + (e.key === 'ArrowRight' ? 2 : -2))) }); } }}

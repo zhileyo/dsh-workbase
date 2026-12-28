@@ -5,7 +5,7 @@ import type { HostSession, Preferences, Project, SessionPreview, Snapshot, Todo 
 import { cachedSnapshot, isConnectionError, readSnapshot, rememberSnapshot, type ClientPort, type UiMemory } from './api.js';
 import { themeStyle } from './theme.js';
 import { Home, StatsOverview } from './Home.js';
-import { Detail } from './Detail.js';
+import { collectFailures, Detail } from './Detail.js';
 import { Search } from './Search.js';
 import { Settings } from './Settings.js';
 import { dateText, Icon, IconButton, Modal, Picker, preventImeSubmit, type ModalState, type Notify, type ToastAction } from './ui.js';
@@ -43,12 +43,14 @@ const settingsHostProps = (api: ClientPort) => ({ call: api.call, pickDirectory:
 /** 各类弹窗的标题：只在表里出现一次，不在 JSX 里按 kind 反复三元。 */
 const DIALOG_TITLES = {
   add: '添加项目', archive: '归档会话', 'delete-session': '永久删除会话？', notes: '更新内容', 'remove-project': '移除项目？',
+  'delete-sessions': '永久删除会话？',
   'rename-session': '重命名会话', rename: '重命名项目', settings: '工作台设置',
 } satisfies Record<Exclude<DialogState['kind'], 'read-session'>, string>;
 
 type DialogState = { kind: 'rename'; project: Project }
   | { kind: 'archive'; session: HostSession } | { kind: 'rename-session'; session: HostSession; projectId: string }
   | { kind: 'delete-session'; session: HostSession; projectId: string }
+  | { kind: 'delete-sessions'; sessions: HostSession[]; projectId: string }
   | { kind: 'remove-project'; project: Project } | { kind: 'read-session'; project: Project; session: HostSession } | { kind: 'settings' } | { kind: 'add' }
   | { kind: 'notes' };
 function savedMessage(command: Command): string {
@@ -422,6 +424,16 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
       case 'settings': return <Settings snapshot={view} busy={busy} pluginUpdateBusy={pluginUpdateBusy} preview={setThemePreview} save={mutateValue} onClose={close} dark={dark} {...settingsHostProps(api)} registerCloseGuard={guard.register} onModalState={setSettingsModal} notify={notify}
         describedBy={error ? dialogErrorId : undefined} onRestored={() => { close(); void load().catch(() => {}); notify(RESTORED_NOTICE, 'success'); }}/>;
       case 'delete-session': return <><p className="dialog-description">永久删除「{state.session.title}」及其子 Agent 会话、转录与附件缓存。此操作无法撤销，独立的 fork 会话会保留。</p><footer><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="wb-danger" disabled={busy || state.session.running} onClick={() => void mutate({ op: 'delete-session', projectId: state.projectId, sessionId: state.session.sessionId }).then(ok => { if (ok) close(); })}>永久删除</button></footer></>;
+      case 'delete-sessions': return <><p className="dialog-description">永久删除选中的 {state.sessions.length} 条会话及其子 Agent 会话、转录与附件缓存？此操作无法撤销，独立的 fork 会话会保留。</p><footer><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="wb-danger" disabled={busy} onClick={() => {
+        void run(async () => {
+          const failed = await collectFailures(state.sessions.map(s => s.sessionId), sessionId => api.call({ op: 'delete-session', projectId: state.projectId, sessionId }));
+          if (failed.length) {
+            // 已成功删除的项先从快照里消失，失败的才留在选择中，避免重试时重复删除。
+            await load();
+            throw new Error(`有 ${failed.length} 条会话删除失败；失败的仍保留在选择中`);
+          }
+        }, `已永久删除 ${state.sessions.length} 条会话`).then(() => close());
+      }}>永久删除</button></footer></>;
       case 'remove-project': return <><p className="dialog-description">移除「{state.project.title}」的 Harness 注册。保留本地目录、待办与历史关联；重新添加同一目录可恢复。运行中会话必须先停止。</p><footer><button type="button" disabled={busy} onClick={close}>取消</button><button type="button" className="wb-danger" disabled={busy || state.project.sessions.some(s => s.running)} onClick={() => void mutate({ op: 'remove-project', projectId: state.project.projectId }).then(ok => { if (ok) close(); })}>确认移除</button></footer></>;
       case 'rename-session': return <RenameForm key={state.session.sessionId} label="会话名称" initial={state.session.title} busy={busy} describedBy={error ? dialogErrorId : undefined}
         save={title => mutate({ op: 'rename-session', projectId: state.projectId, sessionId: state.session.sessionId, title })} onClose={close}/>;
@@ -485,6 +497,7 @@ export function Workbase({ api, memory }: { api: ClientPort; memory: UiMemory })
         archive={session => setDialog({ kind: 'archive', session })}
         renameSession={session => setDialog({ kind: 'rename-session', session, projectId: selected.projectId })}
         deleteSession={session => setDialog({ kind: 'delete-session', session, projectId: selected.projectId })}
+        deleteSessions={sessions => setDialog({ kind: 'delete-sessions', sessions, projectId: selected.projectId })}
         removeProject={project => setDialog({ kind: 'remove-project', project })} notify={notify}
         migration={(project, records) => setMigration({ project, records })}
         showSession={session => setDialog({kind:'read-session',project:selected,session})}/>
