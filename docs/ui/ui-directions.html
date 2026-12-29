@@ -1137,6 +1137,10 @@ body:has(.detail-main){overflow:hidden}
 .app .detail-content>:is(.sessions,.todos)[data-layout="cards"]{align-self:stretch;max-height:100%;padding:12px;border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:10px;background:color-mix(in srgb,var(--surface) 40%,var(--bg));box-shadow:none}
 .app .detail-content>.sessions[data-layout="cards"]{padding-left:28px}
 .app .detail-content>.sessions[data-layout="cards"] .session-row::after{background:color-mix(in srgb,var(--line) 25%,transparent)}
+.app .detail-content>.sessions[data-layout="cards"] .wb-selection-bar{margin:0 -12px -12px -28px;padding:11px 16px 12px 8px;border-radius:0 0 9px 9px;background:var(--panel)}
+@media(max-width:750px){.app .detail-content>.sessions[data-layout="cards"] .wb-selection-bar{margin-left:-18px;padding-left:2px;gap:4px}}
+.app .detail-content>.todos[data-layout="cards"]{padding-bottom:0}
+.app .detail-content>.todos[data-layout="cards"] .todo-group-scroll{padding-bottom:12px}
 .app .detail-content>.todos[data-layout="cards"] .todo-row{padding:8px 4px;gap:6px;min-height:56px;border:0;box-shadow:none;background:transparent}
 .app .detail-content>.todos[data-layout="cards"] .todo-complete,.app .detail-content>.todos[data-layout="cards"] .todo-row .more{width:24px;height:24px;flex:none;padding:4px}
 .app .detail-content>.todos[data-layout="cards"] .todo-title{line-height:1.5}

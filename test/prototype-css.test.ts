@@ -105,6 +105,10 @@ test('原型样式生成、剪枝与响应式不变量', () => {
       assert.match(css, /:scope \.detail-content>:is\(\.sessions,\.todos\)\[data-layout\] \.session-row:is\(:hover,:has\(:focus-visible\)\):not\(\.selected\),/);
       assert.match(css, /:scope \.detail-content>\.sessions\[data-layout="cards"\]\{padding-left:28px\}/);
       assert.match(css, /:scope \.detail-content>\.sessions\[data-layout="cards"\] \.session-row::after\{background:color-mix\(in srgb,var\(--line\) 25%,transparent\)\}/);
+      assert.match(css, /:scope \.detail-content>\.sessions\[data-layout="cards"\] \.wb-selection-bar\{margin:0 -12px -12px -28px;padding:11px 16px 12px 8px;border-radius:0 0 9px 9px;background:var\(--panel\)\}/);
+      assert.match(css, /@container workbase \(max-width:750px\)\{:scope \.detail-content>\.sessions\[data-layout="cards"\] \.wb-selection-bar\{margin-left:-18px;padding-left:2px;gap:4px\}\}/);
+      assert.match(css, /:scope \.detail-content>\.todos\[data-layout="cards"\]\{padding-bottom:0\}/);
+      assert.match(css, /:scope \.detail-content>\.todos\[data-layout="cards"\] \.todo-group-scroll\{padding-bottom:12px\}/);
     }],
     ['详情底栏贴底，会话操作条与已完成切换行等高分栏', () => {
       assert.match(css, /:scope:is\(\.a,\.b,\.c\) \.detail-main\{[^}]*padding-bottom:0/);
