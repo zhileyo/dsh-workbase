@@ -7,7 +7,7 @@ import { dispatch } from '../src/server/rpc.js';
 import { WorkbaseService } from '../src/server/service.js';
 import { Extensions, extensionProjects } from '../src/server/extensions.js';
 
-test('旧标准偏好迁移为五张统计卡；七项最多启用六项', () => {
+test('旧标准偏好迁移为六张统计卡；七项最多启用六项', () => {
   const old = { running: true, recent: true, pending: true, diagnostic: true };
   const preferences = initialState().preferences;
   const { statOrder: _order, ...home } = preferences.home;

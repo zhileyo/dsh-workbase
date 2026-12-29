@@ -167,18 +167,19 @@ test('统计卡恢复旧偏好默认顺序，保存顺序包含隐藏卡且校�
   assert.equal(homeSchema.safeParse({ ...legacy, statOrder: ['running'] }).success, false);
 });
 
-test('首页默认五卡按运行中、待办、近期会话、技能、RSS显示', t => {
+test('首页默认六卡按运行中、待办、近期会话、技能、RSS、连接器显示', t => {
   serverWarnings(t);
   const s = fixture();
   s.preferences = initialState().preferences;
   assert.deepEqual([...render(s).matchAll(/data-stat-tab="([^"]+)"/g)].map(m => m[1]),
-    ['running', 'pending', 'recent', 'skills', 'rss']);
+    ['running', 'pending', 'recent', 'skills', 'rss', 'mcp']);
   const html = render(s);
   assert.match(html, /class="stat-label">技能</);
   assert.match(html, /class="stat-label">订阅</);
+  assert.match(html, /class="stat-label">连接器</);
   assert.doesNotMatch(html, /class="stat-detail"/);
-  s.preferences.home.statCards.mcp = true;
-  assert.match(render(s), /class="stat-label">连接器</);
+  s.preferences.home.statCards.mcp = false;
+  assert.doesNotMatch(render(s), /class="stat-label">连接器</);
 });
 
 test('旧标准显隐与顺序迁移，保留自定义选择且新顺序允许重新开启诊断', () => {
@@ -198,10 +199,10 @@ test('旧标准显隐与顺序迁移，保留自定义选择且新顺序允许�
   assert.deepEqual(homeSchema.parse(customVisibility), customVisibility);
   const customOrder = { ...legacy, statOrder: [...legacy.statOrder].reverse() };
   assert.deepEqual(homeSchema.parse(customOrder), customOrder);
-  const reopened = { ...target, statCards: { ...target.statCards, diagnostic: true } };
+  const reopened = { ...target, statCards: { ...target.statCards, rss: false, diagnostic: true } };
   assert.deepEqual(homeSchema.parse(reopened), reopened);
   const reordered = homeSchema.parse({ ...target, statOrder: legacy.statOrder });
-  assert.deepEqual(reordered.statOrder, target.statOrder);
+  assert.deepEqual(reordered.statOrder, legacy.statOrder);
 });
 
 test('没有会话与活动数据时隐藏可选区域，保留零值统计和项目入口', t => {

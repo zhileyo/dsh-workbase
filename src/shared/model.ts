@@ -41,7 +41,7 @@ export const statCardsSchema = z.object({
   skills: z.boolean().default(false), mcp: z.boolean().default(false), rss: z.boolean().default(false),
 }).strict().refine(value => Object.values(value).filter(Boolean).length <= 6,
   '最多显示 6 张统计卡，请先关闭一项').default(() => defaultStatCards());
-export const defaultStatCards = () => ({ running: true, recent: true, pending: true, diagnostic: false, skills: true, mcp: false, rss: true });
+export const defaultStatCards = () => ({ running: true, recent: true, pending: true, diagnostic: false, skills: true, mcp: true, rss: true });
 export const statCardKeys = ['running', 'recent', 'pending', 'diagnostic', 'skills', 'mcp', 'rss'] as const;
 export const defaultStatOrder = (): (typeof statCardKeys)[number][] => ['running', 'pending', 'recent', 'skills', 'rss', 'diagnostic', 'mcp'];
 // 只升级旧标准组合；新顺序下重新开启诊断，以及自定义显隐／排序均保留。

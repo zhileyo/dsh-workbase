@@ -70,7 +70,7 @@ test('启动工作台开关默认关闭，旧状态兼容，设置保存后可�
 
 test('首版偏好包含四模块、两套八字段与根目录，旧数据补齐不覆盖已有选择', () => {
   const state = initialState();
-  assert.deepEqual(state.preferences.home, { quick: true, recent: false, stats: true, projects: true, recentStyle: 'cards', statCards: { running: true, recent: true, pending: true, diagnostic: false, skills: true, mcp: false, rss: true }, statOrder: ['running', 'pending', 'recent', 'skills', 'rss', 'diagnostic', 'mcp'], statDays: 7 });
+  assert.deepEqual(state.preferences.home, { quick: true, recent: false, stats: true, projects: true, recentStyle: 'cards', statCards: { running: true, recent: true, pending: true, diagnostic: false, skills: true, mcp: true, rss: true }, statOrder: ['running', 'pending', 'recent', 'skills', 'rss', 'diagnostic', 'mcp'], statDays: 7 });
   assert.equal(state.preferences.fields.grid.status, false);
   assert.equal(state.preferences.fields.list.recent, false);
   assert.equal(state.preferences.fields.grid.quickNew, true);
