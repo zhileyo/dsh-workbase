@@ -1,3 +1,16 @@
+## [1.9.1](https://github.com/zhileyo/dsh-workbase/compare/v1.9.0...v1.9.1) (2026-12-29)
+
+
+### 问题修复
+
+* 1.9.1 项目详情卡片布局底栏贴合卡片页脚并与待办分割线对齐 ([ccafdc1](https://github.com/zhileyo/dsh-workbase/commit/ccafdc148ab72ecd6e526d0011641d346ef12c49))
+* 1.9.1 首页统计卡默认启用连接器 ([20ed9be](https://github.com/zhileyo/dsh-workbase/commit/20ed9be3040aa16dceb72ebd87c405be7d39d404))
+
+
+### 文档
+
+* 1.9.1 同步开发日志 ([71368ce](https://github.com/zhileyo/dsh-workbase/commit/71368ce636f3a162d9279745e1a6007cf20120fe))
+
 # [1.9.0](https://github.com/zhileyo/dsh-workbase/compare/v1.8.0...v1.9.0) (2026-12-28)
 
 

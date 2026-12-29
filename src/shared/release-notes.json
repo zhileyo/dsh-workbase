@@ -1,6 +1,17 @@
 {
   "notes": [
     {
+      "version": "1.9.1",
+      "date": "2026-12-29",
+      "highlights": [
+        "卡片布局底栏改为负外边距贴满卡片内缘，背景用 var(--panel)，窄屏容器覆盖左缘与内边距",
+        "待办卡片底部内边距改为 0，滚动区补回 12px 底部留白，使已完成入口与底栏同高",
+        "defaultStatCards 将 mcp 默认改为启用",
+        "原型 defaultHomepage 同步为六卡默认",
+        "PRD 与 UI 规范改为六卡默认（诊断仍隐藏，最多六张）"
+      ]
+    },
+    {
       "version": "1.9.0",
       "date": "2026-12-28",
       "highlights": [
